@@ -11,6 +11,7 @@ from magic_filter.magic import MagicFilter as OriginalMagicFilter
 
 from aiogram.dispatcher.flags import extract_flags_from_object
 from aiogram.filters.base import Filter
+from aiogram.filters.blocking import Blocking
 from aiogram.handlers import BaseHandler
 from aiogram.utils.magic_filter import MagicFilter
 from aiogram.utils.warnings import Recommendation
@@ -32,6 +33,9 @@ class CallableObject:
     varkw: bool = field(init=False)
 
     def __post_init__(self) -> None:
+        if isinstance(self.callback, Blocking):
+            # A sync callable already runs in a thread here; FilterObject reads the marker first.
+            self.callback = self.callback.callback
         callback = inspect.unwrap(self.callback)
         self.awaitable = (
             inspect.isawaitable(callback)
@@ -80,8 +84,13 @@ class CallableObject:
 @dataclass
 class FilterObject(CallableObject):
     magic: OriginalMagicFilter | None = None
+    inline: bool = field(init=False, default=False)
 
     def __post_init__(self) -> None:
+        blocked = False
+        if isinstance(self.callback, Blocking):
+            blocked = True
+            self.callback = self.callback.callback
         if isinstance(self.callback, OriginalMagicFilter):
             # MagicFilter instance is callable but generates
             # only "CallOperation" instead of applying the filter
@@ -102,9 +111,15 @@ class FilterObject(CallableObject):
 
         if isinstance(self.callback, Filter):
             self.awaitable = True
+        # Magic filters are cheap attribute checks: resolve them on the loop,
+        # unless wrapped in blocking()
+        self.inline = self.magic is not None and not blocked
 
     async def call(self, *args: Any, **kwargs: Any) -> Any:
-        result = await super().call(*args, **kwargs)
+        if self.inline:
+            result = self.callback(*args, **self._prepare_kwargs(kwargs))
+        else:
+            result = await super().call(*args, **kwargs)
         if inspect.isawaitable(result):
             # An awaitable is truthy: never let it pass as a match. Nothing is awaited or
             # cancelled; only a coroutine is closed, so it leaves no "never awaited" warning
