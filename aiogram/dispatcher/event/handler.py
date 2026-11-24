@@ -10,8 +10,8 @@ from typing import Any
 from magic_filter.magic import MagicFilter as OriginalMagicFilter
 
 from aiogram.dispatcher.flags import extract_flags_from_object
+from aiogram.filters._blocking import Blocking
 from aiogram.filters.base import Filter
-from aiogram.filters.blocking import Blocking
 from aiogram.handlers import BaseHandler
 from aiogram.utils.magic_filter import MagicFilter
 from aiogram.utils.warnings import Recommendation

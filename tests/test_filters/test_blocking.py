@@ -5,10 +5,11 @@ from unittest.mock import patch
 import pytest
 from magic_filter import F as A
 
-from aiogram import F
+from aiogram import F, flags
 from aiogram.dispatcher.event.handler import CallableObject, FilterObject, HandlerObject
 from aiogram.filters import Filter, and_f, blocking, invert_f
-from aiogram.filters.blocking import Blocking
+from aiogram.filters._blocking import Blocking
+from aiogram.handlers import BaseHandler
 from aiogram.utils.warnings import Recommendation
 
 
@@ -23,6 +24,16 @@ async def async_filter(value: int) -> bool:  # pragma: no cover
 class AsyncCallable:
     async def __call__(self, value: int) -> bool:  # pragma: no cover
         return True
+
+
+class SyncCallFilter(Filter):
+    def __call__(self, value: int) -> bool:  # type: ignore[override]  # pragma: no cover
+        return True
+
+
+class ClassHandler(BaseHandler):
+    async def handle(self) -> None:  # pragma: no cover
+        pass
 
 
 class AlwaysFilter(Filter):
@@ -110,6 +121,23 @@ class TestBlocking:
         assert not handler_obj.awaitable
         assert await handler_obj.call(42, foo=1, bar=2) == (42, 1)
 
+    def test_flags_above_blocking_reach_handler(self):
+        @flags.chat_action("typing")
+        @blocking
+        def handler(value):  # pragma: no cover
+            return value
+
+        handler_obj = HandlerObject(handler)
+        assert handler_obj.flags == {"chat_action": "typing"}
+
+    def test_flags_below_blocking_reach_handler(self):
+        @blocking
+        @flags.chat_action("typing")
+        def handler(value):  # pragma: no cover
+            return value
+
+        assert HandlerObject(handler).flags == {"chat_action": "typing"}
+
     def test_callable_object_unwraps(self):
         assert CallableObject(blocking(sync_filter)).callback is sync_filter
 
@@ -129,6 +157,8 @@ class TestBlocking:
             [async_filter, "async_filter"],
             [AsyncCallable(), "AsyncCallable"],
             [AlwaysFilter(), "AlwaysFilter"],
+            [SyncCallFilter(), "SyncCallFilter"],
+            [ClassHandler, "ClassHandler"],
         ],
     )
     def test_async_callable_rejected(self, callback, name):

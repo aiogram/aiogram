@@ -1,5 +1,5 @@
+from ._blocking import blocking
 from .base import Filter
-from .blocking import blocking
 from .chat_member_updated import (
     ADMINISTRATOR,
     CREATOR,
