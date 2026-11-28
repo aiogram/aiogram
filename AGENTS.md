@@ -227,6 +227,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   compiled path (`RouterFrame.parent`), never `parent_router` / `chain_head`, which raise for a shared router.
   `data["handler"]` is a per-path copy of the registered `HandlerObject` (router flags merged): compare
   `.callback`, not identity; tests that read flags off `observer.handlers[...]` see only the handler's own.
+  Child-to-parent links are weak, because a module-level router meets a fresh `Dispatcher` per test: a new
+  back-reference from a shared object to its owner needs a leak test (`weakref` + `gc.collect()`).
+- `Dispatcher(**kwargs)` becomes `workflow_data`, so a new named `Dispatcher` parameter changes what an existing
+  keyword meant (`flags=`, E-04): it needs a migration-registry entry.
 
 ## 4.0 planning tree (`v4/`)
 
