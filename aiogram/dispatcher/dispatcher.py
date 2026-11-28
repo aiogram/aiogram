@@ -28,7 +28,14 @@ from .event.telegram import TelegramEventObserver
 from .middlewares.error import ErrorsMiddleware
 from .middlewares.user_context import UserContextMiddleware
 from .router import Router
-from .table import DispatchTable, HandlerResultHook, compile_table, execute, route_update
+from .table import (
+    DispatchTable,
+    HandlerResultHook,
+    check_graph,
+    compile_table,
+    execute,
+    route_update,
+)
 
 if TYPE_CHECKING:
     from aiogram.client.bot import Bot
@@ -59,6 +66,7 @@ class Dispatcher(Router):
         disable_fsm: bool = False,
         fsm_key_on_sender_chat: bool = False,
         name: str | None = None,
+        flags: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
         """
@@ -72,9 +80,11 @@ class Dispatcher(Router):
         :param fsm_key_on_sender_chat: Use :code:`sender_chat.id` as the user id of the FSM key
             for messages sent on behalf of a chat in non-channel chats
             (anonymous group administrators, users posting as a channel)
+        :param name: Optional dispatcher name, can be useful for debugging
+        :param flags: Flags every handler of this dispatcher inherits (see :class:`Router`)
         :param kwargs: Other arguments, will be passed as keyword arguments to handlers
         """
-        super().__init__(name=name)
+        super().__init__(name=name, flags=flags)
 
         if storage and not isinstance(storage, BaseStorage):
             msg = f"FSM storage should be instance of 'BaseStorage' not {type(storage).__name__}"
@@ -666,6 +676,8 @@ class Dispatcher(Router):
                 "the bot instance should be passed as positional argument"
             )
             raise ValueError(msg)
+        # A diamond fails here, not in every update's log (_process_update logs routing errors)
+        check_graph(self)
 
         async with self._running_lock:  # Prevent to run this method twice at a once
             if self._stop_signal is None:

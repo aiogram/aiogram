@@ -1087,3 +1087,35 @@ suppress = "aiogram: ignore[AG4063]"
 gate = false
 generated = false
 warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
+id = "AG4065"
+kind = "removal-4.0"
+title = "data[\"handler\"] is a per-path copy of the registered HandlerObject, with the router flags merged in"
+decisions = ["D56", "D57", "D114"]
+area = "dispatcher"
+change = "behaviour"
+replacement = "compare data[\"handler\"].callback instead of the handler object's identity, and read flags with get_flag(data, ...); changes to data[\"handler\"].flags no longer reach the registered handler"
+detection = "heuristic"
+confidence = "low"
+codemod = "none"
+suppress = "aiogram: ignore[AG4065]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
+id = "AG4069"
+kind = "removal-4.0"
+title = "Dispatcher(flags=...) sets the dispatcher's router flags instead of a 'flags' workflow_data key"
+decisions = ["D57"]
+area = "dispatcher"
+change = "signature"
+replacement = "another name for the workflow_data key, e.g. Dispatcher(app_flags=...); flags= now holds flags every handler inherits"
+detection = "definite"
+confidence = "high"
+codemod = "partial"
+suppress = "aiogram: ignore[AG4069]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }

@@ -50,7 +50,7 @@ Format: **Decision**, **Why**, **Rejected** (alternatives the design considered)
 **Code:** `aiogram/test/blueprint.py` `Blueprint`, `Blueprint.build`. **Source:** 2026-08-20-add-bot-testing-toolkit
 
 ### TW-7 Reuse the project's dispatcher; swap its storage and workflow data
-**Decision:** The dispatcher may have any scope. The environment installs a fresh `MemoryStorage` and saves `workflow_data`, then restores both on dispose in a `finally`. For projects that do build a dispatcher per test, `detach_router(router)` clears the router's `_parent_router` so it can be included again.
+**Decision:** The dispatcher may have any scope. The environment installs a fresh `MemoryStorage` and saves `workflow_data`, then restores both on dispose in a `finally`. For projects that do build a dispatcher per test, `detach_router(router)` cleared the router's `_parent_router` so it could be included again; since a router may have several parents (E-04, D56) it returns the router unchanged and the router is included directly.
 **Why:** A `Router` can be attached to one parent once, and real bots declare routers at import time. A fresh dispatcher per test fails on the second test.
 **Rejected:**
 - Forcing a function-scoped dispatcher: it breaks the common `router = Router()` module pattern, and the first thing a user sees is a `RuntimeError`.
