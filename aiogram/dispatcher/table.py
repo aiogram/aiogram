@@ -32,6 +32,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 
 from aiogram import loggers
+from aiogram.filters.execution import SyncFilterMode
 from aiogram.types.update import UpdateTypeLookupError
 
 from .event.bases import UNHANDLED, SkipHandler
@@ -53,6 +54,8 @@ __all__ = (
     "HandlerResultHook",
     "RouterFrame",
     "RoutingKeys",
+    "Step",
+    "compile_filter",
     "compile_plan",
     "compile_table",
     "enter_frame",
@@ -67,10 +70,39 @@ HandlerResultHook = Callable[[Any, dict[str, Any]], Any]
 
 
 @dataclass(frozen=True, slots=True)
+class Step:
+    """A filter with its execution kind chosen for one snapshot (D34)."""
+
+    filter: FilterObject
+    run: Chain
+    """``(event, data) -> result``: awaits or calls the filter, on the loop or in a thread."""
+
+
+async def _run_inline(filter_: FilterObject, event: Any, data: dict[str, Any]) -> Any:
+    return filter_.call_inline(event, data)
+
+
+def compile_filter(filter_: FilterObject, sync_filters: SyncFilterMode) -> Step:
+    """
+    Choose how ``filter_`` runs under ``sync_filters``.
+
+    Async filters are awaited. A sync filter marked by ``inline()`` / ``blocking()`` keeps its
+    marker; the others follow ``sync_filters``.
+    """
+    if filter_.awaitable:
+        return Step(filter_, filter_.call_event)
+    mode = filter_.mode or sync_filters
+    if mode is SyncFilterMode.INLINE:
+        return Step(filter_, functools.partial(_run_inline, filter_))
+    # FilterObject.call_event hops to a thread for a sync callable
+    return Step(filter_, filter_.call_event)
+
+
+@dataclass(frozen=True, slots=True)
 class Candidate:
     router: Router
     handler: HandlerObject
-    filters: tuple[FilterObject, ...]
+    filters: tuple[Step, ...]
     call: Chain
     """The inner chain (inherited inner middlewares, root first) ending in the handler."""
 
@@ -79,7 +111,7 @@ class Candidate:
 class RouterFrame:
     router: Router
     parent: RouterFrame | None
-    root_filters: tuple[FilterObject, ...]
+    root_filters: tuple[Step, ...]
     candidates: tuple[Candidate, ...]
     span: range
     """Positions of :attr:`candidates` in :attr:`EventPlan.candidates`."""
@@ -254,6 +286,7 @@ def _frame(
     parent: RouterFrame | None,
     candidates: list[Candidate],
     terminals: Callable[[HandlerObject], Chain],
+    sync_filters: SyncFilterMode,
 ) -> RouterFrame:
     """One router's frame; its own candidates go to ``candidates`` (DFS order)."""
     observer = router.observers.get(event_type)
@@ -264,7 +297,7 @@ def _frame(
             Candidate(
                 router=router,
                 handler=handler,
-                filters=tuple(handler.filters or ()),
+                filters=tuple(compile_filter(f, sync_filters) for f in handler.filters or ()),
                 call=_chain(inner, terminals(handler)),
             )
             for handler in observer.handlers
@@ -272,7 +305,11 @@ def _frame(
     frame = RouterFrame(
         router=router,
         parent=parent,
-        root_filters=tuple(observer._handler.filters or ()) if observer is not None else (),
+        root_filters=tuple(
+            compile_filter(f, sync_filters) for f in (observer._handler.filters or ())
+        )
+        if observer is not None
+        else (),
         candidates=tuple(candidates[start:]),
         span=range(start, len(candidates)),
     )
@@ -287,7 +324,11 @@ def _frame(
 
 
 def compile_plan(
-    root: Router, event_type: str, *, on_handler_result: HandlerResultHook | None = None
+    root: Router,
+    event_type: str,
+    *,
+    on_handler_result: HandlerResultHook | None = None,
+    sync_filters: SyncFilterMode = SyncFilterMode.INLINE,
 ) -> EventPlan | None:
     """
     The plan of one event type over ``root``'s subtree, or ``None`` when it has no handler.
@@ -302,7 +343,7 @@ def compile_plan(
 
     def build(router: Router, parent: RouterFrame | None) -> RouterFrame | None:
         mark = len(candidates), len(frames)
-        frame = _frame(router, event_type, parent, candidates, terminals)
+        frame = _frame(router, event_type, parent, candidates, terminals, sync_filters)
         frames.append(frame)
         children = tuple(
             child
@@ -328,6 +369,8 @@ def compile_table(
 
     ``on_handler_result(value, data) -> value`` is called with each handler's return value,
     inside the handler's inner and outer middlewares (not for ``SkipHandler`` or an error).
+    The execution kind of each sync filter comes from ``dispatcher.sync_filters`` (D34), so a
+    router shared by two dispatchers runs per dispatcher.
     """
     event_types = {
         name
@@ -337,7 +380,12 @@ def compile_table(
     }
     by_event: dict[str, EventPlan] = {}
     for event_type in sorted(event_types):
-        plan = compile_plan(dispatcher, event_type, on_handler_result=on_handler_result)
+        plan = compile_plan(
+            dispatcher,
+            event_type,
+            on_handler_result=on_handler_result,
+            sync_filters=dispatcher.sync_filters,
+        )
         if plan is not None:  # pragma: no branch - event_types only holds types with a handler
             by_event[event_type] = plan
     from .dispatcher import Dispatcher  # noqa: PLC0415 - dispatcher imports this module
@@ -356,7 +404,7 @@ def compile_table(
             return routing_stage
         return _terminal(handler, on_handler_result)
 
-    update = _frame(dispatcher, "update", None, [], terminals)
+    update = _frame(dispatcher, "update", None, [], terminals, dispatcher.sync_filters)
     return DispatchTable(
         dispatcher=dispatcher,
         update=update,
@@ -428,8 +476,20 @@ async def _frame_body(frame: RouterFrame, event: Any, data: dict[str, Any]) -> A
     return UNHANDLED
 
 
+def _warn_overwrite(filter_: FilterObject, result: dict[str, Any], scope: dict[str, Any]) -> None:
+    """D36: a filter's dict result replaces an existing key (later wins); warn once per key."""
+    for key in result.keys() & scope.keys():
+        if key not in filter_.warned_keys:
+            filter_.warned_keys.add(key)
+            warnings.warn(
+                f"Filter {filter_.magic or filter_.callback!r} overwrote the data key {key!r}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+
+
 async def check_filters(
-    filters: tuple[FilterObject, ...], event: Any, data: dict[str, Any]
+    filters: tuple[Step, ...], event: Any, data: dict[str, Any]
 ) -> dict[str, Any] | None:
     """
     ``None`` if a filter fails, else the scope the filters produced.
@@ -438,11 +498,12 @@ async def check_filters(
     ``data`` is never changed.
     """
     scope = data
-    for event_filter in filters:
-        result = await event_filter.call_event(event, scope)
+    for step in filters:
+        result = await step.run(event, scope)
         if not result:
             return None
         if isinstance(result, dict):
+            _warn_overwrite(step.filter, result, scope)
             if scope is data:
                 scope = {**data}
             scope.update(result)
