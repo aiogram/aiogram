@@ -1,0 +1,1 @@
+:code:`KeyboardBuilder.add()` is no longer quadratic in the number of buttons: building a 100-button keyboard is about 24 times faster. :code:`export()` still returns buttons isolated from the builder.
