@@ -239,6 +239,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - The pre-commit `end-of-file-fixer` strips trailing blank lines from copied plan files; that is expected.
 - A plan that defines an API other plans consume (F-08's converter core for F-09 / F-11 / F-12) starts with a design
   the owner approves (API sketch, layout, open questions) before any code: F-08's first implementation was redone.
+- Plans were written before the A-04 corpus was final. A plan's claim about a fixture (which types it holds, which
+  fields are set, which router id exists) is checked against `benchmarks/corpus/` before anything builds on it:
+  decode the fixture with the 3.x models and walk the tree. B-00 found its type list, access path and router id
+  wrong that way.
 
 ## Native extension (`dev-4.x`)
 
