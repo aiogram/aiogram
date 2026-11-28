@@ -200,7 +200,7 @@ class RedisStorage(_LoopBound, BaseStorage):
                 pipe.get(self.key_builder.build(key, "data"))
             values = await pipe.execute()
         return [
-            StorageRecord(state=self._decode_state(state), data=self._decode_data(data))
+            StorageRecord(state=self._decode_state(state), data=dict(self._decode_data(data)))
             for state, data in zip(values[::2], values[1::2], strict=True)
         ]
 

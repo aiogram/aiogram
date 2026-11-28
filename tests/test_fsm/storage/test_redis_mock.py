@@ -308,3 +308,13 @@ class TestSingleLoop:
         with pytest.raises(RuntimeError, match=f"^RedisEventIsolation {SECOND_LOOP}$"):
             await in_second_loop(lock)
         assert redis_mock.lock.call_count == 1  # the second loop never reached redis
+
+
+async def test_get_records_copies_decoded_data():
+    shared = {"x": 1}
+    redis_mock, _ = pipeline_mock([None, b"{}", None, b"{}"])
+    storage = RedisStorage(redis=redis_mock, json_loads=lambda _: shared)  # a decoder that reuses
+    first, second = await storage.get_records(STORAGE_KEY, STORAGE_KEY)
+    first.data["x"] = 99
+    assert second.data == {"x": 1}
+    assert shared == {"x": 1}
