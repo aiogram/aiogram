@@ -204,3 +204,66 @@ def test_concurrent_first_use():
         assert all(result == results[0] for result in results)
         """
     )
+
+
+def test_never_used_type_copy_dump_pickle():
+    run_fresh(
+        """
+        import pickle
+
+        from aiogram.types import Chat, Message
+
+        # model_construct skips validation: the serializer is the first use here
+        chat = Chat.model_construct(id=1, type="private")
+        assert chat.model_dump(exclude_none=True) == {"id": 1, "type": "private"}
+        assert chat.model_copy(update={"id": 2}).id == 2
+        assert pickle.loads(pickle.dumps(chat)) == chat
+
+        message = Message.model_validate({"message_id": 1, "date": 1, "chat": {"id": 1, "type": "private"}})
+        assert pickle.loads(pickle.dumps(message)) == message
+        assert Message.model_validate_json(message.model_dump_json()) == message
+        """
+    )
+
+
+def test_user_bot_and_method_subclasses():
+    run_fresh(
+        """
+        import asyncio
+        import json
+
+        from aiogram import Bot
+        from aiogram.client.session.base import BaseSession
+        from aiogram.methods import TelegramMethod
+        from aiogram.types import User
+
+        class GetBotUser(TelegramMethod[User]):
+            __returning__ = User
+            __api_method__ = "getBotUser"
+
+            full: bool | None = None
+
+        class Session(BaseSession):
+            async def make_request(self, bot, method, timeout=None):
+                assert method.model_dump(exclude_none=True) == {"full": True}
+                user = {"id": 1, "is_bot": True, "first_name": "b"}
+                content = json.dumps({"ok": True, "result": user})
+                return self.check_response(bot, method, 200, content).result
+
+            async def stream_content(self, *args, **kwargs):
+                yield b""
+
+            async def close(self):
+                pass
+
+        class MyBot(Bot):
+            pass
+
+        async def main():
+            bot = MyBot(token="42:" + "A" * 35, session=Session())
+            user = await bot(GetBotUser(full=True))
+            assert type(user) is User and user.id == 1
+
+        asyncio.run(main())
+        """
+    )
