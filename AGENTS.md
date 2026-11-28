@@ -44,7 +44,7 @@ Code style/lint in this repository is enforced via Ruff (`ruff check` + `ruff fo
 Run `ruff check --fix` only on the files you touched: on `tests` or `aiogram` it also rewrites unrelated
 files (it did to `tests/test_api/test_client/test_session/test_aiohttp_session.py`); check `git status` after it.
 
-Quick loop (recommended for most PR iterations). `make lint` runs ruff, both mypy passes and the pre-commit hooks exactly as CI does. The pre-commit hooks include fixers (`trailing-whitespace`, `end-of-file-fixer`, `ruff-format`), so `make lint` may modify files in the working tree; review `git diff` afterwards. `pre-commit run --all-files` only sees files git tracks: `git add` new files before `make lint`, or the hooks (`check-json`, `check-toml`, ruff) skip them.
+Quick loop (recommended for most PR iterations). `make lint` runs ruff, both mypy passes and the pre-commit hooks exactly as CI does. The pre-commit hooks include fixers (`trailing-whitespace`, `end-of-file-fixer`, `ruff-format`), so `make lint` may modify files in the working tree; review `git diff` afterwards. `pre-commit run --all-files` only sees files git tracks: `git add` new files before `make lint`, or the hooks (`check-json`, `check-toml`, ruff) skip them. During an uncommitted merge `check-merge-conflict` flags every 7-character RST heading underline (`=======`) in `docs/`: commit the merge, then run `make lint`.
 
 ```bash
 make lint
