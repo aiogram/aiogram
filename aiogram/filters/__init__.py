@@ -16,6 +16,7 @@ from .chat_member_updated import (
 )
 from .command import Command, CommandObject, CommandStart
 from .exception import ExceptionMessageFilter, ExceptionTypeFilter
+from .execution import SyncFilterMode, blocking, inline
 from .logic import and_f, invert_f, or_f
 from .magic_data import MagicData
 from .state import StateFilter
@@ -42,7 +43,10 @@ __all__ = (
     "Filter",
     "MagicData",
     "StateFilter",
+    "SyncFilterMode",
     "and_f",
+    "blocking",
+    "inline",
     "invert_f",
     "or_f",
 )

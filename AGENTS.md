@@ -220,6 +220,11 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   update runs applies from the next update (D114), so the late-registration checks there key on `COMPILED`, not on
   `ON_4X`. Run the routing kind on dev-4.x by hand with `--adapter-right aiogram4` to activate the 4.0 entries;
   the D48 / BC13 / D28 / D34 entries then mismatch until E-11 / E-09 / F-02 / E-07 land.
+- Sync filters on dev-4.x (E-07): `compile_table` turns each `FilterObject` into a `Step` (`dispatcher/table.py`), choosing
+  inline or thread from `Dispatcher.sync_filters` and the `inline()` / `blocking()` marker (`aiogram/filters/execution.py`).
+  Only filters registered on a handler or observer are compiled: a sync filter nested in `and_f` / `or_f` / `invert_f`
+  still goes through `FilterObject.call` (a thread unless marked `inline()`). The D36 overwrite warning dedupes on the
+  `FilterObject` (`warned_keys`), not on the `Step`, because the table is rebuilt per update until E-03.
 - Dispatch on dev-4.x: `Dispatcher.feed_update` compiles a `DispatchTable` per call (E-03 caches it). A router's
   outer middlewares for an event type run only if its subtree has a handler for that type (D111): a test that puts
   an outer middleware on a router also registers a handler there.

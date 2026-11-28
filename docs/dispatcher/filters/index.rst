@@ -56,6 +56,34 @@ that returns a coroutine or any other awaitable, such as :code:`lambda event: ch
     synchronous functions, so they also raise :code:`TypeError`. Wrap such filters in a plain
     :code:`async def` function.
 
+Synchronous filters run on the event loop
+-----------------------------------------
+
+A synchronous filter runs on the event loop thread, without a thread hop (sync *handlers*
+still run in a worker thread). A filter that does I/O or heavy work would stall every other
+update, so mark it with :func:`aiogram.filters.blocking`, or move all sync filters of a
+dispatcher to threads:
+
+.. code-block:: python
+
+    from aiogram import Dispatcher
+    from aiogram.filters import SyncFilterMode, blocking, inline
+
+    dp = Dispatcher()
+    dp.message.register(handler, blocking(slow_lookup))  # this filter runs in a thread
+
+    dp = Dispatcher(sync_filters=SyncFilterMode.THREAD)  # every sync filter runs in a thread
+    dp.message.register(handler, inline(is_text))        # ... except this one
+
+:code:`blocking()` and :code:`inline()` take a lambda, a function, a
+:class:`~aiogram.filters.base.Filter` instance or a magic filter, and raise :code:`TypeError`
+for an :code:`async` callable. A filter nested in :func:`~aiogram.filters.and_f`,
+:func:`~aiogram.filters.or_f` or :func:`~aiogram.filters.invert_f` runs in a thread unless it
+is marked :code:`inline()`.
+
+When a filter returns a dict that overwrites an existing key of the handler data, aiogram
+emits a :code:`RuntimeWarning` once per filter and key; the later value still wins.
+
 Base class for own filters
 --------------------------
 
