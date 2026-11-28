@@ -147,7 +147,8 @@ class TestSimpleEventIsolation:
         context = isolation.lock(storage_key)
         async with context:
             with pytest.raises(RuntimeError, match="already entered"):
-                await context.__aenter__()
+                async with asyncio.timeout(5):  # without the guard this waits forever
+                    await context.__aenter__()
         assert isolation._locks == {}
 
     async def test_exit_without_enter(self, storage_key: StorageKey):
