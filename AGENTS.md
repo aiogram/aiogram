@@ -115,6 +115,14 @@ Suite strategy (4.0, D88):
   storage with only the abstract `BaseStorage` methods: a new non-abstract `BaseStorage` method needs a fallback that
   passes there, and a new shared case must not rely on a built-in storage's extras.
 
+- Redis storage (F-06): `tests/test_fsm/storage/test_redis.py` counts round trips by wrapping
+  `AbstractConnection.send_packed_command` (warm the client first: a new connection's handshake is a send too).
+  `--redis-cluster redis://<node>` runs the cluster test, which CI skips; for a local cluster, run three
+  `redis-server --cluster-enabled yes` in one container (1:1 port mapping) and `redis-cli --cluster create`. redis-py
+  7.4's `RedisCluster` itself emits a `lib_name` `DeprecationWarning`, so that test filters it. The single-loop
+  binding (PD-09) is per client (`_CLIENT_LOOPS`), shared with `create_isolation()`, and released by `close()`.
+  Never point `--redis` at a server you don't own: the fixture runs `flushdb()`.
+
 `MockedSession` builds the JSON wire envelope and runs it through `BaseSession.check_response`, so unit tests keep
 exercising the real error mapping (`TelegramBadRequest`, `TelegramRetryAfter`, ...). Its model-layer dependencies are
 the `_wire_default` helper and `bot_full_info` (`model_fields`). `tests/mocked_bot.py` must not mention `pydantic`

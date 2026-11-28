@@ -7,6 +7,7 @@ from redis.asyncio.cluster import RedisCluster
 
 from aiogram.exceptions import DataNotDictLikeError
 from aiogram.fsm.state import State
+from aiogram.fsm.storage import redis as redis_storage_module
 from aiogram.fsm.storage.base import StorageKey, StorageRecord, StorageWrite
 from aiogram.fsm.storage.redis import RedisEventIsolation, RedisStorage
 
@@ -283,12 +284,35 @@ class TestSingleLoop:
         redis_mock.set = AsyncMock()
         redis_mock.delete = AsyncMock()
         storage = RedisStorage(redis=redis_mock)
-        assert storage._loop is None  # bound on first use, not at construction
+        assert (
+            redis_mock not in redis_storage_module._CLIENT_LOOPS
+        )  # bound on first use, not at construction
 
         await call_storage(storage)
         await call_storage(storage)  # the same loop again is fine
         with pytest.raises(RuntimeError, match=f"^RedisStorage {SECOND_LOOP}$"):
             await in_second_loop(lambda: call_storage(storage))
+
+    async def test_close_releases_the_binding(self):
+        storage = RedisStorage(redis=AsyncMock())
+        await in_second_loop(lambda: storage.get_state(STORAGE_KEY))
+        await in_second_loop(storage.close)
+        await storage.get_state(STORAGE_KEY)  # a closed storage is reusable from a new loop
+
+    async def test_isolation_shares_the_storage_binding(self):
+        redis_mock = MagicMock()
+        redis_mock.get = AsyncMock(return_value=None)
+        redis_mock.lock.return_value = AsyncMock()
+        storage = RedisStorage(redis=redis_mock)
+        isolation = storage.create_isolation()
+        await storage.get_state(STORAGE_KEY)
+
+        async def lock():
+            async with isolation.lock(key=STORAGE_KEY):
+                pass
+
+        with pytest.raises(RuntimeError, match=f"^RedisEventIsolation {SECOND_LOOP}$"):
+            await in_second_loop(lock)
 
     async def test_close_is_not_checked(self):
         storage = RedisStorage(redis=AsyncMock())
@@ -318,3 +342,22 @@ async def test_get_records_copies_decoded_data():
     first.data["x"] = 99
     assert second.data == {"x": 1}
     assert shared == {"x": 1}
+
+
+async def test_subclass_overrides_use_the_fallback():
+    class Prefixed(RedisStorage):
+        async def get_state(self, key):
+            return "p:" + str(await super().get_state(key))
+
+        async def set_data(self, key, data):
+            await super().set_data(key, {"wrapped": data})
+
+    redis_mock = AsyncMock()
+    redis_mock.get.return_value = None
+    storage = Prefixed(redis=redis_mock)
+    assert await storage.get_records(STORAGE_KEY) == [StorageRecord(state="p:None")]
+    await storage.apply_writes(StorageWrite(STORAGE_KEY, data={"a": 1}))
+    redis_mock.set.assert_awaited_once_with(
+        storage.key_builder.build(STORAGE_KEY, "data"), '{"wrapped": {"a": 1}}', ex=None
+    )
+    redis_mock.pipeline.assert_not_called()

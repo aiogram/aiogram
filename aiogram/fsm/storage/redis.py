@@ -1,5 +1,6 @@
 import asyncio
 import json
+import weakref
 from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any, cast
@@ -29,18 +30,21 @@ _JsonLoads = Callable[..., Any]
 _JsonDumps = Callable[..., str]
 
 
-class _LoopBound:
-    """Binds the object to the first running loop that uses it (PD-09): redis-py clients are
-    loop-bound, so a call from another loop raises here instead of failing inside redis-py."""
+# PD-09: a redis-py client is loop-bound, so the binding is kept per client: a storage and the
+# isolation it creates share one client, hence one loop. Cleared when the storage closes it.
+_CLIENT_LOOPS: "weakref.WeakKeyDictionary[Redis | RedisCluster, asyncio.AbstractEventLoop]" = (
+    weakref.WeakKeyDictionary()
+)
 
-    _loop: asyncio.AbstractEventLoop | None = None
+
+class _LoopBound:
+    redis: Redis | RedisCluster
 
     def _check_loop(self) -> None:
+        """Bind the client to the first running loop that uses it; raise from any other loop."""
         loop = asyncio.get_running_loop()
-        if self._loop is None:
-            # ponytail: two loops racing on the very first call can both pass; the next call raises
-            self._loop = loop
-        elif self._loop is not loop:
+        # ponytail: two loops racing on the very first call can both pass; the next call raises
+        if _CLIENT_LOOPS.setdefault(self.redis, loop) is not loop:
             msg = (
                 f"{type(self).__name__} is used from a second event loop: one storage per event "
                 "loop; multi-Runner/sharded deployments with Redis are unsupported in 4.0"
@@ -61,8 +65,13 @@ class RedisStorage(_LoopBound, BaseStorage):
     isolation holds the key: :code:`SimpleEventIsolation` serialises one process, and
     deployments with several processes need :meth:`create_isolation`.
 
-    The storage is single-loop: the first running event loop that uses it owns it, and a call
-    from another loop raises :class:`RuntimeError`. :meth:`close` is not checked.
+    The storage is single-loop: the first running event loop that uses its client owns it (the
+    isolation from :meth:`create_isolation` shares the binding), and a call from another loop
+    raises :class:`RuntimeError`. :meth:`close` is not checked and releases the binding, so a
+    closed storage can be used again from a new loop.
+
+    A subclass that overrides :meth:`get_state` / :meth:`get_data` (or the setters) gets the
+    base :meth:`get_records` (or :meth:`apply_writes`), which calls its overrides.
     """
 
     def __init__(
@@ -114,6 +123,7 @@ class RedisStorage(_LoopBound, BaseStorage):
         return RedisEventIsolation(redis=self.redis, key_builder=self.key_builder, **kwargs)
 
     async def close(self) -> None:
+        _CLIENT_LOOPS.pop(self.redis, None)
         if isinstance(self.redis, RedisCluster):
             await self.redis.aclose()
         else:
@@ -194,6 +204,12 @@ class RedisStorage(_LoopBound, BaseStorage):
         self._check_loop()
         if not keys:
             return []
+        cls = type(self)
+        if (
+            cls.get_state is not RedisStorage.get_state
+            or cls.get_data is not RedisStorage.get_data
+        ):
+            return await super().get_records(*keys)
         async with self.redis.pipeline(transaction=False) as pipe:
             for key in keys:
                 pipe.get(self.key_builder.build(key, "state"))
@@ -214,6 +230,13 @@ class RedisStorage(_LoopBound, BaseStorage):
         :param writes: writes to apply
         """
         self._check_loop()
+        cls = type(self)
+        if (
+            cls.set_state is not RedisStorage.set_state
+            or cls.set_data is not RedisStorage.set_data
+        ):
+            await super().apply_writes(*writes)
+            return
         commands: list[tuple[str, str | None, ExpiryT | None]] = []
         for write in writes:
             if write.state is not UNCHANGED:
