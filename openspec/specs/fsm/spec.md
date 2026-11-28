@@ -52,8 +52,7 @@ the current state and data.
 ### Requirement: Storage backends
 
 The framework SHALL ship interchangeable `BaseStorage` implementations:
-`MemoryStorage` (default), `RedisStorage`, `MongoStorage` (motor) and
-`PyMongoStorage`.
+`MemoryStorage` (default), `RedisStorage` and `PyMongoStorage`.
 
 #### Scenario: Default storage
 
@@ -62,7 +61,7 @@ The framework SHALL ship interchangeable `BaseStorage` implementations:
 
 #### Scenario: Persistent storage
 
-- **WHEN** `RedisStorage.from_url(...)` or `MongoStorage.from_url(...)` is passed
+- **WHEN** `RedisStorage.from_url(...)` or `PyMongoStorage.from_url(...)` is passed
 - **THEN** state and data survive process restarts
 
 #### Scenario: Invalid storage
