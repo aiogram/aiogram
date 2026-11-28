@@ -86,6 +86,11 @@ _SYNC_KWARGS: dict[str, Any] = (
 )
 
 
+# BENCH_EXTRA_SYNC=N puts N always-true sync filters before each handler's own filters: the slope
+# of the case time over N is the cost of one sync filter (E-07)
+_EXTRA_SYNC = [lambda message: True for _ in range(int(os.environ.get("BENCH_EXTRA_SYNC", "0")))]
+
+
 def _filter(spec: dict[str, Any]) -> Any:
     if spec["kind"] == "command":
         return Command(*spec["commands"])
@@ -135,7 +140,7 @@ def build_dispatch(
             router.observers[mw["event"]].middleware(_pass)
         for handler in spec.get("handler", []):
             router.observers[handler["event"]].register(
-                _handler(handler["id"]), *map(_filter, handler.get("filters", []))
+                _handler(handler["id"]), *_EXTRA_SYNC, *map(_filter, handler.get("filters", []))
             )
     dp = next(iter(routers.values()))
     assert isinstance(dp, Dispatcher)
