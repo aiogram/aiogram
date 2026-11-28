@@ -14,8 +14,8 @@ from aiohttp.web_app import Application
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Filter
 from aiogram.fsm.storage.base import StorageKey
-from aiogram.methods import GetMe, Request
-from aiogram.types import BufferedInputFile, InlineQuery, Message, User
+from aiogram.methods import GetMe, Request, SendMessage
+from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, InlineQuery, Message, User
 from aiogram.webhook.aiohttp_server import (
     SimpleRequestHandler,
     TokenBasedRequestHandler,
@@ -153,14 +153,35 @@ class TestSimpleRequestHandler:
 
         resp = await self.make_reqest(client=client)
         assert resp.status == 200
-        assert resp.content_type == "multipart/form-data"
-        result = {}
-        reader = MultipartReader.from_response(resp)
-        while part := await reader.next():
-            value = await part.read()
-            result[part.name] = value.decode()
+        assert resp.content_type == "application/json"
+        result = await resp.json()
         assert result["method"] == "sendMessage"
         assert result["text"] == "PASS"
+        assert result["chat_id"] == 42
+
+    async def test_reply_into_webhook_honours_json_dumps(self, bot: MockedBot):
+        calls = []
+
+        def dumps(value):
+            calls.append(value)
+            return json.dumps(value)
+
+        bot.session.json_dumps = dumps
+        handler = SimpleRequestHandler(dispatcher=Dispatcher(), bot=bot)
+        payload = handler._build_response_writer(
+            bot,
+            SendMessage(
+                chat_id=42, text="x", reply_markup=InlineKeyboardMarkup(inline_keyboard=[])
+            ),
+        )
+        assert payload.content_type == "application/json"
+        assert json.loads(payload._value)["reply_markup"] == {"inline_keyboard": []}
+        assert calls
+
+    async def test_reply_into_webhook_without_params(self, bot: MockedBot):
+        handler = SimpleRequestHandler(dispatcher=Dispatcher(), bot=bot)
+        payload = handler._build_response_writer(bot, GetMe())
+        assert json.loads(payload._value) == {"method": "getMe"}
 
     async def test_reply_into_webhook_unhandled(self, bot: MockedBot, aiohttp_client):
         app = Application()

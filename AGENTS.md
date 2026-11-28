@@ -55,6 +55,9 @@ The CI test jobs sync with `--no-group dev`, but your local `.venv` has the `dev
 package (PyYAML, for one) passes locally and fails in CI with `ModuleNotFoundError`. Import only runtime, extra or
 `test`-group packages in `tests/`.
 
+The suite has no per-test timeout: a test that can block on a lock, queue or event wraps that await in
+`asyncio.timeout(...)`, or a regression hangs the run until the CI job's `timeout-minutes`.
+
 PyPy 3.11 on macOS arm64 segfaults on `copy` / `deepcopy` of `DefaultBotProperties`, and CI
 does not reproduce it. PyPy also lacks some stdlib modules CPython has (`tracemalloc`), and the
 PyPy CI jobs collect every test module, `benchmarks/` self-tests included. Before pushing a change
@@ -201,6 +204,8 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - A change to what `check_response` accepts also changes the `request` kind (`response.*/decode`) against
   `pypi:aiogram<4`: the PR CI runs it whenever `benchmarks/corpus/**` changes, and the corpus `on_3x` update does.
   Add the approved entry (with its comparator) to `differential/manifests/request.toml` in the same PR.
+- A change to the webhook reply encoding shows in the `request` kind as `webhook.reply.*/encoding`, which the
+  `request.*/encoding` entry does not match: give it its own `R18` entry in `differential/manifests/request.toml`.
 - A probe compared against `pypi:aiogram<4` must not record every optional field (`model_dump()` / `model_dump_json()`
   with their `None`s): after a Bot API bump the tree has fields the release lacks, and the weekly run fails until the
   next release. Record `exclude_unset` / `exclude_none` dumps, or strip the nulls. A new corpus input of kind `update`

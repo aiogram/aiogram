@@ -1,7 +1,7 @@
 from asyncio import Lock
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Hashable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from copy import copy
 from dataclasses import dataclass, field
 from typing import Any, overload
@@ -84,16 +84,71 @@ class DisabledEventIsolation(BaseEventIsolation):
         pass
 
 
-class SimpleEventIsolation(BaseEventIsolation):
-    def __init__(self) -> None:
-        # TODO: Unused locks cleaner is needed
-        self._locks: defaultdict[Hashable, Lock] = defaultdict(Lock)
+class _LockEntry:
+    __slots__ = ("lock", "users")
 
-    @asynccontextmanager
-    async def lock(self, key: StorageKey) -> AsyncGenerator[None, None]:
-        lock = self._locks[key]
-        async with lock:
-            yield
+    def __init__(self) -> None:
+        self.lock = Lock()
+        # Holders plus waiters: the entry is dropped when this reaches zero.
+        self.users = 0
+
+
+class _SimpleIsolationLock:
+    """``async with`` context of :meth:`SimpleEventIsolation.lock`."""
+
+    __slots__ = ("_entry", "_key", "_locks")
+
+    def __init__(self, locks: dict[Hashable, _LockEntry], key: Hashable) -> None:
+        self._locks = locks
+        self._key = key
+        self._entry: _LockEntry | None = None
+
+    async def __aenter__(self) -> None:
+        if self._entry is not None:
+            msg = "lock context already entered"
+            raise RuntimeError(msg)
+        entry = self._locks.get(self._key)
+        if entry is None:
+            entry = self._locks[self._key] = _LockEntry()
+        entry.users += 1
+        self._entry = entry
+        try:
+            await entry.lock.acquire()
+        except BaseException:  # cancelled while queued: the waiter leaves the entry
+            self._leave(entry)
+            raise
+
+    async def __aexit__(self, *args: object) -> None:
+        entry = self._entry
+        if entry is None:
+            msg = "lock context was not entered"
+            raise RuntimeError(msg)
+        self._entry = None
+        entry.lock.release()
+        self._leave(entry)
+
+    def _leave(self, entry: _LockEntry) -> None:
+        entry.users -= 1
+        # No await between the check and the delete; the identity check keeps an entry
+        # created after close() from being dropped by a holder of the cleared one.
+        if not entry.users and self._locks.get(self._key) is entry:
+            del self._locks[self._key]
+
+
+class SimpleEventIsolation(BaseEventIsolation):
+    """
+    In-process event isolation: one :class:`asyncio.Lock` per key, dropped once it has
+    no holder and no waiter.
+
+    Like :class:`asyncio.Lock`, it is bound to a single event loop and is not thread-safe.
+    """
+
+    def __init__(self) -> None:
+        self._locks: dict[Hashable, _LockEntry] = {}
+
+    # The base declares an ``@asynccontextmanager``; any async context manager works at runtime.
+    def lock(self, key: StorageKey) -> AbstractAsyncContextManager[None]:  # type: ignore[override]
+        return _SimpleIsolationLock(self._locks, key)
 
     async def close(self) -> None:
         self._locks.clear()
