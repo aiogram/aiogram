@@ -51,6 +51,14 @@ make lint
 uv run pytest tests
 ```
 
+While a merge is in progress, `make lint` fails `check-merge-conflict` on RST heading underlines of exactly seven
+`=`: commit the resolved merge, then lint.
+
+The "Tests (lowest direct deps)" job runs mypy against the dependency floors, and it can reject what a local mypy accepts
+at the same versions (F-06: no `isinstance` narrowing of `Redis | RedisCluster`). There, a scoped
+`# type: ignore[<code>,unused-ignore]` passes in both environments. A local `uv sync --resolution lowest-direct`
+rewrites `uv.lock`: restore it afterwards.
+
 The CI test jobs sync with `--no-group dev`, but your local `.venv` has the `dev` group: a test that imports a dev-only
 package (PyYAML, for one) passes locally and fails in CI with `ModuleNotFoundError`. Import only runtime, extra or
 `test`-group packages in `tests/`.
