@@ -1,0 +1,374 @@
+# B gate spec (B-00): what B-02 measures and B-13 judges. Rationale and sources: README.md next to this file.
+# Frozen: a change needs a new decision recorded before a re-run, never after a failed run (codex §10).
+#
+# Ratios:
+#   speedup  = baseline / native, gated with `min`   (parse, memory)
+#   slowdown = native / baseline, gated with `max`   (first / warm access)
+#   no-slower: per cell, the 95% bootstrap upper bound of native / baseline <= `ci_upper_max`, and the median of the
+#              cell ratios <= `median_max` on each gated platform x interpreter (dispatch, encode)
+# A workload is gated (it has a `threshold`) or `informational = true`, never both. Every input is an A-04 corpus id
+# with the manifest's sha256. Absolute µs / bytes of both sides are reported next to every ratio; nothing is
+# judged on an absolute number.
+schema = 1
+signed_off = "2026-11-29"
+
+[baseline]
+tag = "v4-baseline/3.x-optimised"
+commit = "e3795187c0cfcc505a2935ba8df53f54a39daa85"
+# the tag's aiogram/dispatcher, filters, fsm and types run on both sides of the dispatch workloads
+dispatcher = "tag"
+
+[toolchain]
+pyo3 = ">=0.30"
+build = "release"
+
+[platforms]
+gated = ["linux-x86_64", "macos-arm64"]
+informational = ["linux-arm64"]
+# Windows is not measured
+
+[platforms.loop]
+linux-x86_64 = "uvloop"
+macos-arm64 = "auto"
+linux-arm64 = "uvloop"
+
+[interpreters]
+gated = ["cp313", "cp314"]
+informational = ["cp311", "cp314t", "cp315"]
+
+[protocol]
+samples = 7
+estimator = "median"
+report = ["median", "p5", "p95", "raw"]
+gc = "off"
+# A (3.x tag) and B (spike) interleaved in one machine session, as `benchmarks compare` does
+ab = "interleaved"
+# never compared with best-of-N figures from READMEs, issues or aiogram_rust
+best_of_n = false
+
+[protocol.warmup]
+# 01 §5.6 "20 real requests": round-trips through the aiohttp session against the harness's local fake Bot API,
+# before every sample set
+round_trips = 20
+methods = ["sendMessage", "getUpdates"]
+client = "aiohttp"
+
+[protocol.drift]
+# The ratio comes from the same-session A/B. B-02's frozen baseline JSON is a machine check only: a 3.x side whose
+# median is off the frozen median by more than this fraction makes the run invalid (re-run), not failed. It is
+# decided on the 3.x side alone, before any ratio is read.
+max_deviation = 0.10
+
+[memory]
+# per-object bytes = (RSS of a fresh subprocess holding n objects - RSS of an empty subprocess that does the same
+# imports and one decode) / n; RSS read by benchmarks/memory.py `rss_value` (statm on Linux, ru_maxrss on macOS)
+estimator = "rss"
+n = 100_000
+# reported next to the RSS figure, never alone (R04: tracemalloc misses Rust allocations)
+alongside = ["alloc_stats", "tracemalloc"]
+
+# -- parse ---------------------------------------------------------------------------------------------------------
+
+[[workload]]
+id = "parse.update.realistic"
+metric = "parse"
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+threshold = { ratio = "speedup", min = 3.0 }
+
+[[workload]]
+id = "parse.update.text.small"
+metric = "parse"
+inputs = [{ id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" }]
+threshold = { ratio = "speedup", min = 3.0 }
+
+[[workload]]
+id = "parse.response.getUpdates.100.spike"
+metric = "parse"
+path = "response"
+inputs = [{ id = "response.getUpdates.100.spike", sha256 = "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283" }]
+threshold = { ratio = "speedup", min = 3.0 }
+
+[[workload]]
+id = "parse.response.sendMessage"
+metric = "parse"
+path = "response"
+inputs = [{ id = "response.sendMessage", sha256 = "af6ac87382c5be27193243a2dd830108c6d5dbe4f786dbd762ed745a3a683119" }]
+threshold = { ratio = "speedup", min = 3.0 }
+
+[[workload]]
+id = "parse.response.getUpdates.100"
+metric = "parse"
+path = "response"
+# holds updates outside the spike set (decoded as opaque): not comparable, reported only
+inputs = [{ id = "response.getUpdates.100", sha256 = "8ff5466572c5a91c1b59b280e1912b6144ce9d29f1db11af19fb5ee0f2288147" }]
+informational = true
+
+[[workload]]
+id = "parse.update.media.large"
+metric = "parse"
+inputs = [{ id = "update.media.large", sha256 = "b6adada4f95faad21a703a6e47b8ab9ad43141697f73445646dac2a84a7725df" }]
+informational = true
+
+[[workload]]
+id = "parse.update.callback"
+metric = "parse"
+inputs = [{ id = "update.callback", sha256 = "ddf9a4d00f128391ae3de1c0bfe13c2cbe3ca7531ee9ee54f221d4016d5b023a" }]
+informational = true
+
+# -- attribute access ----------------------------------------------------------------------------------------------
+# first: the path read once on a freshly decoded view (wrapper materialisation included) vs the same path on an
+#        already-parsed pydantic object; objects are decoded untimed, one path read per object is timed
+# warm:  the same path read again on the same view; plain attribute getters, not `.raw` (D26 "raw access")
+
+[[workload]]
+id = "access.first.update.realistic"
+metric = "first_access"
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+access = ["message.caption", "message.from_user.id", "message.chat.id", "message.caption_entities[0].type"]
+threshold = { ratio = "slowdown", max = 2.0 }
+
+[[workload]]
+id = "access.first.update.text.small"
+metric = "first_access"
+inputs = [{ id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" }]
+access = ["message.text", "message.from_user.id", "message.chat.id"]
+threshold = { ratio = "slowdown", max = 2.0 }
+
+[[workload]]
+id = "access.warm.update.realistic"
+metric = "warm_access"
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+access = ["message.caption", "message.from_user.id", "message.chat.id", "message.caption_entities[0].type"]
+threshold = { ratio = "slowdown", max = 1.6 }
+
+[[workload]]
+id = "access.warm.update.text.small"
+metric = "warm_access"
+inputs = [{ id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" }]
+access = ["message.text", "message.from_user.id", "message.chat.id"]
+threshold = { ratio = "slowdown", max = 1.6 }
+
+[[workload]]
+id = "access.filter.magic"
+metric = "filter"
+# `F.message.text == "x"` resolved on the update
+inputs = [{ id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" }]
+informational = true
+
+# -- memory (R04) --------------------------------------------------------------------------------------------------
+
+[[workload]]
+id = "memory.retained.untouched"
+metric = "memory"
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+threshold = { ratio = "speedup", min = 4.0 }
+
+[[workload]]
+id = "memory.retained.typical-access"
+metric = "memory"
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+access = ["message.caption", "message.from_user.id", "message.chat.id", "message.caption_entities[0].type"]
+threshold = { ratio = "speedup", min = 4.0 }
+
+[[workload]]
+id = "memory.retained.child"
+metric = "memory"
+# one child kept from each decoded 100-update batch, the batch dropped
+inputs = [{ id = "response.getUpdates.100.spike", sha256 = "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283" }]
+child = "result[1].message"
+threshold = { ratio = "speedup", min = 4.0 }
+
+[[workload]]
+id = "memory.retained.child.chat"
+metric = "memory"
+inputs = [{ id = "response.getUpdates.100.spike", sha256 = "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283" }]
+child = "result[0].message.chat"
+informational = true
+
+[[workload]]
+id = "memory.retained.child.user"
+metric = "memory"
+inputs = [{ id = "response.getUpdates.100.spike", sha256 = "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283" }]
+child = "result[0].message.from_user"
+informational = true
+
+[[workload]]
+id = "memory.retained.materialised"
+metric = "memory"
+# every field of the tree read once
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+informational = true
+
+[[workload]]
+id = "memory.retained.raw"
+metric = "memory"
+# `.raw` and `to_dict()` taken on each retained update
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+informational = true
+
+[[workload]]
+id = "memory.sustained-gc"
+metric = "sustained"
+# GC on, decode and drop for 10 min, RSS sampled every 10 s; the throughput / RSS ratio is reported, the growth
+# bound is gated: monotonic RSS growth over the last 5 min must stay within 5%
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+duration_s = 600
+interval_s = 10
+threshold = { growth_max = 0.05, window_s = 300 }
+
+# -- end-to-end dispatch (D26) ------------------------------------------------------------------------------------
+# The tag's 3.x Dispatcher on both sides, no compiled rejectors; only the model layer differs (B-12).
+
+[[workload]]
+id = "dispatch.routing.52-handlers"
+metric = "dispatch"
+inputs = [
+    { id = "routing.52-handlers", sha256 = "7aae9cc1b857164d0ac69eceed95a3f8001f2336afcdecf48790479fd8c53aac" },
+    { id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" },
+]
+positions = ["first", "mid", "last", "unhandled"]
+variants = { fsm = ["on", "off"] }
+rejectors = false
+threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.00 }
+
+[[workload]]
+id = "dispatch.routing.5routers-30handlers"
+metric = "dispatch"
+inputs = [
+    { id = "routing.5routers-30handlers", sha256 = "ce2210f116f0fefd018aba6d7f728bb7fee40308c6b83c459eaf5b50d1235b0a" },
+    { id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" },
+]
+variants = { fsm = ["on", "off"] }
+rejectors = false
+informational = true
+
+[[workload]]
+id = "dispatch.routing.52-handlers.routing-keys"
+metric = "dispatch"
+# the native side also computes `update.routing_keys()` once per update (01 §5.4); not credited to the gate
+inputs = [
+    { id = "routing.52-handlers", sha256 = "7aae9cc1b857164d0ac69eceed95a3f8001f2336afcdecf48790479fd8c53aac" },
+    { id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" },
+]
+positions = ["first", "mid", "last", "unhandled"]
+variants = { fsm = ["on", "off"] }
+rejectors = false
+informational = true
+
+# -- other 01 §5.2 benchmarks: informational, with two hard floors -------------------------------------------------
+
+[[workload]]
+id = "encode.request.sendMessage.plain"
+metric = "encode"
+# the native SendMessage encoder vs the 3x-09 JSON body of the tag
+inputs = [{ id = "request.sendMessage.plain", sha256 = "9cf3c9f280b6d796418cccade96474a7eac5d015914601819c7019158035379d" }]
+threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.00 }
+
+[[workload]]
+id = "encode.request.sendMessage.defaults"
+metric = "encode"
+inputs = [{ id = "request.sendMessage.defaults", sha256 = "712930b1dabe8727edf47377402200295ed0fc6cf957d6ee15e4b0e8926b3809" }]
+threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.00 }
+
+[[workload]]
+id = "remount.flat"
+metric = "remount"
+# a new bound view (D103) is O(1): native median on the realistic update / native median on text.small
+inputs = [
+    { id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" },
+    { id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" },
+]
+threshold = { ratio = "native-flat", max = 1.25 }
+
+[[workload]]
+id = "serialise.to_json"
+metric = "serialise"
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+informational = true
+
+[[workload]]
+id = "serialise.to_dict"
+metric = "serialise"
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+informational = true
+
+[[workload]]
+id = "serialise.pickle"
+metric = "serialise"
+# pickle round-trip
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+informational = true
+
+[[workload]]
+id = "shortcut.answer"
+metric = "shortcut"
+# `message.answer(text="hi")` up to the coroutine, not awaited
+inputs = [{ id = "update.text.small", sha256 = "5b39ea05f51ac43ee67f86891967af291add8dc510699306f299305af87940ed" }]
+informational = true
+
+[[workload]]
+id = "subclass.instantiate"
+metric = "subclass"
+# decoding into a registered Python subclass (user `register` only, not the default path)
+inputs = [{ id = "update.realistic", sha256 = "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe" }]
+informational = true
+
+# -- semantic gates (R02, R03): named tests, pass / fail -----------------------------------------------------------
+
+[[semantic]]
+id = "R03.concurrent-first-access"
+plan = "B-11"
+test = "tests/test_core/test_lifetime_cache.py::test_concurrent_first_access_returns_one_wrapper"
+interpreters = ["cp311", "cp314t"]
+
+[[semantic]]
+id = "R03.reentry-no-deadlock"
+plan = "B-11"
+test = "tests/test_core/test_lifetime_cache.py::test_reentrant_materialisation_does_not_deadlock"
+interpreters = ["cp311", "cp314t"]
+
+[[semantic]]
+id = "R03.cycles-collectable"
+plan = "B-11"
+test = "tests/test_core/test_lifetime_gc.py::test_cycles_through_bot_and_session_are_collectable"
+interpreters = ["cp311", "cp314t"]
+
+[[semantic]]
+id = "R03.teardown"
+plan = "B-11"
+test = "tests/test_core/test_lifetime_teardown.py::test_interpreter_teardown_with_live_views"
+interpreters = ["cp311", "cp314t"]
+
+[[semantic]]
+id = "R02.bound-views-no-redirect"
+plan = "B-07"
+test = "tests/test_core/test_bound_views.py::test_two_bots_cannot_redirect_each_others_shortcuts"
+interpreters = ["cp311", "cp314t"]
+
+# -- spike type list (B-04): the closure of the gated fixtures plus the union / Unknown mechanism and SendMessage ---
+
+[types]
+models = [
+    "Update",
+    "Message",
+    "User",
+    "Chat",
+    "MessageEntity",
+    "PhotoSize",
+    "TextQuote",
+    "InlineKeyboardMarkup",
+    "InlineKeyboardButton",
+    "CallbackQuery",
+    "InaccessibleMessage",
+    "MessageOriginUser",
+    "MessageOriginHiddenUser",
+    "MessageOriginChat",
+    "MessageOriginChannel",
+    "LinkPreviewOptions",
+    "ReplyParameters",
+]
+unions = ["MaybeInaccessibleMessage", "MessageOrigin"]
+unknown = ["UnknownMaybeInaccessibleMessage", "UnknownMessageOrigin"]
+methods = ["SendMessage"]
+# Update fields decoded as spike types; every other update field is opaque
+update_fields = ["message", "edited_message", "channel_post", "callback_query"]

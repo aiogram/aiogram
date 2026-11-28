@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | B — Model spike |
 | Target branch | `dev-4.x` |
 | Depends on | [A-04](../A-contracts/A-04-pinned-corpus.md), [A-05](../A-contracts/A-05-bench-harness.md), [A-06](../A-contracts/A-06-record-3x-baselines.md) |
@@ -126,3 +126,5 @@ make lint
 - Can run in parallel with B-01 and B-03. It must be signed off before B-02 records baseline numbers.
 
 ## Notes
+
+- Gate spec approved 2026-11-29.
