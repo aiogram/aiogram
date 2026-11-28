@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | A — Contracts & baselines |
 | Target branch | `dev-3.x` (tag + results file, merged forward to `dev-4.x`) |
 | Depends on | [A-04](A-04-pinned-corpus.md), [A-05](A-05-bench-harness.md), [3x-01](../3x-quick-wins/3x-01-polling-poison-isolation.md), [3x-03](../3x-quick-wins/3x-03-magicfilter-inline.md), [3x-07](../3x-quick-wins/3x-07-drop-model-rebuild-loop.md), [3x-08](../3x-quick-wins/3x-08-butcher-literal-tags.md), [3x-09](../3x-quick-wins/3x-09-json-request-body.md), [3x-11](../3x-quick-wins/3x-11-prebuilt-middleware-chains.md), [3x-12](../3x-quick-wins/3x-12-small-dispatch-costs.md), [3x-14](../3x-quick-wins/3x-14-callback-data-prefix-fast-fail.md) |
@@ -87,3 +87,7 @@ uv run python -m benchmarks report benchmarks/results/3.x-stock-linux.json bench
   and an owner decision.
 
 ## Notes
+
+- Baseline contents: 3x-08, 3x-11 and 3x-12 are dropped / moved to 4.0, so the tag covers the merged 3x-01, 03, 07, 09 and 14 only; 3x-04, 05, 06, 13 and 17 are not merged.
+- Recorded: macOS arm64 and Linux arm64 (a native arm64 container on the macOS machine, labelled `linux-arm64`). Linux x86_64 is not part of this plan's results: B-13 records x86_64 with the same method, so the x86_64 gate ratios are measured there.
+- Deviation from the README estimate: the optimised baseline shows no parse gain (ratios 0.98-1.03) and a 3.7-4.0x faster import, against the estimated 1.7x and 5x (see `benchmarks/results/README.md`).

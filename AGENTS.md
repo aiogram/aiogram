@@ -189,6 +189,7 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   (`first` / `unhandled` of `routing.52-handlers`). For a per-event criterion, time
   `adapters/aiogram3.build_dispatch` on a topology filtered to one event, in the cached
   `.benchmarks/venvs/<sha>-*` interpreters, alternating base and head.
+- `run` measures only this checkout's aiogram. A baseline of another ref (A-06: `v3.34.0`, the `v4-baseline/3.x-optimised` tag) is a `run` through `runner.resolve(ref)` + `ProcessSide(python, copy_harness(tmp))` with `runner.measure`; a `git worktree` or a plain `run` in a clone records the wrong tree. A Docker run needs a `git clone --no-local` of the repository mounted in, since a worktree's `.git` points at a host path.
 - The bench builds every `routing/*.toml` topology, and its adapter knows only `command`, `text_eq` and `pass`. A
   topology using any other kind (all the A-10 oracle scenarios) carries `bench = false`;
   `tests/test_differential_routing.py` enforces both sides. The PR CI does not run the bench, so a missed key only
