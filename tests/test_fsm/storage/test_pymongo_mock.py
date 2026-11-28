@@ -203,8 +203,9 @@ class TestPyMongoStorageMock:
         storage._collection.bulk_write.assert_called_once()
         (operations,), kwargs = storage._collection.bulk_write.call_args
         assert kwargs == {"ordered": True}
-        empty_1 = {"_id": "fsm:1:1", "state": {"$exists": False}, "data": {"$exists": False}}
-        empty_2 = {"_id": "fsm:2:2", "state": {"$exists": False}, "data": {"$exists": False}}
+        only_id = {"$eq": [{"$size": {"$objectToArray": "$$ROOT"}}, 1]}
+        empty_1 = {"_id": "fsm:1:1", "$expr": only_id}
+        empty_2 = {"_id": "fsm:2:2", "$expr": only_id}
         assert operations == [
             UpdateOne({"_id": "fsm:1:1"}, {"$set": {"state": "G:b"}}, upsert=True),
             UpdateOne({"_id": "fsm:1:1"}, {"$set": {"data": {"x": 1}}}, upsert=True),
@@ -238,3 +239,13 @@ async def test_same_loop_reuses_binding():
     await storage.get_state(key=STORAGE_KEY)
     await storage.get_data(key=STORAGE_KEY)
     assert storage._loop is asyncio.get_running_loop()
+
+
+def test_close_from_another_loop():
+    client_mock = AsyncMock()
+    storage = PyMongoStorage(client=client_mock)
+    storage._collection = AsyncMock()
+    storage._collection.find_one.return_value = None
+    asyncio.run(storage.get_state(key=STORAGE_KEY))
+    asyncio.run(storage.close())
+    client_mock.close.assert_called_once()

@@ -281,3 +281,15 @@ async def test_reads_document_written_by_3x(
     assert await pymongo_storage.get_records(storage_key) == [
         StorageRecord(state="G:s", data={"k": [1, "v"]})
     ]
+
+
+async def test_apply_writes_keeps_document_with_foreign_fields(
+    pymongo_storage: PyMongoStorage,
+    storage_key: StorageKey,
+):
+    # same cleanup rule as set_state(None): only a document left with nothing but _id goes
+    await pymongo_storage._collection.insert_one(
+        {"_id": f"{PREFIX}:{CHAT_ID}:{USER_ID}", "state": "s", "meta": 1}
+    )
+    await pymongo_storage.apply_writes(StorageWrite(storage_key, state=None, data={}))
+    assert await pymongo_storage._collection.find_one({}, projection={"_id": 0}) == {"meta": 1}

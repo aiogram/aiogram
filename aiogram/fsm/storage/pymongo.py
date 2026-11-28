@@ -44,7 +44,7 @@ class PyMongoStorage(BaseStorage):
     atomic across documents; updates of one FSM key are serialised by event isolation.
 
     The storage is bound to the event loop it is first used on: a call from another
-    running loop raises :class:`RuntimeError`.
+    running loop raises :class:`RuntimeError` (:meth:`close` is not checked).
     """
 
     def __init__(
@@ -104,7 +104,6 @@ class PyMongoStorage(BaseStorage):
 
     async def close(self) -> None:
         """Cleanup client resources and disconnect from MongoDB."""
-        self._check_loop()
         return await self._client.close()
 
     def resolve_state(self, value: StateType) -> str | None:
@@ -250,14 +249,8 @@ class PyMongoStorage(BaseStorage):
                     )
             if cleared:
                 # the empty-document cleanup of set_state(None) / set_data({})
-                operations.append(
-                    DeleteOne(
-                        {
-                            "_id": document_id,
-                            "state": {"$exists": False},
-                            "data": {"$exists": False},
-                        }
-                    )
-                )
+                # (a document left with nothing but its _id)
+                only_id = {"$eq": [{"$size": {"$objectToArray": "$$ROOT"}}, 1]}
+                operations.append(DeleteOne({"_id": document_id, "$expr": only_id}))
         if operations:
             await self._collection.bulk_write(operations, ordered=True)
