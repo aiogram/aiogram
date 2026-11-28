@@ -193,7 +193,8 @@ class TestPollingInvalidUpdates:
             '{"ok": true, "result": {"update_id": 1}}',
             '{"result": []}',
             '{"ok": false, "result": [], "error_code": "x"}',
-            "[" * 100_000,
+            # A short id: pytest puts it in PYTEST_CURRENT_TEST, capped at 32767 chars on Windows
+            pytest.param("[" * 100_000, id="deep-nesting"),
         ],
     )
     async def test_unreadable_response(self, asleep, caplog, body):
