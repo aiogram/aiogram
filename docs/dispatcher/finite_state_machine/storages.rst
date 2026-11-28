@@ -19,14 +19,10 @@ RedisStorage
     :members: __init__, from_url
     :member-order: bysource
 
-MongoStorage
-------------
+PyMongoStorage
+--------------
 
 .. autoclass:: aiogram.fsm.storage.pymongo.PyMongoStorage
-    :members: __init__, from_url
-    :member-order: bysource
-
-.. autoclass:: aiogram.fsm.storage.mongo.MongoStorage
     :members: __init__, from_url
     :member-order: bysource
 

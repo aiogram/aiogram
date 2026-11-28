@@ -411,6 +411,9 @@ Or quick build:
 uv run --locked --extra docs bash -c 'cd docs && make html'
 ```
 
+When removing a module, class or fixture, grep `openspec/specs/` and `.claude/` too: they name them and no test
+checks them (F-07). `docs/locale/**/*.po` are generated translation catalogs: a removal leaves them as they are.
+
 ## PR quality checklist
 
 Before requesting review:

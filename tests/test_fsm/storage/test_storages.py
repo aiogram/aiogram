@@ -33,7 +33,7 @@ async def batch_scenario(storage: BaseStorage, key: StorageKey) -> list[StorageR
 
 @pytest.mark.parametrize(
     "storage",
-    ["memory_storage", "minimal_storage", "redis_storage", "mongo_storage", "pymongo_storage"],
+    ["memory_storage", "minimal_storage", "redis_storage", "pymongo_storage"],
     indirect=True,
 )
 class TestStorages:

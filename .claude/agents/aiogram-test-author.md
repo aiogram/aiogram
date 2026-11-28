@@ -36,7 +36,7 @@ async def test_method(bot: MockedBot):
 ## conftest fixtures (tests/conftest.py)
 
 `bot`, `dispatcher` (already `emit_startup`-ed), `storage_key`, `memory_storage`,
-`redis_storage`, `mongo_storage`, `pymongo_storage`, `redis_isolation`,
+`redis_storage`, `pymongo_storage`, `redis_isolation`,
 `lock_isolation`, `disabled_isolation`, plus indirect-parametrizable `storage`
 and `isolation` (`request.getfixturevalue(request.param)`). `CHAT_ID = -42`,
 `USER_ID = 42`.
