@@ -1,0 +1,1 @@
+A method returned from a webhook handler is now answered with a JSON body (``{"method": ..., params}``) when it has no files; methods with files keep the multipart reply.
