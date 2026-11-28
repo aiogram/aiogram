@@ -267,3 +267,41 @@ def test_user_bot_and_method_subclasses():
         asyncio.run(main())
         """
     )
+
+
+def test_user_subclass_does_not_leak_names_into_nested_types():
+    run_fresh(
+        """
+        from pydantic import BaseModel
+
+        from aiogram.types import Update
+        from aiogram.types import User as TelegramUser
+
+        class User(BaseModel):
+            db_id: int
+
+        class MyUpdate(Update):
+            pass
+
+        update = MyUpdate.model_validate({"update_id": 1, "callback_query": {
+            "id": "1", "chat_instance": "c", "from": {"id": 1, "is_bot": False, "first_name": "a"},
+        }})
+        assert type(update.callback_query.from_user) is TelegramUser
+        """
+    )
+
+
+def test_rebuild_of_models_outside_aiogram_modules():
+    from pydantic import create_model
+
+    from aiogram.types import TelegramObject
+
+    class Local(TelegramObject):
+        value: int
+
+    assert Local.model_rebuild(force=True, _parent_namespace_depth=0) is True
+    # an aiogram-named model whose module is not imported resolves like a user model
+    orphan = create_model(
+        "Orphan", __base__=TelegramObject, __module__="aiogram.not_imported", x=(int, 1)
+    )
+    assert orphan.model_validate({}).x == 1

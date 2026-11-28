@@ -34,8 +34,11 @@ def _fail_fast_lists(schema: Any, model: type[BaseModel]) -> None:
 _building = threading.local()
 
 
-def _own(model: type[BaseModel]) -> bool:
-    return model.__module__.startswith("aiogram.")
+def _own_module(model: type[BaseModel]) -> Any:
+    """The module of one of aiogram's own models, or ``None`` for any other model."""
+    if model.__module__.startswith("aiogram."):
+        return sys.modules.get(model.__module__)
+    return None
 
 
 def rebuild_in_module(
@@ -53,19 +56,25 @@ def rebuild_in_module(
     there (``Chat = ...``) would shadow aiogram's and stay in the schema for good. The module
     has every name it needs: :mod:`aiogram.types` puts them there.
     """
-    if types_namespace is None and _own(model):
-        types_namespace = vars(sys.modules[model.__module__])
+    module = _own_module(model)
+    if module is None:
+        # a user model resolves as pydantic does; this function and the caller's model_rebuild
+        # sit between pydantic and the caller's frame (0 keeps meaning "no frame")
+        depth = parent_namespace_depth + 2 if parent_namespace_depth > 0 else 0
+        return rebuild(
+            force=force,
+            raise_errors=raise_errors,
+            _parent_namespace_depth=depth,
+            _types_namespace=types_namespace,
+        )
+    if types_namespace is None:
+        types_namespace = vars(module)
+    # only aiogram's own builds go here: inside them a nested aiogram type needs no pre-build
     models: set[type[BaseModel]] = _building.__dict__.setdefault("models", set())
     nested = model in models
     models.add(model)
     try:
-        return rebuild(
-            force=force,
-            raise_errors=raise_errors,
-            # this function and the caller's model_rebuild sit between pydantic and the frame
-            _parent_namespace_depth=parent_namespace_depth + 2,
-            _types_namespace=types_namespace,
-        )
+        return rebuild(force=force, raise_errors=raise_errors, _types_namespace=types_namespace)
     finally:
         if not nested:
             models.discard(model)
@@ -91,13 +100,14 @@ class TelegramObject(BotContextController, BaseModel):
     ) -> CoreSchema:
         if (
             source is cls
-            and _own(cls)
+            and _own_module(cls) is not None
             and not cls.__pydantic_complete__
             and not _building.__dict__.get("models")
         ):
-            # Nested in a model that is not aiogram's (a user model, a TypeAdapter): build it
-            # alone first, in its own module, so it does not resolve its fields in the namespace
-            # of the outer model. Inside aiogram's own builds the namespace is already right.
+            # Nested in a model that is not aiogram's (a user model or subclass, a TypeAdapter,
+            # a plain model such as Response built at import): build it alone first, in its own
+            # module, so it does not resolve its fields in the namespace of the outer model.
+            # Inside aiogram's own builds the namespace is already right.
             cls.model_rebuild()
         schema = handler(source)
         _fail_fast_lists(schema, source)
@@ -127,7 +137,7 @@ class TelegramObject(BotContextController, BaseModel):
         # imports only under TYPE_CHECKING: build its bases first (a no-op for built ones).
         if not cls.__module__.startswith("aiogram.types."):
             for base in cls.__mro__[1:]:
-                if issubclass(base, TelegramObject) and _own(base):
+                if issubclass(base, TelegramObject) and _own_module(base) is not None:
                     base.model_rebuild()
         super().__init_subclass__(**kwargs)
 
