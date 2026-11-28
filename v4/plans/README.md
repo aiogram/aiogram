@@ -108,7 +108,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [3x-02](3x-quick-wins/3x-02-webhook-poison-200.md) | Webhook: poison updates are logged and answered with 200 | `done` | no | L | A-03 |
 | [3x-03](3x-quick-wins/3x-03-magicfilter-inline.md) | Resolve `MagicFilter` inline; backport `blocking(fn)` as the thread escape | `todo` | no | M | A-05, A-10 |
 | [3x-04](3x-quick-wins/3x-04-keyboard-builder-add.md) | `KeyboardBuilder`: fix the O(n²) `add()`, cheaper isolated `export()` | `todo` | no | S | A-05 |
-| [3x-05](3x-quick-wins/3x-05-memory-storage-get.md) | `MemoryStorage` reads stop creating records | `todo` | no | S | A-05 |
+| [3x-05](3x-quick-wins/3x-05-memory-storage-get.md) | `MemoryStorage` reads stop creating records | `done` | no | S | A-05 |
 | [3x-06](3x-quick-wins/3x-06-isolation-lock-pruning.md) | `SimpleEventIsolation`: prune unused locks safely | `todo` | no | M | A-05 |
 | [3x-07](3x-quick-wins/3x-07-drop-model-rebuild-loop.md) | Import time: drop the import-time `model_rebuild` loop | `todo` | no | M | A-05 |
 | [3x-08](3x-quick-wins/3x-08-butcher-literal-tags.md) | Butcher: `Literal["x"]` tag fields; measure-or-drop the `RichTextUnion` field discriminator | `todo` | no | M | A-04, A-05, A-08 |
