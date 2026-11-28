@@ -167,6 +167,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   in `benchmarks/README.md`. Cases are keyed by corpus ids and reach aiogram only through
   `benchmarks/adapters/aiogram3.py`. `compare` caches exported trees and venvs per sha in the gitignored `.benchmarks/`
   (delete it to rebuild), and `make bench` runs every case (about 10 minutes).
+- A routing case times all `[[event]]`s of its topology as one iteration, so `compare` has no per-event median
+  (`first` / `unhandled` of `routing.52-handlers`). For a per-event criterion, time
+  `adapters/aiogram3.build_dispatch` on a topology filtered to one event, in the cached
+  `.benchmarks/venvs/<sha>-*` interpreters, alternating base and head.
 - The bench builds every `routing/*.toml` topology, and its adapter knows only `command`, `text_eq` and `pass`. A
   topology using any other kind (all the A-10 oracle scenarios) carries `bench = false`;
   `tests/test_differential_routing.py` enforces both sides. The PR CI does not run the bench, so a missed key only
