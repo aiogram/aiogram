@@ -1,0 +1,1 @@
+:class:`~aiogram.fsm.storage.memory.SimpleEventIsolation` now drops the lock of a key once no handler holds or waits for it, so memory no longer grows with every chat and user ever seen; entering and leaving the lock is also faster.

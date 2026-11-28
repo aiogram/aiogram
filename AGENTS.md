@@ -55,6 +55,9 @@ The CI test jobs sync with `--no-group dev`, but your local `.venv` has the `dev
 package (PyYAML, for one) passes locally and fails in CI with `ModuleNotFoundError`. Import only runtime, extra or
 `test`-group packages in `tests/`.
 
+The suite has no per-test timeout: a test that can block on a lock, queue or event wraps that await in
+`asyncio.timeout(...)`, or a regression hangs the run until the CI job's `timeout-minutes`.
+
 PyPy 3.11 on macOS arm64 segfaults on `copy` / `deepcopy` of `DefaultBotProperties`, and CI
 does not reproduce it. PyPy also lacks some stdlib modules CPython has (`tracemalloc`), and the
 PyPy CI jobs collect every test module, `benchmarks/` self-tests included. Before pushing a change
