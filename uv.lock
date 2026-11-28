@@ -63,7 +63,6 @@ i18n = [
     { name = "babel" },
 ]
 mongo = [
-    { name = "motor" },
     { name = "pymongo" },
 ]
 proxy = [
@@ -81,7 +80,6 @@ test = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "motor-types" },
     { name = "mypy" },
     { name = "packaging" },
     { name = "pre-commit" },
@@ -111,7 +109,6 @@ requires-dist = [
     { name = "furo", marker = "extra == 'docs'", specifier = "~=2024.8.6" },
     { name = "magic-filter", specifier = ">=1.0.12,<1.1" },
     { name = "markdown-include", marker = "extra == 'docs'", specifier = "~=0.8.1" },
-    { name = "motor", marker = "extra == 'mongo'", specifier = ">=3.6.0,<3.8" },
     { name = "pydantic", specifier = ">=2.8.0,<2.15" },
     { name = "pygments", marker = "extra == 'docs'", specifier = ">=2.18,<2.21" },
     { name = "pymdown-extensions", marker = "extra == 'docs'", specifier = ">=10.3,<12.0" },
@@ -133,7 +130,6 @@ provides-extras = ["fast", "redis", "mongo", "proxy", "i18n", "signature", "test
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "motor-types", specifier = "==1.0.0b4" },
     { name = "mypy", specifier = "==2.4.0" },
     { name = "packaging", specifier = "~=26.0" },
     { name = "pre-commit", specifier = "~=4.3" },
@@ -1534,31 +1530,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/81/99/157e10966b033b363aeda5263e82596ee232a0b1d082fdbf90aa417ff083/markupsafe-3.0.4-cp315-cp315t-win32.whl", hash = "sha256:e49fb0d1ce92cfa0cb198cc5b1b11cdf9d0638658e2a2db2687e39db7c87fc78", size = 14300, upload-time = "2026-10-02T23:06:53.241Z" },
     { url = "https://files.pythonhosted.org/packages/33/05/55884815414c9706a23deca150b72c25a62109e65b0b6ce232077802c719/markupsafe-3.0.4-cp315-cp315t-win_amd64.whl", hash = "sha256:4f6e0852a0283b1b1fd776eeb7b766a5f440b3e2bd31ab51af3b400585f3965c", size = 14522, upload-time = "2026-10-02T23:06:54.729Z" },
     { url = "https://files.pythonhosted.org/packages/92/f9/ecbde7149e95b8a0f18e16d5d747f7dc06049d5da2e4f77f6f5e4a1f46a8/markupsafe-3.0.4-cp315-cp315t-win_arm64.whl", hash = "sha256:39dbacefc411633db5b4378b066a9aca70a3d7e2922c9e578d825f844026eeba", size = 14417, upload-time = "2026-10-02T23:06:56.246Z" },
-]
-
-[[package]]
-name = "motor"
-version = "3.7.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pymongo" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/93/ae/96b88362d6a84cb372f7977750ac2a8aed7b2053eed260615df08d5c84f4/motor-3.7.1.tar.gz", hash = "sha256:27b4d46625c87928f331a6ca9d7c51c2f518ba0e270939d395bc1ddc89d64526", size = 280997, upload-time = "2025-05-14T18:56:33.653Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/01/9a/35e053d4f442addf751ed20e0e922476508ee580786546d699b0567c4c67/motor-3.7.1-py3-none-any.whl", hash = "sha256:8a63b9049e38eeeb56b4fdd57c3312a6d1f25d01db717fe7d82222393c410298", size = 74996, upload-time = "2025-05-14T18:56:31.665Z" },
-]
-
-[[package]]
-name = "motor-types"
-version = "1.0.0b4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pymongo" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/bf/3a/1c8e980100bce164546761d4e1cb21856ca4986f51db7d815ca0bc401df1/motor_types-1.0.0b4.tar.gz", hash = "sha256:ece2ec5283dfef1a4d3d693db15a010b6c56fea0d46697184e36880935a9f940", size = 11859, upload-time = "2023-12-22T08:36:41.364Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/68/25bd2b82f5ecb7aac1be927ad1be529604b9731ed52bcf9535945f6c7329/motor_types-1.0.0b4-py3-none-any.whl", hash = "sha256:6dc37c87a78acdbd658abbc4426ba3d239c4a26485a12325c65439cb7a2e27bf", size = 14339, upload-time = "2023-12-22T08:36:39.068Z" },
 ]
 
 [[package]]
