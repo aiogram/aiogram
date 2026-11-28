@@ -73,6 +73,7 @@ routing.52-handlers[fsm=off]                   us      492.007      488.871   0.
 
 ## Notes
 
-- Only the import and routing ratios move: `import.aiogram` falls to about 0.25-0.27 of stock (3x-07) and the routing cases to about 0.18-0.29 (`routing.52-handlers` is timed as one iteration over all its events). `update.*`, `response.*` and memory ratios stay within about +/-3% of 1.0, the machine noise above, so the optimised parse baseline equals stock within noise.
+- The ratios that move clearly are `import.aiogram` (about 0.25-0.27 of stock, 3x-07) and the routing cases (about 0.18-0.29; `routing.52-handlers` is timed as one iteration over all its events). Gate metrics `update.*`, `response.*` and the retained-memory cases stay near 1.0 (0.98-1.03); the exceptions among all cases are listed below, taken from `benchmarks report` of each pair, not interleaved, so treat them as unconfirmed.
 - Deviation from the estimate in 01 §2 ("about 1.7x parse and about 5x import, est.", for the whole set of quick wins): the measured parse ratio of the optimised baseline is 0.98-1.03, i.e. no gain, and import is 3.7-4.0x faster (0.25-0.27), not 5x. The parse gain was expected from 3x-08, 3x-11 and 3x-12, which are not part of this baseline.
-- The request cases (`request.*`, 3x-09) improve by 8-13% on macOS for plain requests; the file-upload cases show no change within noise.
+- Request cases (3x-09): `request.sendMessage.*` and `request.raw-extra-kwargs` are 8-13% faster on macOS. Without a JSON body the file cases are slower: `request.sendMediaGroup.files` +8.1% (macOS and Linux, CI excludes 0) and `request.sendPhoto.upload` +4.1% on Linux (+4.4% on macOS, CI includes 0).
+- Other differences outside the gate metrics: `update.richtext` +5.0% on macOS (+0.2% on Linux), `update.text.small` +2.0% on Linux, `memory.response.retained-child` -11.4% on Linux (+6.9% on macOS, CI includes 0).
