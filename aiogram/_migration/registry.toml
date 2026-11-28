@@ -1103,3 +1103,35 @@ suppress = "aiogram: ignore[AG4064]"
 gate = false
 generated = false
 warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
+id = "AG4067"
+kind = "removal-4.0"
+title = "PyMongoStorage rejects top-level FSM data keys that contain '.', start with '$', are empty or are not strings"
+decisions = ["D113"]
+area = "fsm"
+change = "behaviour"
+replacement = "plain string data keys without '.' and without a leading '$'; nest a dict to store a structured value, and rename such keys in documents written by 3.x set_data before upgrading"
+detection = "manual"
+confidence = "medium"
+codemod = "none"
+suppress = "aiogram: ignore[AG4067]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
+id = "AG4068"
+kind = "removal-4.0"
+title = "PyMongoStorage is bound to one event loop; use from a second running loop raises RuntimeError"
+decisions = ["PD-09"]
+area = "fsm"
+change = "behaviour"
+replacement = "one storage per event loop; multi-Runner or sharded deployments do not share one PyMongoStorage"
+detection = "manual"
+confidence = "medium"
+codemod = "none"
+suppress = "aiogram: ignore[AG4068]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }

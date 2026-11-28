@@ -89,7 +89,6 @@ redis = [
     "redis[hiredis]>=6.2.0,<8",
 ]
 mongo = [
-    "motor>=3.6.0,<3.8",
     "pymongo>=4.9,<4.20",
 ]
 proxy = [
@@ -125,7 +124,6 @@ dev = [
     "toml~=0.10.2",
     "pre-commit~=4.3",
     "packaging~=26.0",
-    "motor-types==1.0.0b4",
 ]
 test = [
     "pytest==9.0.3",

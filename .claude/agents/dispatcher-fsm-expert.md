@@ -35,7 +35,7 @@ verify the other, and verify both `feed_update` and `feed_raw_update`.
 (`handle_in_background=True`) swallowing errors, empty responses, multi-bot endpoint
 exposure. Tests: `tests/test_webhook/test_aiohttp_server.py`.
 
-**FSM storages/isolation** — `MemoryStorage`, `RedisStorage`, `MongoStorage`,
+**FSM storages/isolation** — `MemoryStorage`, `RedisStorage`,
 `PyMongoStorage` share `fsm/storage/base.py`. Isolation ordering matters (state must
 load only after the lock is acquired). Redis/Mongo tests are skipped without
 `--redis`/`--mongo` and Mongo runs only on Ubuntu in CI, so shared logic must also be

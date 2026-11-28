@@ -1250,7 +1250,7 @@ Finite State machine
 
   - :code:`aiogram.contrib.fsm_storage.memory.MemoryStorage` -> :class:`aiogram.fsm.storage.memory.MemoryStorage`
   - :code:`aiogram.contrib.fsm_storage.redis.RedisStorage2` -> :class:`aiogram.fsm.storage.redis.RedisStorage`
-  - :code:`aiogram.contrib.fsm_storage.mongo.MongoStorage` -> :class:`aiogram.fsm.storage.mongo.MongoStorage`
+  - :code:`aiogram.contrib.fsm_storage.mongo.MongoStorage` -> :class:`aiogram.fsm.storage.pymongo.PyMongoStorage`
 
 Storage keys and migrating live states (Redis)
 ----------------------------------------------
