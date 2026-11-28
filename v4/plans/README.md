@@ -107,7 +107,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [3x-01](3x-quick-wins/3x-01-polling-poison-isolation.md) | Polling: isolate poison updates instead of stalling | `todo` | no | M | A-03, A-05 |
 | [3x-02](3x-quick-wins/3x-02-webhook-poison-200.md) | Webhook: poison updates are logged and answered with 200 | `done` | no | L | A-03 |
 | [3x-03](3x-quick-wins/3x-03-magicfilter-inline.md) | Resolve `MagicFilter` inline; backport `blocking(fn)` as the thread escape | `todo` | no | M | A-05, A-10 |
-| [3x-04](3x-quick-wins/3x-04-keyboard-builder-add.md) | `KeyboardBuilder`: fix the O(n²) `add()`, cheaper isolated `export()` | `todo` | no | S | A-05 |
+| [3x-04](3x-quick-wins/3x-04-keyboard-builder-add.md) | `KeyboardBuilder`: fix the O(n²) `add()`, cheaper isolated `export()` | `done` | no | S | A-05 |
 | [3x-05](3x-quick-wins/3x-05-memory-storage-get.md) | `MemoryStorage` reads stop creating records | `done` | no | S | A-05 |
 | [3x-06](3x-quick-wins/3x-06-isolation-lock-pruning.md) | `SimpleEventIsolation`: prune unused locks safely | `todo` | no | M | A-05 |
 | [3x-07](3x-quick-wins/3x-07-drop-model-rebuild-loop.md) | Import time: drop the import-time `model_rebuild` loop | `todo` | no | M | A-05 |
@@ -116,7 +116,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [3x-10](3x-quick-wins/3x-10-webhook-json-reply.md) | Webhook: JSON reply when the returned method has no files | `todo` | no | S | 3x-02, 3x-09, A-09 |
 | [3x-11](3x-quick-wins/3x-11-prebuilt-middleware-chains.md) | Prebuilt middleware chains with a topology epoch | `todo` | no | M | 3x-03, A-05, A-10 |
 | [3x-12](3x-quick-wins/3x-12-small-dispatch-costs.md) | Small per-update dispatch costs | `todo` | no | S | 3x-11, A-05 |
-| [3x-13](3x-quick-wins/3x-13-deserialize-no-ssl-context.md) | `deserialize_telegram_object`: no SSL context per call | `todo` | no | S | A-05 |
+| [3x-13](3x-quick-wins/3x-13-deserialize-no-ssl-context.md) | `deserialize_telegram_object`: no SSL context per call | `done` | no | S | A-05 |
 | [3x-14](3x-quick-wins/3x-14-callback-data-prefix-fast-fail.md) | `CallbackData`: prefix fast-fail before split and validate | `todo` | no | S | A-05 |
 | [3x-15](3x-quick-wins/3x-15-dp-update-root-filters.md) | `dp.update.filter` root filters are actually checked (and the rest of the filter-correctness bundle) | `done` | no | M | — |
 | [3x-16](3x-quick-wins/3x-16-redis-update-data.md) | Redis one-round-trip `update_data` (dropped) | `dropped` | no | — | — |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | 3x — 3.x quick wins & migration baseline |
 | Target branch | `dev-3.x` |
 | Depends on | [A-05](../A-contracts/A-05-bench-harness.md) |
@@ -78,3 +78,9 @@ uv run python -m benchmarks compare --base HEAD~1 --head HEAD --cases utils.dese
 Independent.
 
 ## Notes
+
+- Mechanism: the `Bot` is still built per call (cheap), with `session=_FAKE_SESSION`, a module-level
+  `BaseSession` stub created once and never opened. `prepare_value` reads only `bot.default` and
+  `self.json_dumps`, so the stub holds no connector, loop or SSL context. A shim without a `Bot` would
+  need a second object for `json_dumps` and a cast for the `bot: Bot` annotation; the shared session is the smaller diff.
+- A-05 `compare` on `utils.deserialize`: 3547 µs → 15.4 µs median (≈230×).
