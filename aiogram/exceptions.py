@@ -222,3 +222,10 @@ class DataNotDictLikeError(DetailedAiogramError):
     """
     Exception raised when data is not dict-like.
     """
+
+
+class InvalidDataKeyError(DetailedAiogramError, ValueError):
+    """
+    Exception raised when a storage can't store an FSM data key as given,
+    for example a key that MongoDB would read as a field path or an operator.
+    """

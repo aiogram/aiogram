@@ -229,7 +229,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [F-04](F-fsm/F-04-fsm-hot-paths-statefilter.md) | FSM hot paths, StateFilter introspection, public isolation-key function | `done` | no | S | A-01, A-05 |
 | [F-05](F-fsm/F-05-storage-record-batch-api.md) | Storage record and batch API (`get_records` / `apply_writes`) with fallbacks | `done` | no | M | F-01 |
 | [F-06](F-fsm/F-06-redis-storage-legacy-layout.md) | `RedisStorage`: 3.x layout, pipelined reads/writes, single-loop detection | `done` | no | M | A-11, F-05 |
-| [F-07](F-fsm/F-07-mongo-remove-motor-key-validation.md) | Mongo: remove motor `MongoStorage`; `PyMongoStorage` key validation, batching, single-loop | `todo` | no | M | A-11, F-05 |
+| [F-07](F-fsm/F-07-mongo-remove-motor-key-validation.md) | Mongo: remove motor `MongoStorage`; `PyMongoStorage` key validation, batching, single-loop | `done` | no | M | A-11, F-05 |
 | [F-08](F-fsm/F-08-shared-converter-core.md) | Shared converter core (FSMData + CallbackData) | `done` | no | L | A-01 |
 | [F-09](F-fsm/F-09-fsmdata-typed-fsmcontext.md) | `FSMData` and the typed `FSMContext` API (typed patches, adapters protocol) | `todo` | no | L | F-08 |
 | [F-10](F-fsm/F-10-pydantic-attrs-msgspec-adapters.md) | Optional `PydanticAdapter`, `AttrsAdapter`, `MsgspecAdapter` | `todo` | no | M | F-09 |
