@@ -182,3 +182,36 @@ class TestNestedAndLegacyPath:
         direct, direct_seen = make_probe()
         assert await FilterObject(inline(direct)).call(object()) is True
         assert direct_seen == [threading.get_ident()]
+
+
+class TestReviewFixes:
+    async def test_error_routing_follows_the_dispatcher_mode(self, bot: MockedBot):
+        seen: list[int] = []
+
+        def error_filter(event) -> bool:
+            seen.append(threading.get_ident())
+            return True
+
+        async def failing(event) -> None:
+            raise ValueError
+
+        async def on_error(event) -> str:
+            return "ok"
+
+        dp = Dispatcher(sync_filters="thread")
+        dp.message.register(failing)
+        dp.errors.register(on_error, error_filter)
+        await dp.feed_update(bot, update())
+        assert seen and seen[0] != threading.get_ident()
+
+    def test_marker_keeps_the_filter_flags(self):
+        class Flagged(Filter):
+            def __call__(self, event) -> bool:  # type: ignore[override]
+                return True
+
+            def update_handler_flags(self, flags) -> None:
+                flags["flagged"] = True
+
+        router = Router()
+        router.message.register(handler, blocking(Flagged()))
+        assert router.message.handlers[0].flags["flagged"] is True
