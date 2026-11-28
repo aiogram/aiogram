@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import weakref
 from collections.abc import Generator
 from typing import TYPE_CHECKING, Any, Final
 
@@ -35,7 +36,8 @@ class Router:
         self.name = name or hex(id(self))
         self.flags: dict[str, Any] = dict(flags or {})
 
-        self._parent_routers: tuple[Router, ...] = ()
+        # Weak: a parent owns its children, so a router never keeps a retired dispatcher alive
+        self._parent_routers: tuple[weakref.ref[Router], ...] = ()
         self.sub_routers: list[Router] = []
 
         # Observers
@@ -202,7 +204,7 @@ class Router:
     @property
     def parent_routers(self) -> tuple[Router, ...]:
         """The routers this router is included in, in inclusion order."""
-        return self._parent_routers
+        return tuple(parent for ref in self._parent_routers if (parent := ref()) is not None)
 
     @property
     def parent_router(self) -> Router | None:
@@ -212,11 +214,12 @@ class Router:
         A router included in several routers has no single parent: this raises then, use
         :attr:`parent_routers`.
         """
-        if len(self._parent_routers) > 1:
-            names = ", ".join(repr(parent) for parent in self._parent_routers)
+        parents = self.parent_routers
+        if len(parents) > 1:
+            names = ", ".join(repr(parent) for parent in parents)
             msg = f"{self!r} has several parent routers ({names}), use parent_routers"
             raise RuntimeError(msg)
-        return self._parent_routers[0] if self._parent_routers else None
+        return parents[0] if parents else None
 
     @parent_router.setter
     def parent_router(self, router: Router) -> None:
@@ -231,7 +234,8 @@ class Router:
         if not isinstance(router, Router):
             msg = f"router should be instance of Router not {type(router).__name__!r}"
             raise ValueError(msg)
-        if router in self._parent_routers:
+        parents = self.parent_routers
+        if router in parents:
             msg = f"Router is already attached to {router!r}"
             raise RuntimeError(msg)
         if self == router:
@@ -241,7 +245,7 @@ class Router:
             msg = "Circular referencing of Router is not allowed"
             raise RuntimeError(msg)
 
-        self._parent_routers = (*self._parent_routers, router)
+        self._parent_routers = (*map(weakref.ref, parents), weakref.ref(router))
         router.sub_routers.append(self)
 
     def include_routers(self, *routers: Router) -> None:

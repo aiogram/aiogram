@@ -223,6 +223,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - Dispatch on dev-4.x: `Dispatcher.feed_update` compiles a `DispatchTable` per call (E-03 caches it). A router's
   outer middlewares for an event type run only if its subtree has a handler for that type (D111): a test that puts
   an outer middleware on a router also registers a handler there.
+- Router graph on dev-4.x (E-04): a router may have several parents, so code that walks up the tree reads the
+  compiled path (`RouterFrame.parent`), never `parent_router` / `chain_head`, which raise for a shared router.
+  `data["handler"]` is a per-path copy of the registered `HandlerObject` (router flags merged): compare
+  `.callback`, not identity; tests that read flags off `observer.handlers[...]` see only the handler's own.
 
 ## 4.0 planning tree (`v4/`)
 

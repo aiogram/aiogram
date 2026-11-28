@@ -399,7 +399,9 @@ dispatchers (two bots) or by two trees:
 
 Each dispatcher compiles every path on its own: the handlers of ``shared`` inherit the inner
 middlewares and :ref:`flags <flags>` of the routers on the path the update came through, so they
-differ between ``dp_one`` and ``dp_two``.
+differ between ``dp_one`` and ``dp_two``. A router holds weak references to its parents: a
+dispatcher nothing else refers to is freed and drops out of ``parent_routers``, so a module-level
+router can be included in a new dispatcher per test.
 
 :attr:`~aiogram.dispatcher.router.Router.parent_router` still returns the single parent. For a
 router with several parents it raises :class:`RuntimeError` and points to

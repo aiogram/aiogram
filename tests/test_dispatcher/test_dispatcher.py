@@ -5,6 +5,7 @@ import logging
 import signal
 import time
 import warnings
+import weakref
 from asyncio import Event
 from collections import Counter
 from contextlib import ExitStack, contextmanager, suppress
@@ -165,7 +166,8 @@ class TestDispatcher:
         with pytest.raises(RuntimeError):
             dispatcher.parent_router = Router()
         assert dispatcher.parent_router is None
-        dispatcher._parent_router = Router()
+        parent = Router()
+        dispatcher._parent_routers = (weakref.ref(parent),)
         assert dispatcher.parent_router is None
 
     async def test_feed_update(self, dispatcher: Dispatcher, bot: MockedBot):

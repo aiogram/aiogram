@@ -1,6 +1,9 @@
 """Router graph (D56, D90): several parents, the diamond check, router flags (D57)."""
 
+import asyncio
 import datetime
+import gc
+import weakref
 from typing import Any
 
 import pytest
@@ -97,6 +100,20 @@ class TestInclude:
             Router().include_router(Dispatcher())
         assert Dispatcher().parent_routers == ()
 
+    def test_a_router_does_not_keep_its_parents_alive(self):
+        shared = Router()
+        old = Dispatcher()
+        old.include_router(shared)
+        ref = weakref.ref(old)
+        del old
+        gc.collect()
+        assert ref() is None
+        assert shared.parent_routers == ()
+
+        new = Dispatcher()
+        new.include_router(shared)
+        assert shared.parent_router is new
+
     def test_detach_router_is_a_no_op(self):
         dp, router = Dispatcher(), Router()
         dp.include_router(router)
@@ -126,6 +143,28 @@ class TestDiamond:
         dp.startup.register(lambda: started.append(True))
         with pytest.raises(RuntimeError, match=DIAMOND):
             await dp.start_polling(bot, handle_signals=False)
+        assert started == []
+
+    async def test_start_polling_raises_on_a_diamond_made_at_startup(self, bot: MockedBot):
+        dp, a, b, shared = Dispatcher(name="dp"), Router(name="a"), Router(name="b"), Router()
+        dp.include_routers(a, b)
+        a.include_router(shared)
+        stopped = []
+        dp.startup.register(lambda: b.include_router(shared))
+        dp.shutdown.register(lambda: stopped.append(True))
+        # The timeout guards against polling starting (it would loop forever)
+        with pytest.raises(RuntimeError, match="reachable through two paths"):
+            async with asyncio.timeout(5):
+                await dp.start_polling(bot, handle_signals=False, close_bot_session=False)
+        assert stopped == [True]
+
+    async def test_emit_startup_raises_before_callbacks(self):
+        # setup_application (webhook) calls it too
+        dp, shared = diamond()
+        started = []
+        shared.startup.register(lambda: started.append(True))
+        with pytest.raises(RuntimeError, match=DIAMOND):
+            await dp.emit_startup()
         assert started == []
 
     async def test_propagate_event_raises(self):

@@ -162,6 +162,16 @@ class Dispatcher(Router):
         msg = "Dispatcher can not be attached to another Router."
         raise RuntimeError(msg)
 
+    async def emit_startup(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Check the router graph, then call the startup callbacks.
+
+        A diamond (:func:`~aiogram.dispatcher.table.check_graph`) fails polling and webhook startup
+        here, instead of in every update, where ``_process_update`` only logs it.
+        """
+        check_graph(self)
+        await super().emit_startup(*args, **kwargs)
+
     async def feed_update(self, bot: Bot, update: Update, **kwargs: Any) -> Any:
         """
         Main entry point for incoming updates
@@ -676,8 +686,6 @@ class Dispatcher(Router):
                 "the bot instance should be passed as positional argument"
             )
             raise ValueError(msg)
-        # A diamond fails here, not in every update's log (_process_update logs routing errors)
-        check_graph(self)
 
         async with self._running_lock:  # Prevent to run this method twice at a once
             if self._stop_signal is None:
@@ -719,6 +727,7 @@ class Dispatcher(Router):
             await self.emit_startup(bot=bots[-1], **workflow_data)
             loggers.dispatcher.info("Start polling")
             try:
+                check_graph(self)  # again: a startup callback may have included routers
                 tasks: list[asyncio.Task[Any]] = [
                     asyncio.create_task(
                         self._polling(
