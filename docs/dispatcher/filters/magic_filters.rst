@@ -189,3 +189,23 @@ Usage in *aiogram*
     ...
 
     # Many others cases when you will need to check any of available event attribute
+
+Magic filters run on the event loop
+-----------------------------------
+
+*aiogram* resolves magic filters directly on the event loop, without a worker thread,
+because a check such as :code:`F.text == 'hello'` only reads attributes.
+A function called through :code:`.func(...)` runs on the loop too, so it must not block:
+wrap a filter that calls blocking code (a database driver, a file read, :code:`time.sleep`)
+in :func:`aiogram.filters.blocking` to run it in a worker thread:
+
+.. code-block:: python
+
+    from aiogram.filters import blocking
+
+    @router.message(blocking(F.from_user.id.func(load_user_from_sqlite)))
+
+Plain synchronous filter functions and synchronous handlers already run in a thread,
+so :code:`blocking()` changes nothing for them. It rejects async callables with :code:`TypeError`.
+
+.. autofunction:: aiogram.filters.blocking

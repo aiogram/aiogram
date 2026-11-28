@@ -146,6 +146,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - Keep test style consistent with existing suite; avoid introducing new dependencies for small tests.
 - Preserve framework contracts (e.g., dispatcher/workflow data passed to startup/shutdown callbacks).
 - When fixing generated API metadata/docs, update the source mapping in `.butcher` so future regenerations keep the fix.
+- A wrapper object users register as a handler or filter must accept `@flags.*` stacked on it: `FlagDecorator`
+  sets `aiogram_flag` on whatever it decorates, so a `__slots__` wrapper raises `AttributeError` unless it forwards
+  that attribute (see `aiogram/filters/_blocking.py`).
 - `check_response` rejects `"ok": true` without a `result` (`ClientDecodeError`), so `MockedBot.add_result_for(...,
   ok=True)` needs a real `result` (`True`, a model): the default `result=None` makes the call raise.
 - `AiohttpSession.make_request` sends a request without files as an `application/json` body and keeps the form
@@ -179,6 +182,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   in `benchmarks/README.md`. Cases are keyed by corpus ids and reach aiogram only through
   `benchmarks/adapters/aiogram3.py`. `compare` caches exported trees and venvs per sha in the gitignored `.benchmarks/`
   (delete it to rebuild), and `make bench` runs every case (about 10 minutes).
+- A routing case times all `[[event]]`s of its topology as one iteration, so `compare` has no per-event median
+  (`first` / `unhandled` of `routing.52-handlers`). For a per-event criterion, time
+  `adapters/aiogram3.build_dispatch` on a topology filtered to one event, in the cached
+  `.benchmarks/venvs/<sha>-*` interpreters, alternating base and head.
 - The bench builds every `routing/*.toml` topology, and its adapter knows only `command`, `text_eq` and `pass`. A
   topology using any other kind (all the A-10 oracle scenarios) carries `bench = false`;
   `tests/test_differential_routing.py` enforces both sides. The PR CI does not run the bench, so a missed key only

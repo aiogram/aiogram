@@ -1,3 +1,4 @@
+from ._blocking import blocking
 from .base import Filter
 from .chat_member_updated import (
     ADMINISTRATOR,
@@ -46,6 +47,7 @@ __all__ = (
     "MagicData",
     "StateFilter",
     "and_f",
+    "blocking",
     "invert_f",
     "or_f",
 )
