@@ -47,6 +47,18 @@ def pytest_configure(config):
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 
+MAX_NODEID_LENGTH = 2000
+
+
+def pytest_collection_modifyitems(items):
+    # pytest copies the test id into PYTEST_CURRENT_TEST, and Windows rejects an environment
+    # variable over 32767 characters: a huge parametrize value fails only there.
+    # Give such a case a short ``pytest.param(..., id=...)``.
+    if long := [item.nodeid[:100] for item in items if len(item.nodeid) > MAX_NODEID_LENGTH]:
+        msg = f"test ids longer than {MAX_NODEID_LENGTH} characters: {long}"
+        raise UsageError(msg)
+
+
 @pytest.fixture()
 def redis_server(request):
     redis_uri = request.config.getoption("--redis")
