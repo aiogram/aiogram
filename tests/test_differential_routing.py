@@ -80,6 +80,10 @@ def require_3x_tree() -> None:
 COMPILED = importlib.util.find_spec("aiogram.dispatcher.table") is not None
 
 
+# E-07 runs sync filters inline (D34), so this checkout's record is no longer 3.x's on `threads`
+SYNC_FILTERS_INLINE = importlib.util.find_spec("aiogram.filters.execution") is not None
+
+
 def require_live_graph() -> None:
     if COMPILED:
         pytest.skip(
@@ -274,6 +278,9 @@ class TestComparators:
 
     def test_d34_sync_filters_on_loop(self, records):
         left = records["routing.filters.sync.work.polling.fsm-off.first/threads"]
+        if SYNC_FILTERS_INLINE:
+            assert [e["on_loop"] for e in left["value"]] == [True, True, False]
+            return
         assert [e["on_loop"] for e in left["value"]] == [False, True, False]
         inline = [{**e, "on_loop": True} if e["kind"] == "filter" else e for e in left["value"]]
         assert judge(left, {**left, "value": inline}) is None

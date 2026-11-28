@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiogram.dispatcher.middlewares.manager import MiddlewareManager
 from aiogram.filters.base import Filter
+from aiogram.filters.execution import _Marked
 
 from .bases import UNHANDLED, MiddlewareType, SkipHandler
 from .handler import CallbackType, FilterObject, HandlerObject
@@ -79,6 +80,7 @@ class TelegramEventObserver:
             flags = {}
 
         for item in filters:
+            item = item.fn if isinstance(item, _Marked) else item
             if isinstance(item, Filter):
                 item.update_handler_flags(flags=flags)
 
