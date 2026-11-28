@@ -113,7 +113,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [3x-07](3x-quick-wins/3x-07-drop-model-rebuild-loop.md) | Import time: drop the import-time `model_rebuild` loop | `todo` | no | M | A-05 |
 | [3x-08](3x-quick-wins/3x-08-butcher-literal-tags.md) | Butcher: `Literal["x"]` tag fields; measure-or-drop the `RichTextUnion` field discriminator | `todo` | no | M | A-04, A-05, A-08 |
 | [3x-09](3x-quick-wins/3x-09-json-request-body.md) | JSON request body when there are no files | `todo` | no | M | A-05, A-09 |
-| [3x-10](3x-quick-wins/3x-10-webhook-json-reply.md) | Webhook: JSON reply when the returned method has no files | `todo` | no | S | 3x-02, 3x-09, A-09 |
+| [3x-10](3x-quick-wins/3x-10-webhook-json-reply.md) | Webhook: JSON reply when the returned method has no files | `done` | no | S | 3x-02, 3x-09, A-09 |
 | [3x-11](3x-quick-wins/3x-11-prebuilt-middleware-chains.md) | Prebuilt middleware chains with a topology epoch | `todo` | no | M | 3x-03, A-05, A-10 |
 | [3x-12](3x-quick-wins/3x-12-small-dispatch-costs.md) | Small per-update dispatch costs | `todo` | no | S | 3x-11, A-05 |
 | [3x-13](3x-quick-wins/3x-13-deserialize-no-ssl-context.md) | `deserialize_telegram_object`: no SSL context per call | `todo` | no | S | A-05 |

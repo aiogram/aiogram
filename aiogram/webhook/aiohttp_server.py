@@ -6,7 +6,7 @@ from asyncio import Transport
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, cast
 
-from aiohttp import JsonPayload, MultipartWriter, Payload, web
+from aiohttp import BytesPayload, JsonPayload, MultipartWriter, Payload, web
 from aiohttp.typedefs import Handler
 from aiohttp.web_app import Application
 from aiohttp.web_middlewares import middleware
@@ -169,6 +169,15 @@ class BaseRequestHandler(ABC):
             # and "empty" form doesn't work
             # since it's sending only "end" boundary w/o "start"
             return JsonPayload({})
+
+        # a reply without files is a JSON object with the method name next to the params
+        body = bot.session._build_json_body(bot=bot, method=result)
+        if body is not None:
+            head = '{"method":' + json.dumps(result.__api_method__)
+            return BytesPayload(
+                (head + ("}" if body == "{}" else "," + body[1:])).encode(),
+                content_type="application/json",
+            )
 
         writer = MultipartWriter(
             "form-data",
