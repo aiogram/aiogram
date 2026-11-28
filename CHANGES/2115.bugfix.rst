@@ -1,0 +1,1 @@
+Reads of an unseen key in `MemoryStorage` (`get_state`, `get_data`, `get_value`) no longer create an empty record, so stateless users stop growing the storage.
