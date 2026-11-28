@@ -142,6 +142,14 @@ class TestSimpleEventIsolation:
         await task
         assert isolation._locks == {}
 
+    async def test_reentry_refused(self, storage_key: StorageKey):
+        isolation = SimpleEventIsolation()
+        context = isolation.lock(storage_key)
+        async with context:
+            with pytest.raises(RuntimeError, match="already entered"):
+                await context.__aenter__()
+        assert isolation._locks == {}
+
     async def test_exit_without_enter(self, storage_key: StorageKey):
         with pytest.raises(RuntimeError, match="not entered"):
             await SimpleEventIsolation().lock(storage_key).__aexit__(None, None, None)

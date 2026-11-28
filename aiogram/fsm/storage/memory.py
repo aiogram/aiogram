@@ -101,6 +101,9 @@ class _SimpleIsolationLock:
         self._entry: _LockEntry | None = None
 
     async def __aenter__(self) -> None:
+        if self._entry is not None:
+            msg = "lock context already entered"
+            raise RuntimeError(msg)
         entry = self._locks.get(self._key)
         if entry is None:
             entry = self._locks[self._key] = _LockEntry()
