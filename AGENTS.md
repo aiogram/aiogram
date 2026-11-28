@@ -149,11 +149,19 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - Pytest runs with `filterwarnings = ["error", ...]`: a new `warnings.warn(...)` in library code (e.g. a
   `DeprecationWarning`) fails every existing test that reaches it. Find those tests first, then either stop
   them from triggering it or assert it with `pytest.warns`.
+
+## Deferred model schemas
+
 - Types and methods build their pydantic schema on first use (`defer_build`), not at `import aiogram`. Until
   then `Model.model_fields[...].annotation` can be a `ForwardRef`: code that reflects over annotations calls
   `Model.model_rebuild()` first (`aiogram/test/_schemas.py` does it for the toolkit). A test that needs unbuilt
   types runs in a fresh subprocess, since the test session imports `aiogram.test` (see
   `tests/test_api/test_types/test_deferred_build.py`).
+- Pydantic's first-use rebuild of a deferred model resolves names in the caller's frame before the module, and
+  raises `call stack is not deep enough` from a shallow (module-level) stack. aiogram's models therefore
+  override `model_rebuild` (`rebuild_in_module` in `aiogram/types/base.py`) to resolve in their own module; keep
+  that when touching `TelegramObject`/`TelegramMethod`, and test a new deferred path with a caller that defines
+  `Chat`/`User` locally.
 
 ## Benchmark corpus (`benchmarks/corpus/`)
 
