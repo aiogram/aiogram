@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | 3x — 3.x quick wins & migration baseline |
 | Target branch | `dev-3.x` |
 | Depends on | [A-05](../A-contracts/A-05-bench-harness.md) |
@@ -83,3 +83,11 @@ uv run python -m benchmarks compare --base HEAD~1 --head HEAD --cases keyboard.i
 Independent of everything else. Not part of the gate baseline (A-06 records it for G-11 / G-10 reference only).
 
 ## Notes
+
+- `export()` uses `model_copy(deep=True)`: a shallow `model_copy()` is ~4x cheaper (97 vs 376 µs for 96 buttons) but
+  shares nested `web_app` / `callback_game` / `login_url` objects with the builder, which the isolation tests forbid.
+  `add()` no longer exports, so the export cost is paid once per `as_markup()` / `buttons` call, not per button.
+- `KeyboardBuilder.__init__` now copies the row lists of a passed `markup`, because `add()` fills rows in place and
+  would otherwise grow the caller's lists.
+- A-05 `compare`, `keyboard.inline.30` / `keyboard.inline.100` vs the parent commit: 2308 → 295 µs (-87.2%) and
+  20462 → 832 µs (-95.9%, 24x).

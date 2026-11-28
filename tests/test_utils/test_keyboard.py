@@ -8,6 +8,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
+    WebAppInfo,
 )
 from aiogram.utils.keyboard import (
     InlineKeyboardBuilder,
@@ -118,6 +119,51 @@ class TestKeyboardBuilder:
         markup.clear()
         assert len(builder._markup) == 1
         assert len(markup) == 0
+
+    def test_export_isolates_buttons(self):
+        original = InlineKeyboardButton(text="a", web_app=WebAppInfo(url="https://a.example"))
+        builder = InlineKeyboardBuilder().add(original)
+
+        exported = builder.export()[0][0]
+        assert exported is not builder._markup[0][0]
+        assert exported.web_app is not builder._markup[0][0].web_app
+        exported.text = "changed"
+        assert builder.export()[0][0].text == "a"
+
+        builder._markup[0][0].text = "b"
+        assert exported.text == "changed"
+        assert builder.export()[0][0].text == "b"
+
+    def test_init_does_not_alias_markup(self):
+        rows = [[KeyboardButton(text="a")]]
+        builder = ReplyKeyboardBuilder(markup=rows)
+        builder.add(KeyboardButton(text="b"))
+        assert len(rows) == 1
+        assert len(rows[0]) == 1
+
+    @pytest.mark.parametrize(
+        "prefix,buttons,shape",
+        [
+            [0, 1, [1]],
+            [7, 1, [8]],
+            [7, 2, [8, 1]],
+            [8, 1, [8, 1]],
+            [3, 20, [8, 8, 7]],
+            [8, 0, [8]],
+        ],
+    )
+    def test_add_max_width_edges(self, prefix, buttons, shape):
+        builder = InlineKeyboardBuilder()
+        builder.add(*(InlineKeyboardButton(text=f"p{i}") for i in range(prefix)))
+        builder.add(*(InlineKeyboardButton(text=f"b{i}") for i in range(buttons)))
+        assert [len(row) for row in builder.export()] == shape
+
+    def test_add_invalid_keeps_markup(self):
+        builder = ReplyKeyboardBuilder(markup=[[KeyboardButton(text="a")]])
+        with pytest.raises(ValueError):
+            builder.add(KeyboardButton(text="b"), InlineKeyboardButton(text="c"))
+        assert len(builder._markup) == 1
+        assert len(builder._markup[0]) == 1
 
     @pytest.mark.parametrize(
         "builder,button",
