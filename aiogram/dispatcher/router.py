@@ -4,6 +4,8 @@ import weakref
 from collections.abc import Generator
 from typing import TYPE_CHECKING, Any, Final
 
+from aiogram.filters.execution import SyncFilterMode
+
 from .event.bases import UNHANDLED
 from .event.event import EventObserver
 from .event.telegram import TelegramEventObserver
@@ -182,7 +184,10 @@ class Router:
         for root in self.chain_head:  # noqa: B007 - the last one is the root
             pass
         plan = compile_plan(
-            self, update_type, on_handler_result=getattr(root, "_on_handler_result", None)
+            self,
+            update_type,
+            on_handler_result=getattr(root, "_on_handler_result", None),
+            sync_filters=getattr(root, "sync_filters", SyncFilterMode.INLINE),
         )
         if plan is None:
             return UNHANDLED

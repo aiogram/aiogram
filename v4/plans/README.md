@@ -141,7 +141,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [A-09](A-contracts/A-09-request-oracle.md) | Request/response oracle, 3.x side | `done` | no | M | A-04, A-07 |
 | [A-10](A-contracts/A-10-routing-oracle.md) | Routing oracle, 3.x side | `done` | no | L | A-04, A-07 |
 | [A-11](A-contracts/A-11-migration-registry.md) | Migration registry: `registry.toml` schema, id allocation, seed | `done` | no | M | A-01 |
-| [B-00](B-spike/B-00-freeze-gate-spec.md) | Freeze the gate spec | `todo` | no | M | A-04, A-05, A-06 |
+| [B-00](B-spike/B-00-freeze-gate-spec.md) | Freeze the gate spec | `done` | no | M | A-04, A-05, A-06 |
 | [B-01](B-spike/B-01-crate-maturin-skeleton.md) | Crate + maturin skeleton + minimal CI | `done` | no | M | A-01 |
 | [B-02](B-spike/B-02-bench-adapter-memory-estimator.md) | Bench harness 4.0 adapter + memory estimator | `todo` | no | M | A-04, A-05, A-06, B-00, B-01 |
 | [B-03](B-spike/B-03-decode-runtime.md) | Decode runtime core: field tables, value kinds, sparse layout | `done` | no | M | B-01 |
@@ -206,7 +206,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [E-04](E-runtime/E-04-router-graph-multi-parent-flags.md) | Router graph: multiple parents, diamond check, router-level flags | `done` | no | M | E-02 |
 | [E-05](E-runtime/E-05-typed-observers-unknown-update.md) | Generated typed observers and the `unknown_update` observer | `todo` | no | S | C-16, E-03 |
 | [E-06](E-runtime/E-06-middleware-api.md) | Middleware API: context protocol, prebuilt chains, ordering anchors, per-handler middlewares, generic `BaseMiddleware` | `todo` | no | L | D-06, E-02 |
-| [E-07](E-runtime/E-07-sync-filter-execution.md) | Sync filter execution: `SyncFilterMode`, `inline()` / `blocking()`, dict-overwrite warning | `todo` | no | S | 3x-03, E-02 |
+| [E-07](E-runtime/E-07-sync-filter-execution.md) | Sync filter execution: `SyncFilterMode`, `inline()` / `blocking()`, dict-overwrite warning | `done` | no | S | 3x-03, E-02 |
 | [E-08](E-runtime/E-08-magic-filter-compile.md) | Compile `F` expressions to closures | `todo` | no | M | E-07 |
 | [E-09](E-runtime/E-09-routing-keys-compiled-rejectors.md) | Routing keys and compiled rejectors (prefilter, literal and command index) | `todo` | **yes** | L | B-05, B-13, C-16, C-19, E-02, E-08 |
 | [E-10](E-runtime/E-10-flag-spec.md) | Typed flag specs (`@flag_spec`) | `todo` | no | S | E-04 |

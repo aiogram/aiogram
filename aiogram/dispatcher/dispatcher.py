@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from aiogram import loggers
 from aiogram.exceptions import TelegramAPIError
+from aiogram.filters.execution import SyncFilterMode
 from aiogram.fsm.middleware import FSMContextMiddleware
 from aiogram.fsm.storage.base import BaseEventIsolation, BaseStorage
 from aiogram.fsm.storage.memory import DisabledEventIsolation, MemoryStorage
@@ -65,6 +66,7 @@ class Dispatcher(Router):
         events_isolation: BaseEventIsolation | None = None,
         disable_fsm: bool = False,
         fsm_key_on_sender_chat: bool = False,
+        sync_filters: SyncFilterMode | str = SyncFilterMode.INLINE,
         name: str | None = None,
         flags: dict[str, Any] | None = None,
         **kwargs: Any,
@@ -82,6 +84,9 @@ class Dispatcher(Router):
             (anonymous group administrators, users posting as a channel)
         :param name: Optional dispatcher name, can be useful for debugging
         :param flags: Flags every handler of this dispatcher inherits (see :class:`Router`)
+        :param sync_filters: Where sync filters run: :attr:`SyncFilterMode.INLINE` (the event loop,
+            default) or :attr:`SyncFilterMode.THREAD`; ``inline()`` / ``blocking()`` override it
+            per filter. A change applies from the next update
         :param kwargs: Other arguments, will be passed as keyword arguments to handlers
         """
         super().__init__(name=name, flags=flags)
@@ -121,6 +126,7 @@ class Dispatcher(Router):
             self.update.outer_middleware(self.fsm)
         self.shutdown.register(self.fsm.close)
 
+        self.sync_filters = SyncFilterMode(sync_filters)
         self.workflow_data: dict[str, Any] = kwargs
         self._running_lock = Lock()
         self._stop_signal: Event | None = None

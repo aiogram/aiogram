@@ -10,6 +10,7 @@ from magic_filter.magic import MagicFilter as OriginalMagicFilter
 
 from aiogram.dispatcher.flags import extract_flags_from_object
 from aiogram.filters.base import Filter
+from aiogram.filters.execution import SyncFilterMode, _Marked
 
 CallbackType = Callable[..., Any]
 
@@ -87,8 +88,15 @@ class CallableObject:
 @dataclass
 class FilterObject(CallableObject):
     magic: OriginalMagicFilter | None = None
+    mode: SyncFilterMode | None = None
+    """Set by ``inline()`` / ``blocking()``: where this sync filter runs."""
+    warned_keys: set[str] = field(default_factory=set, init=False, repr=False)
+    """Data keys this filter's result already overwrote (D36 warns once per key)."""
 
     def __post_init__(self) -> None:
+        if isinstance(self.callback, _Marked):
+            self.mode = self.callback.mode
+            self.callback = self.callback.fn
         if isinstance(self.callback, OriginalMagicFilter):
             # MagicFilter instance is callable but generates
             # only "CallOperation" instead of applying the filter
@@ -97,14 +105,23 @@ class FilterObject(CallableObject):
 
         super().__post_init__()
 
-        if isinstance(self.callback, Filter):
+        if self.mode is not None:
+            # The marker was checked to be sync (a Filter instance is "awaitable" by __await__)
+            self.awaitable = False
+        elif isinstance(self.callback, Filter):
             self.awaitable = True
 
     async def call(self, *args: Any, **kwargs: Any) -> Any:
+        if self.mode is SyncFilterMode.INLINE:
+            return self._checked(self.callback(*args, **self._prepare_kwargs(kwargs)))
         return self._checked(await super().call(*args, **kwargs))
 
     async def call_event(self, event: Any, data: dict[str, Any]) -> Any:
         return self._checked(await super().call_event(event, data))
+
+    def call_inline(self, event: Any, data: dict[str, Any]) -> Any:
+        """A sync filter on the calling thread."""
+        return self._checked(self.callback(event, **self._prepare_kwargs(data)))
 
     def _checked(self, result: Any) -> Any:
         if inspect.isawaitable(result):

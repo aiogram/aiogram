@@ -1089,6 +1089,22 @@ generated = false
 warn_3x = { site = "none", target = "", since = "" }
 
 [[entry]]
+id = "AG4064"
+kind = "removal-4.0"
+title = "a filter result that overwrites an existing data key now warns"
+decisions = ["D36"]
+area = "filters"
+change = "behaviour"
+replacement = "return keys that do not collide with workflow data or earlier filters' results; the merge is unchanged (the later value wins), only a RuntimeWarning is added, once per filter and key"
+detection = "manual"
+confidence = "high"
+codemod = "none"
+suppress = "aiogram: ignore[AG4064]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
 id = "AG4065"
 kind = "removal-4.0"
 title = "data[\"handler\"] is a per-path copy of the registered HandlerObject, with the router flags merged in"

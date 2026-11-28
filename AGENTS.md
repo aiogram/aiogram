@@ -183,6 +183,12 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - Pinned inputs for benchmarks and differential oracles; schema in `benchmarks/corpus/README.md`. `benchmarks/` is dev tooling, excluded from the sdist and wheel.
 - Append-only: never edit a pinned file, add a new id. Every file needs a `MANIFEST.toml` entry with its sha256; `tests/test_corpus_manifest.py` enforces this and rejects anything matching a bot-token pattern. Corpus files are `-text` in `.gitattributes` so Windows checkouts keep the hashed bytes; keep new corpus paths under that rule rather than normalising line endings in the hash.
 - `on_3x` records whether current 3.x decodes each update/response input. A change that makes 3.x accept or reject one (e.g. a forward-compat fallback) updates that field in the same PR.
+- A corpus input that a 4.x plan needs is still authored on `dev-3.x` (PD-12). Land it there, then add the same
+  `MANIFEST.toml` entry on the 4.x branch at the same position, byte for byte (B-00). The next sync then merges
+  without a conflict.
+- The B gate spec `benchmarks/b_gate/gate.toml` (B-00) is frozen: a threshold or workload changes only through a
+  decision recorded before a re-run. `tests/test_core/test_gate_spec.py` pins each input's sha256 and decodes every
+  gated update/response fixture with the 3.x models, which must stay within its `[types]` list.
 - Real traces: record with `benchmarks/record/recorder.py` into the gitignored `benchmarks/record/raw/`, commit only the output of `benchmarks/record/redact.py`, after a manual review.
 - Harness (A-05): `uv run python -m benchmarks run|compare|report`; the method, the CLI and how to read `compare` are
   in `benchmarks/README.md`. Cases are keyed by corpus ids and reach aiogram only through
@@ -220,6 +226,11 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   update runs applies from the next update (D114), so the late-registration checks there key on `COMPILED`, not on
   `ON_4X`. Run the routing kind on dev-4.x by hand with `--adapter-right aiogram4` to activate the 4.0 entries;
   the D48 / BC13 / D28 / D34 entries then mismatch until E-11 / E-09 / F-02 / E-07 land.
+- Sync filters on dev-4.x (E-07): `compile_table` turns each `FilterObject` into a `Step` (`dispatcher/table.py`), choosing
+  inline or thread from `Dispatcher.sync_filters` and the `inline()` / `blocking()` marker (`aiogram/filters/execution.py`).
+  Only filters registered on a handler or observer are compiled: a sync filter nested in `and_f` / `or_f` / `invert_f`
+  still goes through `FilterObject.call` (a thread unless marked `inline()`). The D36 overwrite warning dedupes on the
+  `FilterObject` (`warned_keys`), not on the `Step`, because the table is rebuilt per update until E-03.
 - Dispatch on dev-4.x: `Dispatcher.feed_update` compiles a `DispatchTable` per call (E-03 caches it). A router's
   outer middlewares for an event type run only if its subtree has a handler for that type (D111): a test that puts
   an outer middleware on a router also registers a handler there.
@@ -241,6 +252,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - The pre-commit `end-of-file-fixer` strips trailing blank lines from copied plan files; that is expected.
 - A plan that defines an API other plans consume (F-08's converter core for F-09 / F-11 / F-12) starts with a design
   the owner approves (API sketch, layout, open questions) before any code: F-08's first implementation was redone.
+- Plans were written before the A-04 corpus was final. A plan's claim about a fixture (which types it holds, which
+  fields are set, which router id exists) is checked against `benchmarks/corpus/` before anything builds on it:
+  decode the fixture with the 3.x models and walk the tree. B-00 found its type list, access path and router id
+  wrong that way.
 
 ## Native extension (`dev-4.x`)
 

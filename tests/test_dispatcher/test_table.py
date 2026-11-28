@@ -97,7 +97,8 @@ class TestR09Scopes:
             lambda m, a: a == 1 and {"b": 2},
         )
 
-        await dp.feed_update(bot, update())
+        with pytest.warns(RuntimeWarning, match="'b'"):  # D36: the overwrite warns, later wins
+            await dp.feed_update(bot, update())
         assert (log[0][1]["a"], log[0][1]["b"]) == (1, 2)
 
     async def test_sibling_router_does_not_see_trigger_data(self, bot: MockedBot):

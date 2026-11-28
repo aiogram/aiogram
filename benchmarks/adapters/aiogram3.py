@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import types
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -79,10 +80,25 @@ def _patched(payload: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+# BENCH_SYNC_TEXT_EQ=thread also moves the dispatcher to SyncFilterMode.THREAD (4.x only)
+_SYNC_KWARGS: dict[str, Any] = (
+    {"sync_filters": "thread"} if os.environ.get("BENCH_SYNC_TEXT_EQ") == "thread" else {}
+)
+
+
+# BENCH_EXTRA_SYNC=N puts N always-true sync filters before each handler's own filters: the slope
+# of the case time over N is the cost of one sync filter (E-07)
+_EXTRA_SYNC = [lambda message: True for _ in range(int(os.environ.get("BENCH_EXTRA_SYNC", "0")))]
+
+
 def _filter(spec: dict[str, Any]) -> Any:
     if spec["kind"] == "command":
         return Command(*spec["commands"])
     if spec["kind"] == "text_eq":
+        if os.environ.get("BENCH_SYNC_TEXT_EQ"):
+            # E-07: the same test as a sync lambda, to measure what one sync filter costs
+            value = spec["value"]
+            return lambda message: message.text == value
         return F.text == spec["value"]
     msg = f"unknown filter kind {spec['kind']!r}"
     raise ValueError(msg)
@@ -111,7 +127,9 @@ def build_dispatch(
     routers: dict[str, Router] = {}
     for spec in topology["router"]:
         if "parent" not in spec:
-            router: Router = Dispatcher(storage=MemoryStorage(), disable_fsm=not fsm)
+            router: Router = Dispatcher(
+                storage=MemoryStorage(), disable_fsm=not fsm, **_SYNC_KWARGS
+            )
         else:
             router = Router(name=spec["name"])
             routers[spec["parent"]].include_router(router)
@@ -122,7 +140,7 @@ def build_dispatch(
             router.observers[mw["event"]].middleware(_pass)
         for handler in spec.get("handler", []):
             router.observers[handler["event"]].register(
-                _handler(handler["id"]), *map(_filter, handler.get("filters", []))
+                _handler(handler["id"]), *_EXTRA_SYNC, *map(_filter, handler.get("filters", []))
             )
     dp = next(iter(routers.values()))
     assert isinstance(dp, Dispatcher)
