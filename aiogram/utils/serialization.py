@@ -5,14 +5,33 @@ from pydantic import BaseModel
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.base import BaseSession
 from aiogram.methods import TelegramMethod
 from aiogram.types import InputFile
+
+
+class _FakeSession(BaseSession):
+    """A session that is never opened: it only supplies ``prepare_value``."""
+
+    async def close(self) -> None:  # pragma: no cover
+        pass
+
+    async def make_request(self, *args: Any, **kwargs: Any) -> Any:  # pragma: no cover
+        raise NotImplementedError
+
+    def stream_content(self, *args: Any, **kwargs: Any) -> Any:  # pragma: no cover
+        raise NotImplementedError
+
+
+# One shared instance: it holds no connector, loop or SSL context, only the settings
+# ``prepare_value`` reads, so it is safe to use from any thread or event loop.
+_FAKE_SESSION = _FakeSession()
 
 
 def _get_fake_bot(default: DefaultBotProperties | None = None) -> Bot:
     if default is None:
         default = DefaultBotProperties()
-    return Bot(token="42:Fake", default=default)
+    return Bot(token="42:Fake", session=_FAKE_SESSION, default=default)
 
 
 @dataclass
