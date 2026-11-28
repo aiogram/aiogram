@@ -148,6 +148,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - When fixing generated API metadata/docs, update the source mapping in `.butcher` so future regenerations keep the fix.
 - `check_response` rejects `"ok": true` without a `result` (`ClientDecodeError`), so `MockedBot.add_result_for(...,
   ok=True)` needs a real `result` (`True`, a model): the default `result=None` makes the call raise.
+- `AiohttpSession.make_request` sends a request without files as an `application/json` body and keeps the form
+  (multipart, or urlencoded) for files or a session that overrides `prepare_value` / `build_form_data`. A test that
+  asserts form fields calls `build_form_data` directly; a test override must be a new function, since the check
+  compares function objects.
 - Pytest runs with `filterwarnings = ["error", ...]`: a new `warnings.warn(...)` in library code (e.g. a
   `DeprecationWarning`) fails every existing test that reaches it. Find those tests first, then either stop
   them from triggering it or assert it with `pytest.warns`.
