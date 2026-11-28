@@ -61,8 +61,10 @@ max_deviation = 0.10
 
 [memory]
 # per-object bytes = (RSS of a fresh subprocess holding n objects - RSS of an empty subprocess that does the same
-# imports and one decode) / n; RSS read by benchmarks/memory.py `rss_value` (statm on Linux, ru_maxrss on macOS)
-estimator = "rss"
+# imports and one decode) / n. RSS is the current resident footprint on both gated platforms: `/proc/self/statm`
+# on Linux (benchmarks/memory.py `rss_value`), `task_info` `phys_footprint` on macOS (B-02 adds that reader; the
+# peak `ru_maxrss` never falls, so it can't show a drop in the sustained run or a dropped batch)
+estimator = "rss-current"
 n = 100_000
 # reported next to the RSS figure, never alone (R04: tracemalloc misses Rust allocations)
 alongside = ["alloc_stats", "tracemalloc"]

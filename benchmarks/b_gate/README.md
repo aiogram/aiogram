@@ -19,15 +19,15 @@ NO-GO; there is no partial go and no fallback (D104).
 The optimised-3.x tag `v4-baseline/3.x-optimised` (`e3795187`, A-06), never stock 3.x or an unmerged optimisation
 (13 §1, codex §10). The A-06 numbers on `dev-3.x` (`benchmarks/results/`) show the tag has no parse gain over stock
 3.34.0: ratios 0.98-1.03, because 3x-08, 3x-11 and 3x-12 are not in it. So parse ≥3× here means about 3× stock 3.34.
-Implied native targets, A-06 macOS medians / 3:
+Implied native targets, A-06 macOS medians / 3 (memory / 4), truncated to two decimals:
 
 | workload | optimised 3.x | native target |
 |---|---|---|
-| realistic update | 60.84 µs | ≤ 20.3 µs |
-| text.small update | 12.73 µs | ≤ 4.2 µs |
-| `getUpdates` × 100 | 4,104 µs | ≤ 1,368 µs |
+| realistic update | 60.84 µs | ≤ 20.28 µs |
+| text.small update | 12.73 µs | ≤ 4.24 µs |
+| `getUpdates` × 100 | 4,104 µs | ≤ 1,368.09 µs |
 | `sendMessage` response | 12.16 µs | ≤ 4.05 µs |
-| retained realistic update | 42.6 KB | ≤ 10.6 KB (≥4×) |
+| retained realistic update | 42.6 KB | ≤ 10.65 KB (≥4×) |
 
 These are orientation only: the gate is judged on ratios, measured as described under *Protocol*. The routing cases
 are 4-5× faster than stock on the tag (3x-03, 3x-14), so the dispatch gate compares against a much faster 3.x.
@@ -43,7 +43,7 @@ are 4-5× faster than stock on the tag (3x-03, 3x-14), so the dispatch gate comp
 | `[protocol]` | Median of 7, GC off, interleaved A/B in one session, p5/p95 + raw samples, no best-of-N | 01 §5.6, codex §10, A-05 |
 | `[protocol.warmup]` | 20 `sendMessage` + `getUpdates` round-trips through aiohttp against the local fake Bot API | 01 §5.6, 13 B6 |
 | `[protocol.drift]` | The frozen B-02 baseline JSON is a machine check: a 3.x side off by >10% makes the run invalid | codex §10 |
-| `[memory]` | Fresh-subprocess RSS delta / N=100k (A-05 `rss_value`), allocator + tracemalloc alongside | R04, 19 R04, A-05 |
+| `[memory]` | Fresh-subprocess current-RSS delta / N=100k (statm on Linux, `phys_footprint` on macOS), allocator + tracemalloc alongside | R04, 19 R04, A-05 |
 | `parse.*` | ≥3× each: realistic, text.small, `getUpdates` × 100 through the envelope, `sendMessage` response | README B row, 01 §5.2, 13 B24 |
 | `access.first.*` | ≤2×, native first read (materialisation included) vs pydantic read on a parsed object | README B row, 01 §5.2 |
 | `access.warm.*` | ≤1.6×, the same path again on the same view, plain getters | D26, 13 §5 |
@@ -76,8 +76,10 @@ Each one closes a point the B row leaves open.
 4. **Warm access** is the same path read again on the same view, ≤1.6×. D26's "warm raw access" means a plain
    attribute getter, not `.raw`.
 5. **Memory estimator.** Per-object bytes are the RSS of a fresh subprocess holding 100 000 objects, minus an empty
-   subprocess with the same imports and one decode, divided by N. RSS is read as A-05 reads it: current RSS from
-   `/proc/self/statm` on Linux, `ru_maxrss` on macOS. That is how A-06 recorded the baseline. The B-02 counting
+   subprocess with the same imports and one decode, divided by N. RSS is the current resident footprint on both
+   gated platforms: `/proc/self/statm` on Linux, as A-05 reads it, and `task_info` `phys_footprint` on macOS (B-02 adds
+   it). A-05's macOS fallback, the peak `ru_maxrss`, never falls, so it can't show a drop in the sustained run, and for
+   the retained child it counts a batch that was already dropped. The B-02 counting
    allocator and tracemalloc are reported next to it, never alone, because tracemalloc can't see Rust allocations
    (R04).
 6. **Memory gating.**

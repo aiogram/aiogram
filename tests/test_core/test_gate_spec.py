@@ -23,7 +23,13 @@ MANIFEST = {
 WORKLOADS = SPEC["workload"]
 GATED = [w for w in WORKLOADS if "threshold" in w]
 TYPES = SPEC["types"]
-THRESHOLD_KEYS = {"min", "max", "ci_upper_max", "median_max", "growth_max"}
+# each ratio kind and the bound keys it must carry (exactly)
+THRESHOLD_KEYS = {
+    "speedup": {"min"},
+    "slowdown": {"max"},
+    "native-flat": {"max"},
+    "no-slower": {"ci_upper_max", "median_max"},
+}
 
 
 def test_ids_are_unique():
@@ -41,7 +47,12 @@ def test_workload(workload):
     # gated (a threshold) or informational, never both and never neither
     assert ("threshold" in workload) != workload.get("informational", False)
     if "threshold" in workload:
-        assert workload["threshold"].keys() & THRESHOLD_KEYS
+        threshold = dict(workload["threshold"])
+        if workload["metric"] == "sustained":
+            assert threshold.keys() == {"growth_max", "window_s"}
+        else:
+            assert threshold.pop("ratio") in THRESHOLD_KEYS
+            assert threshold.keys() == THRESHOLD_KEYS[workload["threshold"]["ratio"]]
 
 
 def test_platforms_and_interpreters():
@@ -55,6 +66,8 @@ def test_platforms_and_interpreters():
 def test_semantic_gates_name_tests():
     for gate in SPEC["semantic"]:
         assert re.fullmatch(r"tests/test_core/test_\w+\.py::test_\w+", gate["test"]), gate["id"]
+        known = {*SPEC["interpreters"]["gated"], *SPEC["interpreters"]["informational"]}
+        assert set(gate["interpreters"]) <= known, gate["id"]
 
 
 def test_types_exist_in_3x():
@@ -111,25 +124,33 @@ def test_gated_fixture_needs_no_opaque_field(input_id):
     assert seen <= set(TYPES["models"]), seen - set(TYPES["models"])
 
 
+def _resolve(obj, path):
+    for part in path.split("."):
+        name, _, index = part.partition("[")
+        obj = getattr(obj, name) if name else obj
+        if index:
+            obj = obj[int(index.rstrip("]"))]
+    return obj
+
+
 def test_access_paths_resolve():
     """A first / warm access path reads a value that is set on its fixture."""
     for workload in WORKLOADS:
         for path in workload.get("access", []):
             (update,) = _decoded(workload["inputs"][0]["id"])
-            value = update
-            for part in path.split("."):
-                name, _, index = part.partition("[")
-                value = getattr(value, name)
-                if index:
-                    value = value[int(index.rstrip("]"))]
+            value = _resolve(update, path)
             assert value is not None, (workload["id"], path)
 
 
-def test_retained_child_is_a_message():
-    (gated,) = [w for w in GATED if "child" in w]
-    batch = _decoded(gated["inputs"][0]["id"])
-    assert gated["child"] == "result[1].message"
-    assert isinstance(batch[1].message, types.Message)
+def test_retained_children_resolve():
+    """Every retained child path reads an object from its batch; the gated one is a `Message`."""
+    for workload in WORKLOADS:
+        if "child" in workload:
+            batch = _decoded(workload["inputs"][0]["id"])
+            child = _resolve(batch, workload["child"].removeprefix("result"))
+            assert isinstance(child, BaseModel), workload["id"]
+            if "threshold" in workload:
+                assert isinstance(child, types.Message), workload["id"]
 
 
 def test_readme_quotes_the_b_row_verbatim():

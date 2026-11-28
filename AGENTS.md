@@ -183,8 +183,8 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - Pinned inputs for benchmarks and differential oracles; schema in `benchmarks/corpus/README.md`. `benchmarks/` is dev tooling, excluded from the sdist and wheel.
 - Append-only: never edit a pinned file, add a new id. Every file needs a `MANIFEST.toml` entry with its sha256; `tests/test_corpus_manifest.py` enforces this and rejects anything matching a bot-token pattern. Corpus files are `-text` in `.gitattributes` so Windows checkouts keep the hashed bytes; keep new corpus paths under that rule rather than normalising line endings in the hash.
 - `on_3x` records whether current 3.x decodes each update/response input. A change that makes 3.x accept or reject one (e.g. a forward-compat fallback) updates that field in the same PR.
-- A corpus input that a 4.x plan needs is still authored on `dev-3.x` (PD-12). Land it there, then append the same
-  `MANIFEST.toml` entry at the end of the file on the 4.x branch, byte for byte (B-00). The next sync then merges
+- A corpus input that a 4.x plan needs is still authored on `dev-3.x` (PD-12). Land it there, then add the same
+  `MANIFEST.toml` entry on the 4.x branch at the same position, byte for byte (B-00). The next sync then merges
   without a conflict.
 - The B gate spec `benchmarks/b_gate/gate.toml` (B-00) is frozen: a threshold or workload changes only through a
   decision recorded before a re-run. `tests/test_core/test_gate_spec.py` pins each input's sha256 and decodes every
