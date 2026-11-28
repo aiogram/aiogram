@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | F — FSM & scenes |
 | Target branch | `dev-4.x` |
 | Depends on | [F-05](F-05-storage-record-batch-api.md), [A-11](../A-contracts/A-11-migration-registry.md) |

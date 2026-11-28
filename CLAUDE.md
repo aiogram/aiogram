@@ -31,6 +31,8 @@ they are the ones verified against this project's toolchain:
   `rtk proxy unzip -l dist/*.whl > out.txt; rtk proxy awk '/registry.toml/' out.txt`.
 - `rtk mypy` truncates the error text after `file:line: error:`. When you need the full
   message, rerun as `rtk proxy uv run mypy aiogram`.
+- rtk's `cat` of a Python file collapses blank lines and can drop docstring lines (F-06: a docstring looked
+  unterminated). Read source with the Read tool, or `rtk proxy sed -n`, before you judge its syntax.
 - `rtk test`/`rtk err` accept a full command, so `uv run …` stays intact — which is what
   AGENTS.md mandates.
 - `rtk git push` can print nothing for a push that pushed nothing, for example when the branch

@@ -45,6 +45,11 @@ INVALID_URI_PATTERN = "Invalid {db} URI {uri!r}: {err}"
 def pytest_addoption(parser):
     parser.addoption("--redis", default=None, help="run tests which require redis connection")
     parser.addoption("--mongo", default=None, help="run tests which require mongo connection")
+    parser.addoption(
+        "--redis-cluster",
+        default=None,
+        help="run tests which require a redis cluster (URL of one node)",
+    )
 
 
 def pytest_configure(config):
