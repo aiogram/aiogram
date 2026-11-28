@@ -127,7 +127,8 @@ class RedisStorage(_LoopBound, BaseStorage):
         if isinstance(self.redis, RedisCluster):
             await self.redis.aclose()
         else:
-            await self.redis.aclose(close_connection_pool=True)
+            # the lowest-deps CI job does not narrow the union here; newer environments do
+            await self.redis.aclose(close_connection_pool=True)  # type: ignore[call-arg,unused-ignore]
 
     async def set_state(
         self,
