@@ -149,6 +149,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - A wrapper object users register as a handler or filter must accept `@flags.*` stacked on it: `FlagDecorator`
   sets `aiogram_flag` on whatever it decorates, so a `__slots__` wrapper raises `AttributeError` unless it forwards
   that attribute (see `aiogram/filters/_blocking.py`).
+- `AiohttpSession.make_request` sends a request without files as an `application/json` body and keeps the form
+  (multipart, or urlencoded) for files or a session that overrides `prepare_value` / `build_form_data`. A test that
+  asserts form fields calls `build_form_data` directly; a test override must be a new function, since the check
+  compares function objects.
 - Pytest runs with `filterwarnings = ["error", ...]`: a new `warnings.warn(...)` in library code (e.g. a
   `DeprecationWarning`) fails every existing test that reaches it. Find those tests first, then either stop
   them from triggering it or assert it with `pytest.warns`.
