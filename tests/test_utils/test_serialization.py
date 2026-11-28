@@ -52,3 +52,59 @@ class TestSerialize:
         method = SendMessage(chat_id=42, text="<b>test</b>", parse_mode="HTML")
         deserialized = deserialize_telegram_object_to_python(method)
         assert isinstance(deserialized, dict)
+
+
+class TestFakeSession:
+    @pytest.mark.parametrize(
+        "default",
+        [
+            None,
+            DefaultBotProperties(parse_mode="HTML"),
+            DefaultBotProperties(link_preview_is_disabled=True),
+            DefaultBotProperties(protect_content=True),
+        ],
+    )
+    def test_defaults_resolved(self, default):
+        from aiogram.client.default import Default
+
+        method = SendMessage(
+            chat_id=42,
+            text="x",
+            parse_mode=Default("parse_mode"),
+            link_preview_options=Default("link_preview"),
+            protect_content=Default("protect_content"),
+        )
+        props = default or DefaultBotProperties()
+        data = deserialize_telegram_object(method, default=default).data
+        assert data.get("parse_mode") == props.parse_mode
+        assert data.get("protect_content") == props.protect_content
+        assert ("link_preview_options" in data) == bool(props.link_preview_is_disabled)
+
+    def test_files_collected(self):
+        from aiogram.types import BufferedInputFile
+
+        file = BufferedInputFile(b"x", filename="a.txt")
+        result = deserialize_telegram_object({"document": file})
+        assert list(result.files.values()) == [file]
+        assert result.data["document"] == f"attach://{next(iter(result.files))}"
+
+    def test_no_client_session_and_threads(self, monkeypatch):
+        import asyncio
+        from concurrent.futures import ThreadPoolExecutor
+
+        import aiohttp
+
+        def boom(*args, **kwargs):
+            raise AssertionError("ClientSession created")
+
+        monkeypatch.setattr(aiohttp.ClientSession, "__init__", boom)
+
+        def run():
+            async def inner():
+                return deserialize_telegram_object(SendMessage(chat_id=1, text="t")).data
+
+            return asyncio.run(inner())
+
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: run(), range(2)))
+        assert results[0] == results[1] == {"chat_id": 1, "text": "t", "method": "sendMessage"}

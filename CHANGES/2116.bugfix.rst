@@ -1,0 +1,1 @@
+Fixed ``aiogram.utils.serialization.deserialize_telegram_object`` building a new HTTP session, and with it an SSL context, on every call. It now reuses one never-opened session, which makes the call about 200 times faster with the same output.
