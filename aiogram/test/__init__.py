@@ -10,6 +10,10 @@ Nothing here imports :mod:`pytest`; the fixtures live in :mod:`aiogram.test.plug
 which pytest loads through the ``pytest11`` entry point (``-p no:aiogram`` turns it off).
 """
 
+# builds every type before any toolkit module reflects over field annotations: keep it first
+from . import _schemas  # noqa: F401
+
+# isort: split
 from . import rejections
 from .actors import UserActor, Withheld
 from .blueprint import (

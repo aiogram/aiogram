@@ -1,0 +1,4 @@
+``import aiogram`` is ≈3.6× faster (1.41 s → 0.39 s on CPython 3.15). Bot API types and methods
+now build their pydantic schema the first time they are used, not at import. Until then,
+``Model.model_fields[...].annotation`` can be a forward reference: call ``Model.model_rebuild()``
+before reading it.
