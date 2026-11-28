@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from abc import ABC
-from copy import deepcopy
 from itertools import chain
 from itertools import cycle as repeat_all
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
@@ -51,6 +50,8 @@ class KeyboardBuilder(ABC, Generic[ButtonType]):
         self._button_type: type[ButtonType] = button_type
         if markup:
             self._validate_markup(markup)
+            # add() fills rows in place: keep the caller's lists out of reach
+            markup = [list(row) for row in markup]
         else:
             markup = []
         self._markup: list[list[ButtonType]] = markup
@@ -158,7 +159,9 @@ class KeyboardBuilder(ABC, Generic[ButtonType]):
 
         :return:
         """
-        return deepcopy(self._markup)
+        # ponytail: deep=True keeps nested objects (web_app, callback_game) isolated; a shallow
+        # model_copy() is ~4x cheaper but shares them (measured in the PR for 3x-04).
+        return [[button.model_copy(deep=True) for button in row] for row in self._markup]
 
     def add(self, *buttons: ButtonType) -> KeyboardBuilder[ButtonType]:
         """
@@ -168,7 +171,7 @@ class KeyboardBuilder(ABC, Generic[ButtonType]):
         :return:
         """
         self._validate_buttons(*buttons)
-        markup = self.export()
+        markup = self._markup
 
         # Try to add new buttons to the end of last row if it possible
         if markup and len(markup[-1]) < self.max_width:
@@ -185,7 +188,6 @@ class KeyboardBuilder(ABC, Generic[ButtonType]):
         else:
             markup.append(list(buttons))
 
-        self._markup = markup
         return self
 
     def row(self, *buttons: ButtonType, width: int | None = None) -> KeyboardBuilder[ButtonType]:
