@@ -89,5 +89,5 @@ uv run python -m benchmarks report benchmarks/results/3.x-stock-linux.json bench
 ## Notes
 
 - Baseline contents: 3x-08, 3x-11 and 3x-12 are dropped / moved to 4.0, so the tag covers the merged 3x-01, 03, 07, 09 and 14 only; 3x-04, 05, 06, 13 and 17 are not merged.
-- No Linux x86_64 machine was available. The Linux pair is `linux-arm64` (a native arm64 container on the macOS machine), so the x86_64 files of the acceptance criteria are open; B-13 measures x86_64 itself.
+- Recorded: macOS arm64 and Linux arm64 (a native arm64 container on the macOS machine, labelled `linux-arm64`). Linux x86_64 is not part of this plan's results: B-13 records x86_64 with the same method, so the x86_64 gate ratios are measured there.
 - Deviation from the README estimate: the optimised baseline shows no parse gain (ratios 0.98-1.03) and a 3.7-4.0x faster import, against the estimated 1.7x and 5x (see `benchmarks/results/README.md`).

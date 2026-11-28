@@ -11,7 +11,7 @@ Medians of 7 samples from the A-05 harness (`uv run python -m benchmarks run`), 
 | `3.x-*-macos.json` | Apple M2 Pro, 10 cores, macOS-27.0.1-arm64-arm-64bit-Mach-O | 3.15.2 | uvloop |
 | `3.x-*-linux-arm64.json` | (not reported by the container), 10 cores, Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.36 | 3.13.11 | uvloop |
 
-**Linux x86_64 is not recorded.** No x86_64 Linux machine was available for this run, so the Linux pair is `linux-arm64`: a native `linux/arm64` Docker container (OrbStack VM, Python 3.13) on the same Apple M2 Pro Mac as the macOS pair (Python 3.15). It is not a substitute for the gate's x86_64 numbers: B-13 measures Linux x86_64 with uvloop itself, and the files here only hold the 3.x side of those ratios on arm64. No low-core runner was used.
+**Linux x86_64 is not recorded here; B-13 records it with the same method.** The Linux pair here is `linux-arm64`: a native `linux/arm64` Docker container (OrbStack VM, Python 3.13) on the same Apple M2 Pro Mac as the macOS pair (Python 3.15). It is not a substitute for the gate's x86_64 numbers: B-13 measures Linux x86_64 with uvloop itself, and the files here only hold the 3.x side of those ratios on arm64. No low-core runner was used.
 
 Gate metrics:
 
