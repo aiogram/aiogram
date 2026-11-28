@@ -554,3 +554,14 @@ path = "routing/routing.webhook.reply.toml"
 sha256 = "3528a4a44beb7ae7931c393b31be0d2f81de5c44a82fa060741438616b1c7fe1"
 provenance = { source = "hand", date = "2026-11-21", aiogram = "3.33.0", bot_api = "10.4", author = "JRoot Junior" }
 notes = "Polling vs webhook feed (A-10)."
+
+[[input]]
+id = "response.getUpdates.100.spike"
+kind = "response"
+path = "wire/response.getUpdates.100.spike.json"
+sha256 = "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+method = "getUpdates"
+status = 200
+on_3x = "ok"
+provenance = { source = "synthesised", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "The response.getUpdates.100 slot pattern with only B-spike types: inline-query slots become callback, wide-sparse realistic, richtext text.small (40 text.small, 35 realistic, 20 callback, 5 media.large channel_post; update_id 30001..30100). Gated B batch (B-00)."
