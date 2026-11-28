@@ -1,9 +1,11 @@
+import asyncio
 import json
 from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
 from redis.asyncio.client import Redis
+from redis.asyncio.cluster import RedisCluster
 from redis.asyncio.connection import ConnectionPool
 from redis.asyncio.lock import Lock
 from redis.typing import ExpiryT
@@ -11,12 +13,15 @@ from redis.typing import ExpiryT
 from aiogram.exceptions import DataNotDictLikeError
 from aiogram.fsm.state import State
 from aiogram.fsm.storage.base import (
+    UNCHANGED,
     BaseEventIsolation,
     BaseStorage,
     DefaultKeyBuilder,
     KeyBuilder,
     StateType,
     StorageKey,
+    StorageRecord,
+    StorageWrite,
 )
 
 DEFAULT_REDIS_LOCK_KWARGS = {"timeout": 60}
@@ -24,14 +29,45 @@ _JsonLoads = Callable[..., Any]
 _JsonDumps = Callable[..., str]
 
 
-class RedisStorage(BaseStorage):
+class _LoopBound:
+    """Binds the object to the first running loop that uses it (PD-09): redis-py clients are
+    loop-bound, so a call from another loop raises here instead of failing inside redis-py."""
+
+    _loop: asyncio.AbstractEventLoop | None = None
+
+    def _check_loop(self) -> None:
+        loop = asyncio.get_running_loop()
+        if self._loop is None:
+            # ponytail: two loops racing on the very first call can both pass; the next call raises
+            self._loop = loop
+        elif self._loop is not loop:
+            msg = (
+                f"{type(self).__name__} is used from a second event loop: one storage per event "
+                "loop; multi-Runner/sharded deployments with Redis are unsupported in 4.0"
+            )
+            raise RuntimeError(msg)
+
+
+class RedisStorage(_LoopBound, BaseStorage):
     """
     Redis storage requires the :code:`redis` package (:code:`pip install redis`)
+
+    The keys and values are those of aiogram 3.x: :code:`<key>:state` holds the state string and
+    :code:`<key>:data` the :code:`json_dumps` text of the data, so 3.x and 4.0 read each other's
+    records. :meth:`get_records` and :meth:`apply_writes` send one non-transactional pipeline (one
+    round trip; with :code:`RedisCluster`, one per node), with no Lua scripts.
+
+    :meth:`update_data` reads, merges and writes the data, so it is atomic only while event
+    isolation holds the key: :code:`SimpleEventIsolation` serialises one process, and
+    deployments with several processes need :meth:`create_isolation`.
+
+    The storage is single-loop: the first running event loop that uses it owns it, and a call
+    from another loop raises :class:`RuntimeError`. :meth:`close` is not checked.
     """
 
     def __init__(
         self,
-        redis: Redis,
+        redis: Redis | RedisCluster,
         key_builder: KeyBuilder | None = None,
         state_ttl: ExpiryT | None = None,
         data_ttl: ExpiryT | None = None,
@@ -39,7 +75,7 @@ class RedisStorage(BaseStorage):
         json_dumps: _JsonDumps = json.dumps,
     ) -> None:
         """
-        :param redis: instance of Redis connection
+        :param redis: instance of Redis connection (:code:`Redis` or :code:`RedisCluster`)
         :param key_builder: builder that helps to convert contextual key to string
         :param state_ttl: TTL for state records
         :param data_ttl: TTL for data records
@@ -78,13 +114,17 @@ class RedisStorage(BaseStorage):
         return RedisEventIsolation(redis=self.redis, key_builder=self.key_builder, **kwargs)
 
     async def close(self) -> None:
-        await self.redis.aclose(close_connection_pool=True)
+        if isinstance(self.redis, RedisCluster):
+            await self.redis.aclose()
+        else:
+            await self.redis.aclose(close_connection_pool=True)
 
     async def set_state(
         self,
         key: StorageKey,
         state: StateType = None,
     ) -> None:
+        self._check_loop()
         redis_key = self.key_builder.build(key, "state")
         if state is None:
             await self.redis.delete(redis_key)
@@ -99,8 +139,12 @@ class RedisStorage(BaseStorage):
         self,
         key: StorageKey,
     ) -> str | None:
+        self._check_loop()
         redis_key = self.key_builder.build(key, "state")
-        value = await self.redis.get(redis_key)
+        return self._decode_state(await self.redis.get(redis_key))
+
+    @staticmethod
+    def _decode_state(value: Any) -> str | None:
         if isinstance(value, bytes):
             return value.decode("utf-8")
         return cast(str | None, value)
@@ -110,6 +154,7 @@ class RedisStorage(BaseStorage):
         key: StorageKey,
         data: Mapping[str, Any],
     ) -> None:
+        self._check_loop()
         if not isinstance(data, dict):
             msg = f"Data must be a dict or dict-like object, got {type(data).__name__}"
             raise DataNotDictLikeError(msg)
@@ -128,13 +173,71 @@ class RedisStorage(BaseStorage):
         self,
         key: StorageKey,
     ) -> dict[str, Any]:
+        self._check_loop()
         redis_key = self.key_builder.build(key, "data")
-        value = await self.redis.get(redis_key)
+        return self._decode_data(await self.redis.get(redis_key))
+
+    def _decode_data(self, value: Any) -> dict[str, Any]:
         if value is None:
             return {}
         if isinstance(value, bytes):
             value = value.decode("utf-8")
         return cast(dict[str, Any], self.json_loads(value))
+
+    async def get_records(self, *keys: StorageKey) -> list[StorageRecord]:
+        """
+        Read state and data of the keys with one pipeline of :code:`GET` pairs (one round trip).
+
+        :param keys: storage keys, duplicates allowed
+        :return: one record per key, in the order of the keys
+        """
+        self._check_loop()
+        if not keys:
+            return []
+        async with self.redis.pipeline(transaction=False) as pipe:
+            for key in keys:
+                pipe.get(self.key_builder.build(key, "state"))
+                pipe.get(self.key_builder.build(key, "data"))
+            values = await pipe.execute()
+        return [
+            StorageRecord(state=self._decode_state(state), data=self._decode_data(data))
+            for state, data in zip(values[::2], values[1::2], strict=True)
+        ]
+
+    async def apply_writes(self, *writes: StorageWrite) -> None:
+        """
+        Apply the writes with one pipeline of :code:`SET`/:code:`DEL` (one round trip), in order.
+
+        Every write is checked and its data dumped before anything is sent, so invalid data
+        raises with nothing applied. The pipeline is not a transaction.
+
+        :param writes: writes to apply
+        """
+        self._check_loop()
+        commands: list[tuple[str, str | None, ExpiryT | None]] = []
+        for write in writes:
+            if write.state is not UNCHANGED:
+                state = write.state.state if isinstance(write.state, State) else write.state
+                commands.append(
+                    (self.key_builder.build(write.key, "state"), state, self.state_ttl)
+                )
+            if write.data is not UNCHANGED:
+                if not isinstance(write.data, dict):
+                    msg = (
+                        f"Data must be a dict or dict-like object, got {type(write.data).__name__}"
+                    )
+                    raise DataNotDictLikeError(msg)
+                data = self.json_dumps(write.data) if write.data else None
+                commands.append((self.key_builder.build(write.key, "data"), data, self.data_ttl))
+        if not commands:
+            return
+        async with self.redis.pipeline(transaction=False) as pipe:
+            for redis_key, value, ttl in commands:
+                if value is None:
+                    pipe.delete(redis_key)
+                else:
+                    pipe.set(redis_key, value, ex=ttl)
+            await pipe.execute()
 
     @property
     def _raw_reads(self) -> bool:
@@ -154,6 +257,7 @@ class RedisStorage(BaseStorage):
         Only for typed reads when :attr:`_raw_reads` is true; otherwise they go through
         :meth:`get_data` and ``json_loads``.
         """
+        self._check_loop()
         value = await self.redis.get(self.key_builder.build(key, "data"))
         return cast(bytes | str | None, value)
 
@@ -163,6 +267,7 @@ class RedisStorage(BaseStorage):
 
         Only for typed writes when :attr:`_raw_writes` is true.
         """
+        self._check_loop()
         redis_key = self.key_builder.build(key, "data")
         if data == b"{}":
             await self.redis.delete(redis_key)
@@ -170,10 +275,17 @@ class RedisStorage(BaseStorage):
         await self.redis.set(redis_key, data, ex=self.data_ttl)
 
 
-class RedisEventIsolation(BaseEventIsolation):
+class RedisEventIsolation(_LoopBound, BaseEventIsolation):
+    """
+    Event isolation through redis-py locks, for deployments with several processes.
+
+    Single-loop like :class:`RedisStorage`: a :meth:`lock` from a second running event loop
+    raises :class:`RuntimeError`.
+    """
+
     def __init__(
         self,
-        redis: Redis,
+        redis: Redis | RedisCluster,
         key_builder: KeyBuilder | None = None,
         lock_kwargs: dict[str, Any] | None = None,
     ) -> None:
@@ -203,6 +315,7 @@ class RedisEventIsolation(BaseEventIsolation):
         self,
         key: StorageKey,
     ) -> AsyncGenerator[None, None]:
+        self._check_loop()
         redis_key = self.key_builder.build(key, "lock")
         async with self.redis.lock(name=redis_key, **self.lock_kwargs, lock_class=Lock):
             yield None

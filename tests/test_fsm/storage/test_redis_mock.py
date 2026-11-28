@@ -1,10 +1,13 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+import asyncio
+import json
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
+from redis.asyncio.cluster import RedisCluster
 
 from aiogram.exceptions import DataNotDictLikeError
 from aiogram.fsm.state import State
-from aiogram.fsm.storage.base import StorageKey
+from aiogram.fsm.storage.base import StorageKey, StorageRecord, StorageWrite
 from aiogram.fsm.storage.redis import RedisEventIsolation, RedisStorage
 
 STORAGE_KEY = StorageKey(bot_id=1, chat_id=1, user_id=1)
@@ -156,3 +159,152 @@ class TestRedisEventIsolationLockMock:
             pass
 
         redis_mock.lock.assert_called_once()
+
+
+def pipeline_mock(results=()):
+    """A redis mock whose pipeline() records the queued commands and returns ``results``."""
+    pipe = MagicMock()
+    pipe.execute = AsyncMock(return_value=list(results))
+    redis_mock = MagicMock()
+    redis_mock.pipeline.return_value.__aenter__ = AsyncMock(return_value=pipe)
+    redis_mock.pipeline.return_value.__aexit__ = AsyncMock(return_value=None)
+    return redis_mock, pipe
+
+
+KEY2 = StorageKey(bot_id=1, chat_id=2, user_id=2)
+
+
+class TestRedisStoragePipelines:
+    async def test_get_records_one_pipeline(self):
+        redis_mock, pipe = pipeline_mock([b"s1", b'{"a": 1}', None, None, "s1", '{"a": 1}'])
+        json_loads = MagicMock(side_effect=json.loads)
+        storage = RedisStorage(redis=redis_mock, json_loads=json_loads)
+        build = storage.key_builder.build
+
+        records = await storage.get_records(STORAGE_KEY, KEY2, STORAGE_KEY)
+
+        assert records == [
+            StorageRecord(state="s1", data={"a": 1}),
+            StorageRecord(),
+            StorageRecord(state="s1", data={"a": 1}),
+        ]
+        assert records[0].data is not records[2].data
+        redis_mock.pipeline.assert_called_once_with(transaction=False)
+        assert pipe.get.call_args_list == [
+            call(build(STORAGE_KEY, "state")),
+            call(build(STORAGE_KEY, "data")),
+            call(build(KEY2, "state")),
+            call(build(KEY2, "data")),
+            call(build(STORAGE_KEY, "state")),
+            call(build(STORAGE_KEY, "data")),
+        ]
+        pipe.execute.assert_awaited_once()
+        assert json_loads.call_count == 2  # once per stored data part
+
+    async def test_get_records_no_keys(self):
+        redis_mock, _ = pipeline_mock()
+        assert await RedisStorage(redis=redis_mock).get_records() == []
+        redis_mock.pipeline.assert_not_called()
+
+    async def test_apply_writes_one_pipeline(self):
+        redis_mock, pipe = pipeline_mock()
+        json_dumps = MagicMock(return_value="<dumped>")
+        storage = RedisStorage(redis=redis_mock, json_dumps=json_dumps, state_ttl=5, data_ttl=7)
+        build = storage.key_builder.build
+
+        await storage.apply_writes(
+            StorageWrite(STORAGE_KEY, state=State("b", group_name="G"), data={"x": 1}),
+            StorageWrite(KEY2, state=None, data={}),
+            StorageWrite(KEY2, state="c"),
+            StorageWrite(STORAGE_KEY),
+        )
+
+        redis_mock.pipeline.assert_called_once_with(transaction=False)
+        assert pipe.method_calls[:-1] == [
+            call.set(build(STORAGE_KEY, "state"), "G:b", ex=5),
+            call.set(build(STORAGE_KEY, "data"), "<dumped>", ex=7),
+            call.delete(build(KEY2, "state")),
+            call.delete(build(KEY2, "data")),
+            call.set(build(KEY2, "state"), "c", ex=5),
+        ]
+        pipe.execute.assert_awaited_once()
+        json_dumps.assert_called_once_with({"x": 1})  # once per non-empty data part
+
+    @pytest.mark.parametrize("writes", [(), (StorageWrite(STORAGE_KEY),)])
+    async def test_apply_writes_nothing_to_send(self, writes):
+        redis_mock, _ = pipeline_mock()
+        await RedisStorage(redis=redis_mock).apply_writes(*writes)
+        redis_mock.pipeline.assert_not_called()
+
+    async def test_apply_writes_invalid_sends_nothing(self):
+        redis_mock, _ = pipeline_mock()
+        storage = RedisStorage(redis=redis_mock)
+        with pytest.raises(DataNotDictLikeError):
+            await storage.apply_writes(
+                StorageWrite(STORAGE_KEY, state="a", data={"x": 1}),
+                StorageWrite(KEY2, data=()),  # type: ignore[arg-type]
+            )
+        redis_mock.pipeline.assert_not_called()
+
+    async def test_close_cluster(self):
+        cluster = MagicMock(spec=RedisCluster)
+        cluster.aclose = AsyncMock()
+        await RedisStorage(redis=cluster).close()
+        cluster.aclose.assert_awaited_once_with()
+
+
+SECOND_LOOP = (
+    "is used from a second event loop: one storage per event loop; "
+    "multi-Runner/sharded deployments with Redis are unsupported in 4.0"
+)
+
+
+def in_second_loop(coro_factory):
+    return asyncio.to_thread(asyncio.run, coro_factory())
+
+
+class TestSingleLoop:
+    @pytest.mark.parametrize(
+        "call_storage",
+        [
+            lambda s: s.set_state(STORAGE_KEY, "a"),
+            lambda s: s.get_state(STORAGE_KEY),
+            lambda s: s.set_data(STORAGE_KEY, {"a": 1}),
+            lambda s: s.get_data(STORAGE_KEY),
+            lambda s: s.get_records(STORAGE_KEY),
+            lambda s: s.apply_writes(StorageWrite(STORAGE_KEY, state="a")),
+            lambda s: s._get_data_raw(STORAGE_KEY),
+            lambda s: s._set_data_raw(STORAGE_KEY, b"{}"),
+        ],
+    )
+    async def test_storage(self, call_storage):
+        redis_mock, _ = pipeline_mock([None, None])
+        redis_mock.get = AsyncMock(return_value=None)
+        redis_mock.set = AsyncMock()
+        redis_mock.delete = AsyncMock()
+        storage = RedisStorage(redis=redis_mock)
+        assert storage._loop is None  # bound on first use, not at construction
+
+        await call_storage(storage)
+        await call_storage(storage)  # the same loop again is fine
+        with pytest.raises(RuntimeError, match=f"^RedisStorage {SECOND_LOOP}$"):
+            await in_second_loop(lambda: call_storage(storage))
+
+    async def test_close_is_not_checked(self):
+        storage = RedisStorage(redis=AsyncMock())
+        await storage.get_state(STORAGE_KEY)
+        await in_second_loop(storage.close)
+
+    async def test_isolation(self):
+        redis_mock = MagicMock()
+        redis_mock.lock.return_value = AsyncMock()
+        isolation = RedisEventIsolation(redis=redis_mock)
+
+        async def lock():
+            async with isolation.lock(key=STORAGE_KEY):
+                pass
+
+        await lock()
+        with pytest.raises(RuntimeError, match=f"^RedisEventIsolation {SECOND_LOOP}$"):
+            await in_second_loop(lock)
+        assert redis_mock.lock.call_count == 1  # the second loop never reached redis

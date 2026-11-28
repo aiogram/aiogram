@@ -19,6 +19,41 @@ RedisStorage
     :members: __init__, from_url
     :member-order: bysource
 
+The key layout and the stored values are those of aiogram 3.x, so a bot can move between 3.x
+and 4.0 on the same Redis database without a migration.
+
+**One event loop.** A Redis client is bound to the event loop it runs in, so
+:class:`RedisStorage` and :class:`RedisEventIsolation` are single-loop: the first loop that uses
+one owns it, and a call from another running loop raises :class:`RuntimeError`. Create one
+storage per event loop; multi-Runner and sharded deployments with Redis are not supported in 4.0.
+
+**Several processes.** :code:`update_data` reads, merges and writes the data, and is atomic
+only while event isolation holds the key. :class:`~aiogram.fsm.storage.memory.SimpleEventIsolation`
+serialises the updates of one process; when several processes (or hosts) serve one bot, use the
+Redis lock isolation:
+
+.. code-block:: python
+
+    storage = RedisStorage.from_url("redis://localhost:6379/0")
+    dp = Dispatcher(storage=storage, events_isolation=storage.create_isolation())
+
+The lock of :class:`RedisEventIsolation` is a redis-py lock with :code:`timeout=60` by default
+(:code:`DEFAULT_REDIS_LOCK_KWARGS`): a handler that holds the lock for longer than 60 seconds
+loses it, and the next update of the same key can run alongside. Pass
+:code:`lock_kwargs` to :meth:`RedisStorage.create_isolation` to change it.
+
+**Scenes** keep their history under a separate destiny, so a storage used with scenes needs
+:code:`DefaultKeyBuilder(with_destiny=True)`.
+
+**Redis Cluster.** Pass a :code:`redis.asyncio.cluster.RedisCluster` client as :code:`redis`.
+The storage runs no Lua scripts and no multi-key commands, and its pipelines are not
+transactions, so keys may live in different slots; a pipeline then takes one round trip per
+node.
+
+.. autoclass:: aiogram.fsm.storage.redis.RedisEventIsolation
+    :members: __init__, from_url
+    :member-order: bysource
+
 MongoStorage
 ------------
 

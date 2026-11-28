@@ -1087,3 +1087,19 @@ suppress = "aiogram: ignore[AG4063]"
 gate = false
 generated = false
 warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
+id = "AG4066"
+kind = "removal-4.0"
+title = "Redis and Mongo FSM storages and RedisEventIsolation are single-loop: use from a second running event loop raises RuntimeError"
+decisions = ["PD-09", "D113"]
+area = "fsm"
+change = "behaviour"
+replacement = "one storage (and one RedisEventIsolation) per event loop; multi-Runner and sharded deployments with Redis or Mongo are unsupported in 4.0"
+detection = "manual"
+confidence = "low"
+codemod = "none"
+suppress = "aiogram: ignore[AG4066]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }
