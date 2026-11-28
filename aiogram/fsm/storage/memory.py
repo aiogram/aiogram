@@ -45,7 +45,8 @@ class MemoryStorage(BaseStorage):
         self.storage[key].state = state.state if isinstance(state, State) else state
 
     async def get_state(self, key: StorageKey) -> str | None:
-        return self.storage[key].state
+        record = self.storage.get(key)
+        return record.state if record else None
 
     async def set_data(self, key: StorageKey, data: Mapping[str, Any]) -> None:
         if not isinstance(data, dict):
@@ -54,7 +55,8 @@ class MemoryStorage(BaseStorage):
         self.storage[key].data = data.copy()
 
     async def get_data(self, key: StorageKey) -> dict[str, Any]:
-        return self.storage[key].data.copy()
+        record = self.storage.get(key)
+        return record.data.copy() if record else {}
 
     @overload
     async def get_value(self, storage_key: StorageKey, dict_key: str) -> Any | None: ...
@@ -68,7 +70,8 @@ class MemoryStorage(BaseStorage):
         dict_key: str,
         default: Any | None = None,
     ) -> Any | None:
-        data = self.storage[storage_key].data
+        record = self.storage.get(storage_key)
+        data = record.data if record else {}
         return copy(data.get(dict_key, default))
 
 
