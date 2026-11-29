@@ -24,6 +24,7 @@ runs is not supported and does not affect that update.
 
 from __future__ import annotations
 
+import copy
 import functools
 import warnings
 from collections.abc import Callable, Iterable, Mapping
@@ -55,6 +56,7 @@ __all__ = (
     "RouterFrame",
     "RoutingKeys",
     "Step",
+    "check_graph",
     "compile_filter",
     "compile_plan",
     "compile_table",
@@ -102,6 +104,7 @@ def compile_filter(filter_: FilterObject, sync_filters: SyncFilterMode) -> Step:
 class Candidate:
     router: Router
     handler: HandlerObject
+    """``data["handler"]``: a copy of the registered handler, flags merged along this path."""
     filters: tuple[Step, ...]
     call: Chain
     """The inner chain (inherited inner middlewares, root first) ending in the handler."""
@@ -258,14 +261,58 @@ def _chain(middlewares: Iterable[MiddlewareType[Any]], terminal: Chain) -> Chain
     return terminal
 
 
-def _inner_middlewares(router: Router, event_type: str) -> list[MiddlewareType[Any]]:
-    """Inner middlewares a handler of ``router`` inherits: its real parents', root first."""
+def _inner_middlewares(path: tuple[Router, ...], event_type: str) -> list[MiddlewareType[Any]]:
+    """Inner middlewares a handler at the end of ``path`` (root first) inherits, root first."""
     middlewares: list[MiddlewareType[Any]] = []
-    for item in reversed(tuple(router.chain_head)):
+    for item in path:
         observer = item.observers.get(event_type)
         if observer:
             middlewares.extend(observer.middleware)
     return middlewares
+
+
+def _path_handler(handler: HandlerObject, path: tuple[Router, ...]) -> HandlerObject:
+    """
+    ``handler`` with the flags of ``path`` merged under its own (D57): the nearest value wins.
+
+    A shallow copy: the registered object is never changed, and a copy skips ``__post_init__``.
+    """
+    flags: dict[str, Any] = {}
+    for router in path:
+        flags.update(router.flags)
+    flags.update(handler.flags)
+    view = copy.copy(handler)
+    view.flags = flags
+    return view
+
+
+def _path_text(path: tuple[Router, ...]) -> str:
+    return " > ".join(router.name for router in path)
+
+
+def check_graph(root: Router) -> None:
+    """
+    Raise when a router is reachable from ``root`` through two paths (a diamond, D56 / D90).
+
+    Its handlers would be tried twice for one update. A router may still be included in several
+    dispatchers or trees.
+    """
+    seen: dict[Router, tuple[Router, ...]] = {}
+
+    def walk(router: Router, path: tuple[Router, ...]) -> None:
+        path = (*path, router)
+        first = seen.setdefault(router, path)
+        if first is not path:
+            msg = (
+                f"{router!r} is reachable through two paths in {root!r}: "
+                f"{_path_text(first)} and {_path_text(path)}. "
+                "A router may be included only once in one dispatcher"
+            )
+            raise RuntimeError(msg)
+        for sub in router.sub_routers:
+            walk(sub, path)
+
+    walk(root, ())
 
 
 def _terminal(handler: HandlerObject, hook: HandlerResultHook | None) -> Chain:
@@ -281,27 +328,29 @@ async def _call_hooked(
 
 
 def _frame(
-    router: Router,
+    path: tuple[Router, ...],
     event_type: str,
     parent: RouterFrame | None,
     candidates: list[Candidate],
     terminals: Callable[[HandlerObject], Chain],
     sync_filters: SyncFilterMode,
 ) -> RouterFrame:
-    """One router's frame; its own candidates go to ``candidates`` (DFS order)."""
+    """The frame of ``path[-1]`` (``path`` is root first); its candidates go to ``candidates``."""
+    router = path[-1]
     observer = router.observers.get(event_type)
     start = len(candidates)
     if observer is not None:
-        inner = _inner_middlewares(router, event_type)
-        candidates.extend(
-            Candidate(
-                router=router,
-                handler=handler,
-                filters=tuple(compile_filter(f, sync_filters) for f in handler.filters or ()),
-                call=_chain(inner, terminals(handler)),
+        inner = _inner_middlewares(path, event_type)
+        for registered in observer.handlers:
+            handler = _path_handler(registered, path)
+            candidates.append(
+                Candidate(
+                    router=router,
+                    handler=handler,
+                    filters=tuple(compile_filter(f, sync_filters) for f in handler.filters or ()),
+                    call=_chain(inner, terminals(handler)),
+                )
             )
-            for handler in observer.handlers
-        )
     frame = RouterFrame(
         router=router,
         parent=parent,
@@ -334,20 +383,23 @@ def compile_plan(
     The plan of one event type over ``root``'s subtree, or ``None`` when it has no handler.
 
     A router gets a frame iff its subtree has a handler for ``event_type`` (D111 / PD-19).
+    Inherited inner middlewares and flags follow the path from ``root``'s own parents (its
+    :attr:`~aiogram.dispatcher.router.Router.chain_head`) down to each router.
     """
+    prefix = tuple(reversed(tuple(root.chain_head)))[:-1]
     candidates: list[Candidate] = []
     frames: list[RouterFrame] = []
 
     def terminals(handler: HandlerObject) -> Chain:
         return _terminal(handler, on_handler_result)
 
-    def build(router: Router, parent: RouterFrame | None) -> RouterFrame | None:
+    def build(path: tuple[Router, ...], parent: RouterFrame | None) -> RouterFrame | None:
         mark = len(candidates), len(frames)
-        frame = _frame(router, event_type, parent, candidates, terminals, sync_filters)
+        frame = _frame(path, event_type, parent, candidates, terminals, sync_filters)
         frames.append(frame)
         children = tuple(
             child
-            for child in (build(sub, frame) for sub in router.sub_routers)
+            for child in (build((*path, sub), frame) for sub in path[-1].sub_routers)
             if child is not None
         )
         if not frame.candidates and not children:
@@ -356,7 +408,7 @@ def compile_plan(
         object.__setattr__(frame, "children", children)  # noqa: PLC2801 - see _frame
         return frame
 
-    if build(root, None) is None:
+    if build((*prefix, root), None) is None:
         return None
     return EventPlan(event_type=event_type, frames=tuple(frames), candidates=tuple(candidates))
 
@@ -369,9 +421,11 @@ def compile_table(
 
     ``on_handler_result(value, data) -> value`` is called with each handler's return value,
     inside the handler's inner and outer middlewares (not for ``SkipHandler`` or an error).
+    Raises :class:`RuntimeError` on a diamond (:func:`check_graph`).
     The execution kind of each sync filter comes from ``dispatcher.sync_filters`` (D34), so a
     router shared by two dispatchers runs per dispatcher.
     """
+    check_graph(dispatcher)
     event_types = {
         name
         for router in dispatcher.chain_tail
@@ -404,7 +458,7 @@ def compile_table(
             return routing_stage
         return _terminal(handler, on_handler_result)
 
-    update = _frame(dispatcher, "update", None, [], terminals, dispatcher.sync_filters)
+    update = _frame((dispatcher,), "update", None, [], terminals, dispatcher.sync_filters)
     return DispatchTable(
         dispatcher=dispatcher,
         update=update,

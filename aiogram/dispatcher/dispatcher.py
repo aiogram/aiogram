@@ -29,7 +29,14 @@ from .event.telegram import TelegramEventObserver
 from .middlewares.error import ErrorsMiddleware
 from .middlewares.user_context import UserContextMiddleware
 from .router import Router
-from .table import DispatchTable, HandlerResultHook, compile_table, execute, route_update
+from .table import (
+    DispatchTable,
+    HandlerResultHook,
+    check_graph,
+    compile_table,
+    execute,
+    route_update,
+)
 
 if TYPE_CHECKING:
     from aiogram.client.bot import Bot
@@ -61,6 +68,7 @@ class Dispatcher(Router):
         fsm_key_on_sender_chat: bool = False,
         sync_filters: SyncFilterMode | str = SyncFilterMode.INLINE,
         name: str | None = None,
+        flags: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
         """
@@ -74,12 +82,14 @@ class Dispatcher(Router):
         :param fsm_key_on_sender_chat: Use :code:`sender_chat.id` as the user id of the FSM key
             for messages sent on behalf of a chat in non-channel chats
             (anonymous group administrators, users posting as a channel)
+        :param name: Optional dispatcher name, can be useful for debugging
+        :param flags: Flags every handler of this dispatcher inherits (see :class:`Router`)
         :param sync_filters: Where sync filters run: :attr:`SyncFilterMode.INLINE` (the event loop,
             default) or :attr:`SyncFilterMode.THREAD`; ``inline()`` / ``blocking()`` override it
             per filter. A change applies from the next update
         :param kwargs: Other arguments, will be passed as keyword arguments to handlers
         """
-        super().__init__(name=name)
+        super().__init__(name=name, flags=flags)
 
         if storage and not isinstance(storage, BaseStorage):
             msg = f"FSM storage should be instance of 'BaseStorage' not {type(storage).__name__}"
@@ -157,6 +167,16 @@ class Dispatcher(Router):
         """
         msg = "Dispatcher can not be attached to another Router."
         raise RuntimeError(msg)
+
+    async def emit_startup(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Check the router graph, then call the startup callbacks.
+
+        A diamond (:func:`~aiogram.dispatcher.table.check_graph`) fails polling and webhook startup
+        here, instead of in every update, where ``_process_update`` only logs it.
+        """
+        check_graph(self)
+        await super().emit_startup(*args, **kwargs)
 
     async def feed_update(self, bot: Bot, update: Update, **kwargs: Any) -> Any:
         """
@@ -713,6 +733,7 @@ class Dispatcher(Router):
             await self.emit_startup(bot=bots[-1], **workflow_data)
             loggers.dispatcher.info("Start polling")
             try:
+                check_graph(self)  # again: a startup callback may have included routers
                 tasks: list[asyncio.Task[Any]] = [
                     asyncio.create_task(
                         self._polling(

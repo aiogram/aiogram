@@ -152,13 +152,13 @@ class TestMiddlewareAndFilters:
         await alice.send("hi")
         assert private.messages[-1].text == "from shared router"
 
-        # The second dispatcher would raise "Router is already attached" without this.
+        # A router may have several parents: detach_router is a no-op kept for 3.x test code
         from aiogram import Dispatcher
 
         other = Dispatcher()
         other.include_router(detach_router(shared))
 
-        assert shared.parent_router is other
+        assert shared.parent_routers == (dp, other)
 
 
 class TestCallbackFlow:

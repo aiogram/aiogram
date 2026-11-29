@@ -44,7 +44,7 @@ Code style/lint in this repository is enforced via Ruff (`ruff check` + `ruff fo
 Run `ruff check --fix` only on the files you touched: on `tests` or `aiogram` it also rewrites unrelated
 files (it did to `tests/test_api/test_client/test_session/test_aiohttp_session.py`); check `git status` after it.
 
-Quick loop (recommended for most PR iterations). `make lint` runs ruff, both mypy passes and the pre-commit hooks exactly as CI does. The pre-commit hooks include fixers (`trailing-whitespace`, `end-of-file-fixer`, `ruff-format`), so `make lint` may modify files in the working tree; review `git diff` afterwards. `pre-commit run --all-files` only sees files git tracks: `git add` new files before `make lint`, or the hooks (`check-json`, `check-toml`, ruff) skip them.
+Quick loop (recommended for most PR iterations). `make lint` runs ruff, both mypy passes and the pre-commit hooks exactly as CI does. The pre-commit hooks include fixers (`trailing-whitespace`, `end-of-file-fixer`, `ruff-format`), so `make lint` may modify files in the working tree; review `git diff` afterwards. `pre-commit run --all-files` only sees files git tracks: `git add` new files before `make lint`, or the hooks (`check-json`, `check-toml`, ruff) skip them. During an uncommitted merge `check-merge-conflict` flags every 7-character RST heading underline (`=======`) in `docs/`: commit the merge, then run `make lint`.
 
 ```bash
 make lint
@@ -250,6 +250,14 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - Dispatch on dev-4.x: `Dispatcher.feed_update` compiles a `DispatchTable` per call (E-03 caches it). A router's
   outer middlewares for an event type run only if its subtree has a handler for that type (D111): a test that puts
   an outer middleware on a router also registers a handler there.
+- Router graph on dev-4.x (E-04): a router may have several parents, so code that walks up the tree reads the
+  compiled path (`RouterFrame.parent`), never `parent_router` / `chain_head`, which raise for a shared router.
+  `data["handler"]` is a per-path copy of the registered `HandlerObject` (router flags merged): compare
+  `.callback`, not identity; tests that read flags off `observer.handlers[...]` see only the handler's own.
+  Child-to-parent links are weak, because a module-level router meets a fresh `Dispatcher` per test: a new
+  back-reference from a shared object to its owner needs a leak test (`weakref` + `gc.collect()`).
+- `Dispatcher(**kwargs)` becomes `workflow_data`, so a new named `Dispatcher` parameter changes what an existing
+  keyword meant (`flags=`, E-04): it needs a migration-registry entry.
 
 ## 4.0 planning tree (`v4/`)
 

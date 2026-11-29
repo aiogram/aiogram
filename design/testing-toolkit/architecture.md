@@ -76,7 +76,7 @@ declared, raises `WorldLookupError` instead. The bot cannot catch that by mistak
 | `calls.py` | `CallLog`. |
 | `defaults.py` | `resolve_defaults`: replaces `Default(...)` sentinels the way serialization does. |
 | `waiting.py` | `poll_until`, the polling loop behind every wait. It is bounded by its deadline and evaluates a predicate once more after the last sleep. |
-| `routing.py` | `detach_router`: lets a module-level router be included again. 3.x only. |
+| `routing.py` | `detach_router`: a no-op since a router may have several parents (E-04, D56); kept for 3.x test code. |
 
 ## Where to add things
 

@@ -203,7 +203,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [E-01](E-runtime/E-01-dispatcher-filter-removals.md) | Dispatcher and filter legacy removals | `done` | no | M | A-01, A-11 |
 | [E-02](E-runtime/E-02-dispatch-table-executor.md) | Compiled `DispatchTable` and executor | `done` | no | L | A-01, A-07, A-10, H-01 |
 | [E-03](E-runtime/E-03-snapshot-lifecycle.md) | Routing snapshot lifecycle: topology epoch, caching, refresh, mutation warning | `todo` | no | M | E-02 |
-| [E-04](E-runtime/E-04-router-graph-multi-parent-flags.md) | Router graph: multiple parents, diamond check, router-level flags | `todo` | no | M | E-02 |
+| [E-04](E-runtime/E-04-router-graph-multi-parent-flags.md) | Router graph: multiple parents, diamond check, router-level flags | `done` | no | M | E-02 |
 | [E-05](E-runtime/E-05-typed-observers-unknown-update.md) | Generated typed observers and the `unknown_update` observer | `todo` | no | S | C-16, E-03 |
 | [E-06](E-runtime/E-06-middleware-api.md) | Middleware API: context protocol, prebuilt chains, ordering anchors, per-handler middlewares, generic `BaseMiddleware` | `todo` | no | L | D-06, E-02 |
 | [E-07](E-runtime/E-07-sync-filter-execution.md) | Sync filter execution: `SyncFilterMode`, `inline()` / `blocking()`, dict-overwrite warning | `done` | no | S | 3x-03, E-02 |

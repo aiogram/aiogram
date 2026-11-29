@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import weakref
 from collections.abc import Generator
 from typing import TYPE_CHECKING, Any, Final
 
@@ -8,7 +9,7 @@ from aiogram.filters.execution import SyncFilterMode
 from .event.bases import UNHANDLED
 from .event.event import EventObserver
 from .event.telegram import TelegramEventObserver
-from .table import compile_plan, enter_frame
+from .table import check_graph, compile_plan, enter_frame
 
 if TYPE_CHECKING:
     from aiogram.types import TelegramObject
@@ -27,14 +28,18 @@ class Router:
     - By decorator - :obj:`@router.<event_type>(<filters, ...>)`
     """
 
-    def __init__(self, *, name: str | None = None) -> None:
+    def __init__(self, *, name: str | None = None, flags: dict[str, Any] | None = None) -> None:
         """
         :param name: Optional router name, can be useful for debugging
+        :param flags: Flags inherited by the handlers of this router and of the routers included in
+            it, per path: an inner router's and the handler's own flags win
         """
 
         self.name = name or hex(id(self))
+        self.flags: dict[str, Any] = dict(flags or {})
 
-        self._parent_router: Router | None = None
+        # Weak: a parent owns its children, so a router never keeps a retired dispatcher alive
+        self._parent_routers: tuple[weakref.ref[Router], ...] = ()
         self.sub_routers: list[Router] = []
 
         # Observers
@@ -171,7 +176,10 @@ class Router:
         Route ``event`` through this router and its sub-routers, compiling the plan on each call.
 
         The dispatcher's own path uses a precompiled table (:mod:`aiogram.dispatcher.table`).
+        Handlers inherit the inner middlewares and flags of this router's parents, so this raises
+        on a router with several parents (:attr:`parent_router`).
         """
+        check_graph(self)
         root = self
         for root in self.chain_head:  # noqa: B007 - the last one is the root
             pass
@@ -199,39 +207,50 @@ class Router:
             yield from router.chain_tail
 
     @property
+    def parent_routers(self) -> tuple[Router, ...]:
+        """The routers this router is included in, in inclusion order."""
+        return tuple(parent for ref in self._parent_routers if (parent := ref()) is not None)
+
+    @property
     def parent_router(self) -> Router | None:
-        return self._parent_router
+        """
+        The single parent router, or ``None``.
+
+        A router included in several routers has no single parent: this raises then, use
+        :attr:`parent_routers`.
+        """
+        parents = self.parent_routers
+        if len(parents) > 1:
+            names = ", ".join(repr(parent) for parent in parents)
+            msg = f"{self!r} has several parent routers ({names}), use parent_routers"
+            raise RuntimeError(msg)
+        return parents[0] if parents else None
 
     @parent_router.setter
     def parent_router(self, router: Router) -> None:
         """
-        Internal property setter of parent router fot this router.
-        Do not use this method in own code.
-        All routers should be included via `include_router` method.
+        Add ``router`` as a parent of this router (what :meth:`include_router` does).
 
-        Self- and circular- referencing are not allowed here
+        Self- and circular- referencing and including the same router twice in one parent are not
+        allowed here.
 
         :param router:
         """
         if not isinstance(router, Router):
             msg = f"router should be instance of Router not {type(router).__name__!r}"
             raise ValueError(msg)
-        if self._parent_router:
-            msg = f"Router is already attached to {self._parent_router!r}"
+        parents = self.parent_routers
+        if router in parents:
+            msg = f"Router is already attached to {router!r}"
             raise RuntimeError(msg)
         if self == router:
             msg = "Self-referencing routers is not allowed"
             raise RuntimeError(msg)
+        if any(item is router for item in self.chain_tail):
+            msg = "Circular referencing of Router is not allowed"
+            raise RuntimeError(msg)
 
-        parent: Router | None = router
-        while parent is not None:
-            if parent == self:
-                msg = "Circular referencing of Router is not allowed"
-                raise RuntimeError(msg)
-
-            parent = parent.parent_router
-
-        self._parent_router = router
+        self._parent_routers = (*map(weakref.ref, parents), weakref.ref(router))
         router.sub_routers.append(self)
 
     def include_routers(self, *routers: Router) -> None:

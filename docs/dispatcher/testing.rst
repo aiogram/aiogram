@@ -2199,7 +2199,6 @@ The tests then scale that one helper down, here a thousandfold:
     import pytest
 
     from aiogram import Dispatcher
-    from aiogram.test import detach_router
     from game import clock, engine
 
     real_sleep = asyncio.sleep
@@ -2216,7 +2215,7 @@ The tests then scale that one helper down, here a thousandfold:
     @pytest.fixture
     def bot_dispatcher():
         dispatcher = Dispatcher()
-        dispatcher.include_router(detach_router(engine.router))
+        dispatcher.include_router(engine.router)
         return dispatcher
 
 .. code-block:: python
@@ -3451,22 +3450,17 @@ or ``anyio`` as you normally would. With ``pytest-asyncio`` that means, at minim
     [tool.pytest.ini_options]
     asyncio_mode = "auto"
 
-**A router can only be attached to one dispatcher, ever.** If your fixtures build a new
-:class:`aiogram.dispatcher.dispatcher.Dispatcher` per test while your routers are
-declared at module level, the second test fails with
-``RuntimeError: Router is already attached``. Either keep the dispatcher fixture at a
-wider scope — the environment isolates FSM state regardless — or detach the router
-first:
+**A module-level router can be included in a new dispatcher per test.** A router may
+have several parents (:ref:`Reusing a router`), so fixtures that build a new
+:class:`aiogram.dispatcher.dispatcher.Dispatcher` per test include it directly.
+``detach_router()``, needed for this in 3.x, now returns the router unchanged:
 
 .. code-block:: python
-
-    from aiogram.test import detach_router
-
 
     @pytest.fixture
     def bot_dispatcher():
         dispatcher = Dispatcher()
-        dispatcher.include_router(detach_router(router))
+        dispatcher.include_router(router)
         return dispatcher
 
 **Without the plugin.** Everything is importable, so projects that prefer their own

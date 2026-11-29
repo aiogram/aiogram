@@ -53,6 +53,31 @@ Via filters
 
 
 
+Via routers
+===========
+
+A router's flags are inherited by its handlers and by the handlers of the routers included in it:
+
+.. code-block:: python
+
+    dp = Dispatcher(flags={"rate_limit": {"rate": 1}})
+    admin = Router(name="admin", flags={"rate_limit": {"rate": 5}, "admin": True})
+
+    @admin.message(Command("ban"), flags={"chat_action": "typing"})
+    async def ban(message: Message, handler: HandlerObject) -> None:
+        # handler.flags == {"rate_limit": {"rate": 5}, "admin": True,
+        #                   "chat_action": "typing", "commands": [Command("ban")]}
+        ...
+
+The flags are merged from the outermost router (the dispatcher) to the innermost, then the
+handler's own flags (decorators, ``flags=``, filters); the nearest value wins. A value is replaced
+whole, dictionaries are not merged key by key. For a router included in several parents
+(:ref:`Reusing a router`) the merge is done per path, so the same handler can see different flags
+in different dispatchers.
+
+``data["handler"]`` is a copy of the registered handler object with the merged flags; the
+registered object (``router.message.handlers``) keeps only its own flags.
+
 Use in middlewares
 ==================
 

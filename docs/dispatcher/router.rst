@@ -19,7 +19,7 @@ Usage:
 
 
 .. autoclass:: aiogram.dispatcher.router.Router
-    :members: __init__, include_router, include_routers, resolve_used_update_types
+    :members: __init__, include_router, include_routers, parent_routers, parent_router, resolve_used_update_types
     :show-inheritance:
 
 
@@ -325,6 +325,7 @@ Nested routers
     Routers by the way can be nested to an another routers with some limitations:
         1. Router **CAN NOT** include itself
         1. Routers **CAN NOT** be used for circular including (router 1 include router 2, router 2 include router 3, router 3 include router 1)
+        1. A router **CAN NOT** be included twice in the same parent router
 
 
 Example:
@@ -378,3 +379,48 @@ In this case update propagation flow will have form:
 
 .. image:: ../_static/update_propagation_flow.png
     :alt: Nested routers example
+
+.. _Reusing a router:
+
+Reusing a router
+----------------
+
+A router may be included in several parents, for example one feature router shared by two
+dispatchers (two bots) or by two trees:
+
+.. code-block:: python
+
+    shared = Router(name="shared")
+
+    dp_one.include_router(shared)
+    dp_two.include_router(shared)
+
+    shared.parent_routers  # (dp_one, dp_two)
+
+Each dispatcher compiles every path on its own: the handlers of ``shared`` inherit the inner
+middlewares and :ref:`flags <flags>` of the routers on the path the update came through, so they
+differ between ``dp_one`` and ``dp_two``. A router holds weak references to its parents: a
+dispatcher nothing else refers to is freed and drops out of ``parent_routers``, so a module-level
+router can be included in a new dispatcher per test.
+
+:attr:`~aiogram.dispatcher.router.Router.parent_router` still returns the single parent. For a
+router with several parents it raises :class:`RuntimeError` and points to
+:attr:`~aiogram.dispatcher.router.Router.parent_routers`; so do ``chain_head`` and
+:meth:`~aiogram.dispatcher.router.Router.propagate_event` on such a router, because the path to
+inherit from is ambiguous.
+
+**Diamonds.** Inside one dispatcher a router may be reachable through one path only:
+
+.. code-block:: python
+
+    dp.include_routers(a, b)
+    a.include_router(shared)
+    b.include_router(shared)  # does not raise yet
+
+    await dp.feed_update(bot, update)
+    # RuntimeError: <Router 'shared'> is reachable through two paths in <Dispatcher 'dp'>:
+    # dp > a > shared and dp > b > shared. A router may be included only once in one dispatcher
+
+Its handlers would otherwise be tried twice for the same update. ``include_router`` cannot see
+which dispatcher a router ends up in, so the check runs when the dispatcher compiles its routing
+table: at the first ``feed_update``, and when polling starts.
