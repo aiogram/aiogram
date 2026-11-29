@@ -416,26 +416,29 @@ def main() -> int:
 
     manifest_path = args.corpus / "MANIFEST.toml"
     listed = {entry["id"] for entry in tomllib.loads(manifest_path.read_text("utf-8"))["input"]}
-    appended, failed = [], False
-    for name, text, entities, notes in CASES:
-        case_id, path = f"entities.ref.{name}", f"entities/{name}.json"
+    rendered = []
+    for name, text, entities, notes in CASES:  # render everything before writing anything
+        case_id = f"entities.ref.{name}"
         try:
-            data = render(text, entities)
+            rendered.append((case_id, f"entities/{name}.json", render(text, entities), notes))
         except UnicodeDecodeError as exc:  # an offset splits a surrogate pair
             sys.stderr.write(f"{case_id}: {exc}\n")
             return 1
+
+    appended, failed = [], False
+    for case_id, path, data, notes in rendered:
         target = args.corpus / path
-        if target.exists():
-            if target.read_bytes() != data:
-                sys.stderr.write(f"{case_id}: pinned file differs, add a new case instead\n")
-                failed = True
+        if target.exists() and target.read_bytes() != data:
+            sys.stderr.write(f"{case_id}: pinned file differs, add a new case instead\n")
+            failed = True
             continue
-        target.parent.mkdir(exist_ok=True)
-        target.write_bytes(data)
+        if not target.exists():
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes(data)
         if case_id not in listed:
             appended.append(manifest_entry(case_id, path, data, notes, author))
     if appended:
-        with manifest_path.open("a", encoding="utf-8") as manifest:
+        with manifest_path.open("a", encoding="utf-8", newline="\n") as manifest:
             manifest.write("".join(appended))
     sys.stderr.write(f"{len(CASES)} cases, {len(appended)} new\n")
     return 1 if failed else 0
