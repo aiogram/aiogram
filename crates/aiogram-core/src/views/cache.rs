@@ -10,6 +10,7 @@ use pyo3::types::{PyBytes, PyTuple};
 use pyo3::{PyClass, PyTraverseError, PyVisit, ffi};
 
 use super::convert;
+use super::model::{TelegramObject, init};
 use super::node::Node;
 use crate::decode::{Kind, Raw, Table, bit};
 
@@ -138,7 +139,7 @@ impl<T: Viewed> View<T> {
 
     /// The slot of field `id`: its rank among the present cached fields; `None` when the field
     /// is not present (or not a cached kind).
-    fn slot(&self, id: u16) -> Option<&PySlot> {
+    pub(crate) fn slot(&self, id: u16) -> Option<&PySlot> {
         let present = self.data().present();
         let mask = |word: usize| {
             present.get(word).copied().unwrap_or(0) & T::CACHED.get(word).copied().unwrap_or(0)
@@ -192,7 +193,7 @@ impl<T: Viewed> View<T> {
     }
 
     /// A child view of class `C`, built from `make`.
-    pub(crate) fn obj<'py, U: Viewed, C: PyClass + Into<PyClassInitializer<C>>>(
+    pub(crate) fn obj<'py, U: Viewed, C: PyClass<BaseType = TelegramObject>>(
         &self,
         py: Python<'py>,
         id: u16,
@@ -208,7 +209,7 @@ impl<T: Viewed> View<T> {
     }
 
     /// A tuple of child views of class `C` (D106).
-    pub(crate) fn tuple<'py, U: Viewed, C: PyClass + Into<PyClassInitializer<C>>>(
+    pub(crate) fn tuple<'py, U: Viewed, C: PyClass<BaseType = TelegramObject>>(
         &self,
         py: Python<'py>,
         id: u16,
@@ -223,16 +224,16 @@ impl<T: Viewed> View<T> {
         })
     }
 
-    pub(crate) fn wrap<'py, U: Viewed, C: PyClass + Into<PyClassInitializer<C>>>(
+    pub(crate) fn wrap<'py, U: Viewed, C: PyClass<BaseType = TelegramObject>>(
         &self,
         py: Python<'py>,
         node: Node<U>,
         make: fn(View<U>) -> C,
     ) -> PyResult<Bound<'py, PyAny>> {
-        Ok(Bound::new(py, make(View::new(node, self.bot(py))))?.into_any())
+        Ok(Bound::new(py, init(make(View::new(node, self.bot(py)))))?.into_any())
     }
 
-    pub(crate) fn wrap_all<'py, U: Viewed, C: PyClass + Into<PyClassInitializer<C>>>(
+    pub(crate) fn wrap_all<'py, U: Viewed, C: PyClass<BaseType = TelegramObject>>(
         &self,
         py: Python<'py>,
         nodes: Vec<Node<U>>,
@@ -255,7 +256,7 @@ impl<T: Viewed> View<T> {
         PyBytes::new(py, self.raw_bytes())
     }
 
-    fn raw_bytes(&self) -> &[u8] {
+    pub(crate) fn raw_bytes(&self) -> &[u8] {
         self.data()
             .span()
             .slice(&self.node.doc().raw)

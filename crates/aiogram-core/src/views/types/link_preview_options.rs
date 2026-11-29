@@ -8,6 +8,10 @@ use crate::generated::types::{LINK_PREVIEW_OPTIONS, LinkPreviewOptions};
 view!(
     PyLinkPreviewOptions(LinkPreviewOptions, LINK_PREVIEW_OPTIONS, 1),
     "LinkPreviewOptions",
+    model = LINK_PREVIEW_OPTIONS_MODEL,
+    kids = [],
+    consts = [],
+    sig = "(*, is_disabled=..., url=None, prefer_small_media=..., prefer_large_media=..., show_above_text=..., **extras)",
     {
         #[getter]
         fn is_disabled(&self) -> Option<bool> {

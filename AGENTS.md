@@ -377,6 +377,16 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     cycle through a reused view leaks; `test_build.py` rejects `freelist` in the crate); `gc.get_referents(obj)` lists the heap type first.
   - Calling `tp_clear` from a test goes through `ctypes.PYFUNCTYPE`: `CFUNCTYPE` releases the GIL, and the clear
     then segfaults.
+- Value semantics (B-06): every view `extends` the zero-size `TelegramObject` (`views/model.rs`), which holds
+  `to_json` / `to_dict` / `from_*` / `replace` / `==` / `hash` / `repr` / pickle once. A class finds its vtable
+  (`Model`: table + child graph `kids` + `consts`) through the `_aiogram_model` capsule. A new view class goes
+  through `view!` (model, `kids`, `consts`, `sig`) and into `types::MODELS`, or `_load` cannot unpickle it.
+  - Constructor, `from_dict` and `replace` write canonical JSON (`views/encode.rs` → `views/canon.rs`) and
+    decode it with the B-03 decoder: a validation rule belongs in the decoder, not in the encoder.
+  - `text_signature` literals (`...` for a `Default(...)` default, `**extras`) and the stub `__new__` lines were
+    generated once from the tables and are maintained by hand; `make stubtest` compares the two.
+  - The classes claim `aiogram.types` (PD-03), where 3.x pydantic classes still live, so pickling a class by
+    reference fails: `__reduce__` goes through `aiogram._core.views._load` until C-18 / I-17 wire them.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.

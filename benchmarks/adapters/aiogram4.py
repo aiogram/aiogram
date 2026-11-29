@@ -12,6 +12,7 @@ workload needs which.
 from __future__ import annotations
 
 import importlib
+import pickle
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -22,8 +23,9 @@ from aiogram import F
 
 try:
     _native: Any = importlib.import_module("aiogram._core.decode")
+    _views: Any = importlib.import_module("aiogram._core.views")
 except ImportError:  # a tree without the spike: every gate workload stays `missing`
-    _native = None
+    _native = _views = None
 
 
 def _decode_update(raw: bytes) -> Any:
@@ -81,5 +83,11 @@ GATE |= (
         "raw_and_dict": lambda update: (update, update.raw),
         # the magic filter is framework code, the same on both sides; it reads the view's getters
         "text_eq_resolver": lambda value: (F.message.text == value).resolve,
+        # B-06: the native serialization API; pickle carries `raw_json` (D108)
+        "to_json": lambda update: update.to_json(),
+        "to_dict": lambda update: update.to_dict(),
+        "pickle_round_trip": lambda update: pickle.loads(pickle.dumps(update)),  # noqa: S301
+        # B-06: keyword construction from a wire-shaped tree (no gate.toml workload yet)
+        "construct": lambda data: _views.Update(**data),
     }
 )

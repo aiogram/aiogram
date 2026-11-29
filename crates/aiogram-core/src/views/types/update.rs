@@ -3,15 +3,19 @@
 use std::sync::Arc;
 
 use pyo3::prelude::*;
-use pyo3::types::PyBytes;
+use pyo3::types::{PyBytes, PyCapsule, PyDict};
 use pyo3::{PyClass, PyTraverseError, PyVisit};
 
+use super::callback_query::CALLBACK_QUERY_MODEL;
+use super::message::MESSAGE_MODEL;
 use super::{PyCallbackQuery, PyMessage};
-use crate::decode::{Item, Raw, UpdateError, cold_get};
+use crate::decode::{Decode, DecodeResult, Item, Raw, UpdateError, cold_get};
 use crate::generated::types::{UPDATE, Update, UpdateCold as C, update_field as F};
 use crate::views::cache::{PySlot, View, Viewed, cached_mask};
 use crate::views::convert;
+use crate::views::encode::{self, Built};
 use crate::views::error::UpdateDecodeError;
+use crate::views::model::{self, AnyView, Kid, Model, TelegramObject, init};
 use crate::views::node::{Doc, Node, Root};
 use crate::views::routing;
 
@@ -38,12 +42,76 @@ impl Inner {
     fn error(doc: &Doc) -> Option<&UpdateError> {
         match &doc.root {
             Root::Failed(error) => Some(error),
-            Root::Update(_) => None,
+            Root::Update(_) | Root::Value(_) => None,
         }
     }
 }
 
-#[pyclass(frozen, module = "aiogram.types", name = "Update")]
+/// The `Update` vtable (B-06), written by hand: `PyUpdate` is no `view!` class (it can hold a
+/// failed update).
+pub(crate) static UPDATE_MODEL: Model = Model {
+    name: "Update",
+    table: &UPDATE,
+    kids: &[
+        (F::MESSAGE, Kid::Obj(&MESSAGE_MODEL)),
+        (F::EDITED_MESSAGE, Kid::Obj(&MESSAGE_MODEL)),
+        (F::CHANNEL_POST, Kid::Obj(&MESSAGE_MODEL)),
+        (F::CALLBACK_QUERY, Kid::Obj(&CALLBACK_QUERY_MODEL)),
+    ],
+    consts: &[],
+    decode: decode_root,
+    wrap: wrap_root,
+    view: erased,
+};
+
+fn decode_root(data: &[u8]) -> DecodeResult<Root> {
+    Update::from_slice(data, 0).map(Root::Update)
+}
+
+fn wrap_root<'py>(
+    py: Python<'py>,
+    doc: Arc<Doc>,
+    bot: Option<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    Ok(Bound::new(py, init(PyUpdate::from_doc(doc, bot)))?.into_any())
+}
+
+fn erased<'a>(obj: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
+    let update = obj.cast::<PyUpdate>().ok()?;
+    Some(update.get() as &dyn AnyView)
+}
+
+impl AnyView for PyUpdate {
+    fn doc(&self) -> &Arc<Doc> {
+        match &self.inner {
+            Inner::Decoded(view) => view.node.doc(),
+            Inner::Failed { doc, .. } => doc,
+        }
+    }
+    fn bytes(&self) -> &[u8] {
+        match &self.inner {
+            Inner::Decoded(view) => view.raw_bytes(),
+            Inner::Failed { doc, .. } => &doc.raw,
+        }
+    }
+    fn bot<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
+        match &self.inner {
+            Inner::Decoded(view) => view.bot(py),
+            Inner::Failed { bot, .. } => bot.get(py),
+        }
+    }
+    fn slot(&self, id: u16) -> Option<&PySlot> {
+        match &self.inner {
+            Inner::Decoded(view) => view.slot(id),
+            Inner::Failed { .. } => None,
+        }
+    }
+    fn failed(&self) -> bool {
+        matches!(self.inner, Inner::Failed { .. })
+    }
+}
+
+#[pyclass(frozen, extends = TelegramObject, module = "aiogram.types", name = "Update")]
 pub(crate) struct PyUpdate {
     inner: Inner,
     /// `routing_keys()`, built on the first call
@@ -60,11 +128,17 @@ impl PyUpdate {
             Ok(update) => Root::Update(update),
             Err(error) => Root::Failed(error),
         };
-        let doc = Arc::new(Doc { raw, root });
-        let inner = match Node::root(Arc::clone(&doc), |r| match r {
-            Root::Update(u) => Some(u),
-            Root::Failed(_) => None,
-        }) {
+        let doc = Arc::new(Doc {
+            raw,
+            root,
+            canonical: false,
+        });
+        Self::from_doc(doc, bot)
+    }
+
+    /// The view of a document whose root is an update (or its failure).
+    pub(crate) fn from_doc(doc: Arc<Doc>, bot: Option<Bound<'_, PyAny>>) -> Self {
+        let inner = match Node::root(Arc::clone(&doc), Root::get::<Update>) {
             Some(node) => Inner::Decoded(View::new(node, bot)),
             None => Inner::Failed {
                 doc,
@@ -78,7 +152,7 @@ impl PyUpdate {
         }
     }
 
-    fn event<'py, U: Viewed, K: PyClass + Into<PyClassInitializer<K>>>(
+    fn event<'py, U: Viewed, K: PyClass<BaseType = TelegramObject>>(
         &self,
         py: Python<'py>,
         id: u16,
@@ -94,6 +168,24 @@ impl PyUpdate {
 
 #[pymethods]
 impl PyUpdate {
+    #[new]
+    #[pyo3(signature = (**kwargs), text_signature = "(*, update_id, message=None, edited_message=None, channel_post=None, edited_channel_post=None, business_connection=None, business_message=None, edited_business_message=None, deleted_business_messages=None, guest_message=None, message_reaction=None, message_reaction_count=None, inline_query=None, chosen_inline_result=None, callback_query=None, shipping_query=None, pre_checkout_query=None, purchased_paid_media=None, poll=None, poll_answer=None, my_chat_member=None, chat_member=None, chat_join_request=None, chat_boost=None, removed_chat_boost=None, managed_bot=None, subscription=None, stopped_message_generation=None, widget_query=None, shared_widget_query=None, **extras)")]
+    fn __new__(
+        py: Python<'_>,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<PyClassInitializer<Self>> {
+        let Built { doc, seeds } = encode::build(py, &UPDATE_MODEL, None, kwargs, true)?;
+        let update = Self::from_doc(Arc::clone(&doc), None);
+        model::seed(py, &UPDATE_MODEL, &update, &doc, None, seeds)?;
+        Ok(init(update))
+    }
+
+    /// The class's B-06 vtable (a capsule).
+    #[classattr]
+    fn _aiogram_model(py: Python<'_>) -> PyResult<Bound<'_, PyCapsule>> {
+        model::capsule(py, &UPDATE_MODEL)
+    }
+
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
         match &self.inner {
             Inner::Decoded(view) => view.traverse(&visit)?,
@@ -121,7 +213,8 @@ impl PyUpdate {
         }
     }
 
-    /// The received bytes of this update (D108).
+    /// The bytes of this update: as received, or canonical `to_json()` bytes for a constructed
+    /// or replaced one (D108).
     #[getter]
     fn raw_json<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
         match &self.inner {

@@ -1,5 +1,6 @@
 //! `InlineKeyboardMarkup` and `InlineKeyboardButton` views.
 
+use crate::views::model::Kid;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
@@ -12,6 +13,13 @@ use crate::views::convert;
 view!(
     PyInlineKeyboardMarkup(InlineKeyboardMarkup, INLINE_KEYBOARD_MARKUP, 1),
     "InlineKeyboardMarkup",
+    model = INLINE_KEYBOARD_MARKUP_MODEL,
+    kids = [(
+        0,
+        Kid::List(&Kid::List(&Kid::Obj(&INLINE_KEYBOARD_BUTTON_MODEL)))
+    ),],
+    consts = [],
+    sig = "(*, inline_keyboard, force_reply=None, **extras)",
     {
         /// Rows of buttons: a tuple of tuples (D106).
         #[getter]
@@ -42,6 +50,10 @@ view!(
 view!(
     PyInlineKeyboardButton(InlineKeyboardButton, INLINE_KEYBOARD_BUTTON, 1),
     "InlineKeyboardButton",
+    model = INLINE_KEYBOARD_BUTTON_MODEL,
+    kids = [],
+    consts = [],
+    sig = "(*, text, icon_custom_emoji_id=None, style=None, url=None, callback_data=None, web_app=None, login_url=None, switch_inline_query=None, switch_inline_query_current_chat=None, switch_inline_query_chosen_chat=None, copy_text=None, callback_game=None, pay=None, disabled=None, **extras)",
     {
         #[getter]
         fn text<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {

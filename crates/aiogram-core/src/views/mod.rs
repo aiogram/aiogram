@@ -5,15 +5,21 @@
 //! - [`cache`]: the per-view sparse cache (R03, R04) and the shared getter helpers;
 //! - [`convert`]: interned enum strings, UTC datetimes, `.raw`;
 //! - [`types`]: one view class per spike type;
+//! - [`model`]: the per-type vtable and the `TelegramObject` base (B-06): constructors,
+//!   `to_json` / `to_dict` / `from_*` / `replace`, `==` / `hash` / `repr` / pickle;
+//! - [`canon`], [`encode`]: canonical bytes, and Python values → JSON;
 //! - [`routing`]: `Update.routing_keys()` (13 B14);
 //! - [`error`]: `UpdateDecodeError` (10 Layer 2).
 //!
 //! Not wired into `aiogram.types` (PD-03): the classes only claim that module.
 
 mod cache;
+mod canon;
 mod convert;
 pub(crate) mod decode;
+mod encode;
 mod error;
+mod model;
 mod node;
 mod routing;
 #[cfg(test)]
@@ -26,6 +32,8 @@ use types::*;
 
 /// Fills `aiogram._core.views`.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<model::TelegramObject>()?;
+    m.add_function(wrap_pyfunction!(model::_load, m)?)?;
     m.add_class::<PyUpdate>()?;
     m.add_class::<PyMessage>()?;
     m.add_class::<PyUser>()?;
@@ -42,5 +50,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyMessageOriginChat>()?;
     m.add_class::<PyMessageOriginChannel>()?;
     m.add_class::<PyLinkPreviewOptions>()?;
+    m.add_class::<PyReplyParameters>()?;
     m.add_class::<routing::RoutingKeys>()
 }

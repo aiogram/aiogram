@@ -46,3 +46,80 @@ fn table_bugs_still_give_the_right_string() {
         assert_eq!(s.to_str().ok(), Some("not-interned"));
     });
 }
+
+mod canon_paths {
+    //! B-06: the canonical walk on a table with an `F64` field (no spike type has one).
+
+    use pyo3::exceptions::PyRuntimeError;
+    use pyo3::prelude::*;
+
+    use crate::decode::{DecodeResult, Field, Kind, Table};
+    use crate::views::canon::canonical;
+    use crate::views::model::{AnyView, Model};
+    use crate::views::node::{Doc, Root};
+
+    static FLOATS: Table = Table {
+        fields: &[Field::new("x", Kind::F64, false, false)],
+        keys: &[("x", 0)],
+    };
+
+    fn decode(_: &[u8]) -> DecodeResult<Root> {
+        Ok(Root::Value(Box::new(())))
+    }
+
+    fn wrap<'py>(
+        _: Python<'py>,
+        _: std::sync::Arc<Doc>,
+        _: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        Err(PyRuntimeError::new_err("test model"))
+    }
+
+    fn view<'a>(_: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
+        None
+    }
+
+    static MODEL: Model = Model {
+        name: "Floats",
+        table: &FLOATS,
+        kids: &[],
+        consts: &[],
+        decode,
+        wrap,
+        view,
+    };
+
+    fn canon(data: &[u8]) -> String {
+        canonical(&MODEL, data)
+            .map(|(bytes, _)| String::from_utf8(bytes).unwrap_or_default())
+            .unwrap_or_else(|e| e.to_string())
+    }
+
+    #[test]
+    fn f64_fields_are_written_as_python_floats() {
+        assert_eq!(canon(br#"{"x":1}"#), r#"{"x":1.0}"#);
+        assert_eq!(canon(br#"{"x":1e2,"y":1e2}"#), r#"{"x":100.0,"y":100.0}"#);
+        // not a number: written as is, the decoder judges it
+        assert_eq!(canon(br#"{"x":"s"}"#), r#"{"x":"s"}"#);
+        assert_eq!(
+            canon(b"{"),
+            "invalid JSON: EOF while parsing an object at index 1"
+        );
+        assert!(canon(b"{} x").starts_with("invalid JSON"));
+    }
+
+    #[test]
+    fn the_test_model_functions_run() {
+        Python::initialize();
+        Python::attach(|py| {
+            assert!((MODEL.decode)(b"{}").is_ok());
+            let doc = std::sync::Arc::new(Doc {
+                raw: std::sync::Arc::from(&b"{}"[..]),
+                root: Root::Value(Box::new(())),
+                canonical: true,
+            });
+            assert!((MODEL.wrap)(py, doc, None).is_err());
+            assert!((MODEL.view)(&py.None().into_bound(py)).is_none());
+        });
+    }
+}
