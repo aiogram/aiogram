@@ -211,6 +211,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 
 - `v4/research/` and `v4/plans/` hold the aiogram 4.0 research and plans; `v4/plans/README.md` is the index and
   holds the `dev-3.x` → `dev-4.x` sync policy. `v4/` is excluded from the sdist (`pyproject.toml`).
+- A PR that implements a plan sets that plan's `Status` to `done` in the same PR, in two places: the plan header and
+  its `v4/plans/README.md` index row (five merged 3.x plan PRs skipped it and needed a reconcile PR). A deps change
+  touches three places: the header, the index row and the story `README.md` row.
 - The repository is public: never add text to `v4/` that names or describes an unreleased security fix. Plans for
   such fixes stay out of the tree (listed as "(held back)" in the indexes) until the fix is released.
 - The pre-commit `end-of-file-fixer` strips trailing blank lines from copied plan files; that is expected.
