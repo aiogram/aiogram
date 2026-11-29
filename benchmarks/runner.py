@@ -409,6 +409,8 @@ def report(docs: list[dict[str, Any]], out: TextIO) -> None:
 
     Cases that were not measured on both sides are listed with their status, never dropped.
     """
+    for doc in docs:
+        _warn_build(doc, out)
     if len(docs) == 1 and docs[0]["kind"] == "run":
         out.write(
             f"{'case':44} {'unit':>4} {'median':>12} {'iqr':>10} {'p5':>12} {'p95':>12}  status\n"
@@ -439,6 +441,18 @@ def report(docs: list[dict[str, Any]], out: TextIO) -> None:
         }
     labels = list(dict.fromkeys([*base, *head]))
     _table(out, [(label, base.get(label), head.get(label), stats.get(label)) for label in labels])
+
+
+def _warn_build(doc: dict[str, Any], out: TextIO) -> None:
+    """A side measured on a non-release ``_core`` (``make dev`` leaves a debug one in place)."""
+    envs = {"run": doc["env"]} if doc["kind"] == "run" else doc["env"]
+    for side, env in envs.items():
+        profile = ((env.get("extra") or {}).get("core") or {}).get("profile", "release")
+        if profile != "release":
+            out.write(
+                f"warning: {side}: aiogram._core is a {profile} build; the gate measures release "
+                "(gate.toml [toolchain], `make bench`)\n"
+            )
 
 
 def _comparable(ra: dict[str, Any], rb: dict[str, Any]) -> bool:

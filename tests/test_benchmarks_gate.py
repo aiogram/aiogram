@@ -733,3 +733,26 @@ def test_b05_hooks():
     )
     with pytest.raises(Missing, match="sendMessage 200 is B-09"):
         aiogram4.GATE["response_decoder"]("sendMessage", 200)
+
+
+def test_report_warns_about_a_debug_core():
+    run_doc = {
+        "kind": "run",
+        "env": {**_env(), "extra": {"core": {"profile": "debug"}}},
+        "results": [],
+    }
+    out = io.StringIO()
+    report([run_doc], out)
+    assert "warning: run: aiogram._core is a debug build" in out.getvalue()
+    compare = {
+        "kind": "compare",
+        "env": {"base": {**_env(), "extra": {"core": None}}, "head": run_doc["env"]},
+        "results": [],
+    }
+    out = io.StringIO()
+    report([compare], out)
+    assert out.getvalue().count("warning:") == 1
+    assert "warning: head:" in out.getvalue()
+    out = io.StringIO()
+    report([{**run_doc, "env": _env()}], out)
+    assert "warning" not in out.getvalue()

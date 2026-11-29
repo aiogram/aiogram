@@ -374,7 +374,7 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     the macro expands, so the getters it would produce are missing.
   - pyo3 0.30 facts measured there: `__getattr__` costs every attribute hit about 3.5 ns (it replaces
     `tp_getattro`); `freelist` reuses an object without `PyObject_GC_Track`, so a GC class must not use it (a
-    cycle through a reused view leaks); `gc.get_referents(obj)` lists the heap type first.
+    cycle through a reused view leaks; `test_build.py` rejects `freelist` in the crate); `gc.get_referents(obj)` lists the heap type first.
   - Calling `tp_clear` from a test goes through `ctypes.PYFUNCTYPE`: `CFUNCTYPE` releases the GIL, and the clear
     then segfaults.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known

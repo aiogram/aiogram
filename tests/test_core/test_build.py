@@ -158,3 +158,15 @@ def test_bump_from_pre_release_needs_explicit_version(tmp_path, monkeypatch: pyt
     monkeypatch.setattr(bump_version, "META", meta)
     with pytest.raises(ValueError, match="is a pre-release"):
         bump_version.bump_version("patch")
+
+
+def test_no_freelist_on_core_classes():
+    # pyo3 0.30 reuses a freelist object without `PyObject_GC_Track`: a cycle through a reused
+    # instance of a GC class (any class with `__traverse__`) is never collected (B-05)
+    hits = [
+        f"{path.relative_to(ROOT)}:{n}"
+        for path in (ROOT / "crates" / "aiogram-core" / "src").rglob("*.rs")
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if "freelist" in line and not line.lstrip().startswith("//")
+    ]
+    assert hits == []
