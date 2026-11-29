@@ -66,34 +66,31 @@ class Text(Iterable[NodeType]):
 
         :return:
         """
-
-        text = ""
-        entities = []
-        offset = _offset
-
-        for node in self._body:
-            if not isinstance(node, Text):
-                node = str(node)
-                text += node
-                offset += sizeof(node)
-            else:
-                node_text, node_entities = node.render(
-                    _offset=offset,
-                    _sort=False,
-                    _collect_entities=_collect_entities,
-                )
-                text += node_text
-                offset += sizeof(node_text)
-                if _collect_entities:
-                    entities.extend(node_entities)
-
-        if _collect_entities and self.type:
-            entities.insert(0, self._render_entity(offset=_offset, length=offset - _offset))
-
+        text, entities, _ = self._render(_offset, _collect_entities)
         if _collect_entities and _sort:
             entities.sort(key=lambda entity: entity.offset)
-
         return text, entities
+
+    def _render(self, offset: int, collect_entities: bool) -> tuple[str, list[MessageEntity], int]:
+        # Each child returns its UTF-16 length, so no level re-encodes the text below it.
+        parts: list[str] = []
+        entities: list[MessageEntity] = []
+        size = 0
+
+        for node in self._body:
+            if isinstance(node, Text):
+                node_text, node_entities, node_size = node._render(offset + size, collect_entities)
+                entities.extend(node_entities)
+            else:
+                node_text = str(node)
+                node_size = sizeof(node_text)
+            parts.append(node_text)
+            size += node_size
+
+        if collect_entities and self.type:
+            entities.insert(0, self._render_entity(offset=offset, length=size))
+
+        return "".join(parts), entities, size
 
     def _render_entity(self, *, offset: int, length: int) -> MessageEntity:
         assert self.type is not None, "Node without type can't be rendered as entity"
@@ -261,8 +258,7 @@ class Text(Iterable[NodeType]):
         yield from self._body
 
     def __len__(self) -> int:
-        text, _ = self.render(_collect_entities=False)
-        return sizeof(text)
+        return self._render(0, False)[2]
 
     def __getitem__(self, item: slice) -> Text:
         if not isinstance(item, slice):
