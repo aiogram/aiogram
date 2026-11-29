@@ -24,6 +24,7 @@ from benchmarks.adapters import aiogram3, aiogram4  # noqa: E402
 from benchmarks.cases import gate  # noqa: E402
 from benchmarks.harness import (  # noqa: E402
     REGISTRY,
+    Missing,
     NotApplicable,
     Registry,
     Settings,
@@ -681,3 +682,47 @@ def test_cli_run_out_auto_and_ref(tmp_path, monkeypatch):
     assert doc["env"]["ref"] == "v4-baseline/x"
     assert len(doc["env"]["harness"]["git"]["commit"]) == 40
     assert doc["settings"]["adapter"] == "auto"
+
+
+# -- B-05: the native hooks -------------------------------------------------------------------
+
+
+B05_RUNS = [
+    "parse.update.realistic",
+    "parse.response.getUpdates.100.spike",
+    "access.first.update.realistic",
+    "access.first.update.text.small",
+    "access.warm.update.realistic",
+    "access.warm.update.text.small",
+    "access.filter.magic",
+]
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+@pytest.mark.parametrize("case", B05_RUNS)
+def test_b05_hooks_run_their_workloads(case):
+    side = local("aiogram4")
+    try:
+        assert side.call("prepare", case=case, variant={})["status"] == "ok"
+        assert side.call("sample") > 0
+        side.call("finish")
+    finally:
+        side.close()
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+def test_b05_hooks():
+    raw = (ROOT / "benchmarks/corpus/wire/update.realistic.json").read_bytes()
+    update = aiogram4.GATE["decode_update"](raw)
+    assert aiogram4.GATE["materialise"](update) is update
+    kept, tree = aiogram4.GATE["raw_and_dict"](update)
+    assert kept is update
+    assert tree == json.loads(raw)
+    assert aiogram4.GATE["text_eq_resolver"]("x")(update) is False
+    body = (ROOT / "benchmarks/corpus/wire/response.getUpdates.100.spike.json").read_text()
+    batch = aiogram4.GATE["response_decoder"]("getUpdates", 200)(body)
+    assert (
+        batch.result[0].message.chat.id == json.loads(body)["result"][0]["message"]["chat"]["id"]
+    )
+    with pytest.raises(Missing, match="sendMessage 200 is B-09"):
+        aiogram4.GATE["response_decoder"]("sendMessage", 200)
