@@ -50,6 +50,9 @@ class TelegramObject:
     def replace(self, **changes: Any) -> Self:
         """A validated copy with ``changes``; ``None`` unsets a field; same bot (D108)."""
     def __replace__(self, **changes: Any) -> Self: ...
+    def __copy__(self) -> Self:
+        """Values are immutable: a copy is the object itself, bot included."""
+    def __deepcopy__(self, memo: Any, /) -> Self: ...
     def __eq__(self, other: object, /) -> bool:
         """Same class and equal data; the bot binding is ignored (D108)."""
     def __hash__(self) -> int:
