@@ -10,13 +10,11 @@ Never introduce a new test dependency — that is explicit maintainer feedback.
 
 ## Runner facts that bite
 
-- Shell runs under the rtk proxy. Run tests as **`rtk test uv run pytest …`** — bare
-  `rtk pytest` reports `No tests collected` on this suite even when tests fail, so it
-  hides red runs (it is denied in `.claude/settings.json`).
+- Run tests as **`uv run pytest …`**.
 - pytest 9, `asyncio_mode = "auto"` → **no `@pytest.mark.asyncio`**, just `async def test_…`.
 - `filterwarnings = ["error", …]` → any new warning (Deprecation, Resource, Pydantic)
   fails the suite. If your change emits one, fix the source, don't widen the filter.
-- `testpaths = ["tests"]`. Run a single file with `rtk test uv run pytest tests/... -q`.
+- `testpaths = ["tests"]`. Run a single file with `uv run pytest tests/... -q`.
 - CI runs the matrix on 3.11–3.15 × {ubuntu, macos, windows} plus PyPy 3.11 on
   ubuntu and macos. Redis/MongoDB tests run only on Linux legs; on macOS/Windows
   they skip.
@@ -47,7 +45,7 @@ macOS or Windows legs, and locally it is skipped by default. Mirror the
 assertion against `memory_storage`.
 
 ```bash
-rtk test uv run pytest tests --redis redis://localhost:6379/0 --mongo mongodb://mongo:mongo@localhost:27017
+uv run pytest tests --redis redis://localhost:6379/0 --mongo mongodb://mongo:mongo@localhost:27017
 ```
 
 ## Where a test goes
@@ -75,7 +73,7 @@ When one of these fails, fix the source; do not amend the guard.
 ## Coverage
 
 ```bash
-rtk test uv run pytest tests -q --cov=aiogram --cov-report=term-missing
+uv run pytest tests -q --cov=aiogram --cov-report=term-missing
 ```
 
 `aiogram/__meta__.py` and `aiogram/dispatcher/middlewares/data.py` are omitted;

@@ -84,7 +84,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test -p butcher check
 cargo xtask butcher check
-rtk proxy make lint-workflows
+make lint-workflows
 ```
 
 ## Workflow notes

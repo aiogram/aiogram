@@ -48,7 +48,7 @@ overrides annotations, `subtypes.yml` / `unions.yml` wire union membership.
    existing entry; do not invent a new shape. Never touch `entity.json`.
 2. Regenerate if you can:
    ```bash
-   rtk proxy uv run --extra cli butcher apply all
+   uv run --extra cli butcher apply all
    ```
    **`butcher` is not installed in this checkout** (`Failed to spawn: butcher`) — it is
    maintainer-only. When it is unavailable, hand-write the identical output into
@@ -67,10 +67,10 @@ overrides annotations, `subtypes.yml` / `unions.yml` wire union membership.
    describing the shortcut with ``:meth:`aiogram.types.message.Message.answer_x` ``.
 6. Checks:
    ```bash
-   rtk ruff format aiogram tests scripts examples
-   rtk ruff check --show-fixes --preview aiogram examples
-   rtk mypy aiogram
-   rtk test uv run pytest tests -q
+   uv run ruff format aiogram tests scripts examples
+   uv run ruff check --show-fixes --preview aiogram examples
+   uv run mypy aiogram
+   uv run pytest tests -q
    ```
 
 Docs need nothing extra — `docs/api/types/*.rst` is generated from

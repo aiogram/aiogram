@@ -20,7 +20,7 @@ Ask for the Bot API version, the aiogram issue/PR number, and the
 ## 1. Regenerate
 
 ```bash
-rtk proxy make update-api args=patch        # butcher parse → refresh → apply all → bump
+make update-api args=patch        # butcher parse → refresh → apply all → bump
 ```
 
 `butcher` is not installed in this checkout (`uv run --extra cli butcher` → `Failed to spawn`), but it
@@ -30,12 +30,12 @@ can be built once, outside the repository (AGENTS.md, "Bot API/codegen workflow"
 git clone https://github.com/aiogram/butcher /tmp/butcher-src
 uv venv /tmp/butcher-venv --python 3.11 && uv pip install --python /tmp/butcher-venv/bin/python /tmp/butcher-src
 /tmp/butcher-venv/bin/python -m butcher.shell.main parse     # then refresh, apply all (repository root)
-rtk proxy uv run python scripts/bump_versions.py             # `make bump` wants `args=` for bump_version.py
+uv run python scripts/bump_versions.py             # `make bump` wants `args=` for bump_version.py
 ```
 
 Do not hand-generate a whole API version. If the changelog entry is not published, stop.
 
-What `rtk proxy make bump` (`scripts/bump_versions.py`) rewrites, from
+What `make bump` (`scripts/bump_versions.py`) rewrites, from
 `.butcher/schema/schema.json` → `api.version`: `.apiversion`,
 `aiogram/__meta__.py::__api_version__`, the API badge and support line in `README.rst`,
 and the badge in `docs/index.rst`. `scripts/bump_version.py` bumps `__version__`
@@ -44,8 +44,8 @@ separately (`major|minor|patch|to:X.Y.Z`).
 ## 2. Scope the diff
 
 ```bash
-rtk git diff --stat HEAD -- aiogram/ docs/
-rtk git status --short -- aiogram/          # new files = new types/methods/enums
+git diff --stat HEAD -- aiogram/ docs/
+git status --short -- aiogram/          # new files = new types/methods/enums
 ```
 
 ## 3. Fix what codegen missed — before writing any test
@@ -93,11 +93,11 @@ Skill `aiogram-api-changelog` with the issue number and the changelog URL →
 ## 6. Verify
 
 ```bash
-rtk ruff format aiogram tests scripts examples
-rtk ruff check --show-fixes --preview aiogram examples
-rtk mypy aiogram
-rtk test uv run pytest tests -q --cov=aiogram --cov-report=term-missing
-rtk proxy uv run --extra docs bash -c 'cd docs && make html'      # docs/api/** was regenerated
+uv run ruff format aiogram tests scripts examples
+uv run ruff check --show-fixes --preview aiogram examples
+uv run mypy aiogram
+uv run pytest tests -q --cov=aiogram --cov-report=term-missing
+uv run --extra docs bash -c 'cd docs && make html'      # docs/api/** was regenerated
 ```
 
 Then review with the `aiogram-pr-gate` agent. Release packaging (towncrier build,

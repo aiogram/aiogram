@@ -50,8 +50,8 @@ classification, so "resolved" is checkable rather than a feeling.
 ## Checklist
 
 - [ ] Write the P1 definition into the issue template (I-23) and the Contributing page.
-- [ ] Script `scripts/beta_triage.py` producing `beta-triage.md` from `gh`. Use `rtk proxy gh` / a temp file for long
-      bodies if run through rtk.
+- [ ] Script `scripts/beta_triage.py` producing `beta-triage.md` from `gh`. Use a temp file for long
+      bodies.
 - [ ] Weekly triage notes in Notes (date, opened / closed P1).
 - [ ] Re-run I-21 and I-22 on each new beta / rc.
 - [ ] Sign-off line: "No open P1 as of <date>, release owner <name>".
