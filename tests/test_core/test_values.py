@@ -629,3 +629,43 @@ def test_every_class_round_trips(cls):
     assert cls(**obj.to_dict()) == obj
     assert repr(obj).startswith(f"{cls.__name__}(")
     assert hash(obj) == hash(cls.from_json(obj.raw_json))
+
+
+def test_encoder_edge_paths():
+    e1, e2 = (views.MessageEntity(type="bold", offset=0, length=n) for n in (1, 2))
+    with pytest.raises(ValueError):
+        message(entities=[None])
+    with pytest.raises(TypeError, match="expected MessageEntity"):
+        message(entities=e1)
+    with pytest.raises(TypeError, match=r"entities\[0\]"):
+        message(entities=[object()])
+    with pytest.raises(TypeError, match=r"Message\.tag"):
+        message(tag={"a": {1: 2}})
+    # no `date`: the union picks `Message`, which fails and is absorbed as `Unknown…` (D107)
+    query = views.CallbackQuery(
+        id="q",
+        from_user=user(),
+        chat_instance="c",
+        message={"chat": {"id": 1, "type": "private"}, "message_id": 1},
+    )
+    with pytest.raises(NotImplementedError):
+        query.message  # noqa: B018
+    assert message(chat={"id": 1, "type": "private", "title": None}).chat.title is None
+    deep: dict = {"message_id": 1, "date": 1, "chat": {"id": 1, "type": "private"}}
+    for _ in range(140):
+        deep = {
+            "message_id": 1,
+            "date": 1,
+            "chat": {"id": 1, "type": "private"},
+            "reply_to_message": deep,
+        }
+    with pytest.raises(ValueError, match="128"):
+        views.Message.from_dict(deep)
+    # two list fields seeded at once share one fresh view of the new document
+    both = message(
+        entities=[e1, {"type": "italic", "offset": 0, "length": 1}],
+        caption_entities=[e2, {"type": "code", "offset": 0, "length": 1}],
+    )
+    assert both.entities[0] is e1
+    assert both.caption_entities[0] is e2
+    assert both.caption_entities[1].type == "code"

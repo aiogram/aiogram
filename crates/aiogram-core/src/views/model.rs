@@ -24,7 +24,7 @@ use pyo3::types::{
 use pyo3::{IntoPyObjectExt, PyClass, intern};
 
 use super::cache::{PySlot, View, Viewed};
-use super::canon::{self, CanonError};
+use super::canon;
 use super::encode::{self, Built};
 use super::node::{Doc, Node, Root};
 use crate::decode::{Decode, DecodeError, DecodeResult, Kind, Table};
@@ -538,11 +538,4 @@ pub(crate) fn _load<'py>(py: Python<'py>, name: &str, data: &[u8]) -> PyResult<B
         .find(|m| m.name == name)
         .ok_or_else(|| PyValueError::new_err(format!("unknown type {name}")))?;
     from_bytes(py, model, data, false, None)
-}
-
-/// `CanonError` as a Python error.
-impl From<CanonError> for PyErr {
-    fn from(e: CanonError) -> Self {
-        value_error(e)
-    }
 }
