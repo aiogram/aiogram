@@ -81,5 +81,5 @@ uv run python -m benchmarks compare --base HEAD~1 --head HEAD --cases routing.1-
 
 ## Notes
 
-- Dropped 2026-11-28, moved to 4.0 (E-02 / E-03) together with [3x-11](3x-11-prebuilt-middleware-chains.md), which
-  it depends on.
+- Dropped 2026-11-28, moved to 4.0 (E-02 / E-03) together with
+  [3x-11](3x-11-prebuilt-middleware-chains.md), which it was sequenced after.

@@ -96,8 +96,9 @@ uv run python -m differential run --kind model --left git:HEAD~1 --right git:HEA
 
 ## Notes
 
-- Dropped 2026-11-23: below the 10% bar. `Literal["x"]` tag fields measured −0.1% on `update.realistic`, which
-  has no tag fields, and −6.1% on `update.richtext`. They also break typing in user code: an assignment to a
-  `ChatMemberStatus` variable or a comparison with an enum member no longer type-checks, and such comparisons stop
-  narrowing the union. The `RichTextUnion` field discriminator gained nothing either (+7.1% slower, or −2.8% with
-  `union_mode="left_to_right"`), so the callable discriminator stays.
+- Dropped 2026-11-23: below the 10% bar. With `Literal["x"]` tag fields the decode time changed by −0.1% on
+  `update.realistic`, which has no tag fields, and by −6.1% on `update.richtext` (negative = faster). They also break
+  typing in user code: an assignment to a `ChatMemberStatus` variable or a comparison with an enum member no longer
+  type-checks, and such comparisons stop narrowing the union. The `RichTextUnion` field discriminator gained nothing
+  either (7.1% slower; 2.8% faster with `union_mode="left_to_right"`, within noise), so the callable discriminator
+  stays.
