@@ -377,6 +377,14 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     cycle through a reused view leaks; `test_build.py` rejects `freelist` in the crate); `gc.get_referents(obj)` lists the heap type first.
   - Calling `tp_clear` from a test goes through `ctypes.PYFUNCTYPE`: `CFUNCTYPE` releases the GIL, and the clear
     then segfaults.
+- Type helpers (D11, B-10): `views/types/<type>_ext.rs`, one `#[pymethods] impl Py<Type>` block each
+  (pyo3 `multiple-pymethods`), with a sibling `<type>_ext.pyi` class stub whose body is copied verbatim into
+  `aiogram/_core/views.pyi` (`tests/test_core/test_views_ext.py` checks it; C-14 automates the merge).
+  - pyo3 rejects a collision only by Rust name (E0592; `tests/ext_collision.rs` builds a `cfg(aiogram_ext_collision)`
+    probe). A renamed member (`#[getter(x)]`, `name = "x"`) compiles and silently replaces the generated one, so ext
+    files never rename, and `test_build.py` fails on a Python name defined twice for one class.
+  - `tests/test_packaging/test_wheel_typing.py` runs mypy on `tests/typing/test_views_ext.py` against the wheel
+    installed in a temp venv, outside the checkout (the dev `.venv` would resolve the checkout's stubs).
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.

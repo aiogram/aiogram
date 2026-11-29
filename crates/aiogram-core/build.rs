@@ -10,6 +10,8 @@ fn main() {
     let manifest = root.join("Cargo.toml");
     println!("cargo::rerun-if-changed={}", lock.display());
     println!("cargo::rerun-if-changed={}", manifest.display());
+    // the colliding ext member of tests/ext_collision.rs (B-10), compiled only by that test
+    println!("cargo::rustc-check-cfg=cfg(aiogram_ext_collision)");
 
     let profile = env::var("PROFILE").unwrap_or_default();
     let cargo_profile = if profile == "debug" {

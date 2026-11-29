@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | B — Model spike |
 | Target branch | `dev-4.x` |
 | Depends on | [B-01](B-01-crate-maturin-skeleton.md), [B-05](B-05-views-cache-gc-routing-keys.md) |

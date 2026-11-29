@@ -2,6 +2,7 @@ import ast
 import importlib.metadata
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import sysconfig
@@ -170,3 +171,68 @@ def test_no_freelist_on_core_classes():
         if "freelist" in line and not line.lstrip().startswith("//")
     ]
     assert hits == []
+
+
+VIEWS = ROOT / "crates" / "aiogram-core" / "src" / "views"
+# a Python name set by an attribute: `#[getter(x)]`, `#[setter(x)]`, `#[pyo3(name = "x")]`
+RENAME = re.compile(r'#\[(?:getter|setter)\((?:r#)?(\w+)\)\]|#\[pyo3\([^\]]*\bname\s*=\s*"(\w+)"')
+
+
+def _block(text: str, start: int, open_: str, close: str) -> str:
+    """From the first ``open_`` at or after ``start`` to its matching ``close``."""
+    # ponytail: bracket count, blind to brackets inside string literals; the scanned blocks
+    # hold none unbalanced
+    begin = text.index(open_, start)
+    depth = 0
+    for end in range(begin, len(text)):
+        depth += (text[end] == open_) - (text[end] == close)
+        if depth == 0:
+            return text[begin : end + 1]
+    raise AssertionError(f"unbalanced {open_!r} at {begin}")
+
+
+def _members(block: str) -> list[str]:
+    """Python names of the ``fn`` members in a ``#[pymethods]`` block."""
+    names, renamed = [], None
+    for line in block.splitlines():
+        line = line.strip()
+        if attr := RENAME.search(line):
+            renamed = attr.group(1) or attr.group(2)
+        elif fn := re.match(r"(?:pub(?:\(\w+\))?\s+)?fn\s+(?:r#)?(\w+)", line):
+            names.append(renamed or fn.group(1))
+            renamed = None
+    return names
+
+
+def test_members_helper_reads_renames():
+    assert _members("#[getter(first_name)]\nfn ext(&self)\n#[getter(r#type)]\nfn kind()") == [
+        "first_name",
+        "type",
+    ]
+    assert _members('#[pyo3(signature = (), name = "x")]\nfn y()\nfn r#z()') == ["x", "z"]
+
+
+def test_ext_members_neither_rename_nor_shadow():
+    # pyo3 multiple-pymethods fails compilation on a Rust-name collision only: a renamed ext
+    # member (`#[getter(first_name)] fn other`) silently replaces the generated one (B-10)
+    types_dir = VIEWS / "types"
+    macro = (types_dir / "mod.rs").read_text(encoding="utf-8")
+    shared = _members(_block(macro, macro.index("#[pyo3::pymethods]"), "{", "}"))
+    assert {"raw", "raw_json", "__traverse__", "__clear__"} <= set(shared)
+    names: dict[str, list[str]] = {}
+    for path in sorted(types_dir.glob("*.rs")):
+        text = path.read_text(encoding="utf-8")
+        for view in re.finditer(r"view!\(\s*(\w+)\(", text):
+            block = _block(text, view.start(), "(", ")")
+            names.setdefault(view.group(1), []).extend(shared + _members(block))
+        for ext in re.finditer(r"#\[pymethods\]\s*impl (\w+) ", text):
+            if text[: ext.start()].rstrip().endswith("#[cfg(aiogram_ext_collision)]"):
+                continue  # the compile-fail probe of tests/ext_collision.rs
+            block = _block(text, ext.start(), "{", "}")
+            if path.stem.endswith("_ext"):
+                assert not RENAME.search(block), f"{path.name}: an ext member renames itself"
+            names.setdefault(ext.group(1), []).extend(_members(block))
+    shadowed = {cls: sorted({n for n in ns if ns.count(n) > 1}) for cls, ns in names.items()}
+    assert {cls: dup for cls, dup in shadowed.items() if dup} == {}
+    assert {"full_name", "mention_html"} <= set(names["PyUser"])
+    assert "html_text" in names["PyMessage"]
