@@ -78,11 +78,49 @@ in different dispatchers.
 ``data["handler"]`` is a copy of the registered handler object with the merged flags; the
 registered object (``router.message.handlers``) keeps only its own flags.
 
+Typed flags
+===========
+
+A flag can be declared as a *spec*: a class that :func:`~aiogram.dispatcher.flags.flag_spec` turns into
+a frozen dataclass and registers under its snake-case name (:code:`Throttle` -> :code:`throttle`)
+or under :code:`name=`. Names are unique in the process, a second spec with the same name raises
+:class:`ValueError`.
+
+.. code-block:: python
+
+    from aiogram import FlagSpec, Router, flag_spec, flags
+    from aiogram.dispatcher.flags import get_flag
+
+    @flag_spec
+    class Throttle(FlagSpec):  # the base class only helps type checkers
+        rate: float
+        key: str = "user"
+
+    @Throttle(rate=1)  # an instance is a handler decorator
+    async def handler(message: Message) -> None: ...
+
+    @flags.throttle(rate=1)  # the same: validated against Throttle when the line runs
+    async def other(message: Message) -> None: ...
+
+    router = Router(flags=[Throttle(rate=2)])  # or {"throttle": Throttle(rate=2)}
+
+    async def middleware(handler, event, data):
+        throttle = get_flag(data, Throttle)  # Throttle | None
+        ...
+
+``flags.throttle(rat=1)`` raises :class:`TypeError` once ``Throttle`` is registered, so import
+the module that declares the spec before the modules that use it: until then the name is a plain
+flag. The stored value is the spec instance, :code:`get_flag(data, "throttle")` returns it too and
+:func:`~aiogram.dispatcher.flags.check_flags` sees its fields (:code:`F.throttle.rate == 1`).
+:code:`get_flag(data, Throttle)` raises :class:`TypeError` when the flag holds something else
+(for example a dict from :code:`flags={"throttle": {...}}`). Plain string flags and names without a
+spec work as before, and the router merge above applies to specs as to any value.
+
 Use in middlewares
 ==================
 
 .. automodule:: aiogram.dispatcher.flags
-    :members: extract_flags, get_flag, check_flags
+    :members: flag_spec, FlagSpec, extract_flags, get_flag, check_flags
 
 
 Example in middlewares

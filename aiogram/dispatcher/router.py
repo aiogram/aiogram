@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import weakref
-from collections.abc import Generator
+from collections.abc import Generator, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Final
 
 from aiogram.filters.execution import SyncFilterMode
@@ -9,6 +9,7 @@ from aiogram.filters.execution import SyncFilterMode
 from .event.bases import UNHANDLED
 from .event.event import EventObserver
 from .event.telegram import TelegramEventObserver
+from .flags import normalize_flags
 from .table import check_graph, compile_plan, enter_frame
 
 if TYPE_CHECKING:
@@ -28,15 +29,18 @@ class Router:
     - By decorator - :obj:`@router.<event_type>(<filters, ...>)`
     """
 
-    def __init__(self, *, name: str | None = None, flags: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self, *, name: str | None = None, flags: Mapping[str, Any] | Iterable[Any] | None = None
+    ) -> None:
         """
         :param name: Optional router name, can be useful for debugging
-        :param flags: Flags inherited by the handlers of this router and of the routers included in
-            it, per path: an inner router's and the handler's own flags win
+        :param flags: Flags (a mapping, or flag spec instances) inherited by the handlers of this
+            router and of the routers included in it, per path: an inner router's and the
+            handler's own flags win
         """
 
         self.name = name or hex(id(self))
-        self.flags: dict[str, Any] = dict(flags or {})
+        self.flags: dict[str, Any] = normalize_flags(flags)
 
         # Weak: a parent owns its children, so a router never keeps a retired dispatcher alive
         self._parent_routers: tuple[weakref.ref[Router], ...] = ()
