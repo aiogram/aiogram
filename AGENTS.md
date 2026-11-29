@@ -323,6 +323,15 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     only strings and bracket balance;
   - a `\uXXXX` escape typed into an agent's tool call can arrive decoded in the written file: build such test
     input at runtime (`format!("{}u0075", '\\')`) and grep the file afterwards.
+- Spike types (B-04): `crates/aiogram-core/src/generated/{types,unions,enums}/`, hand-written in the shape C-18 /
+  C-19 emit (PD-30), so a change there is a change to C-18's golden reference.
+  - Files hold only data and trait impls, and `decode/tests/spike.rs` greps them for any other `fn` or an inherent
+    `impl`. A helper goes into `*_ext.rs` (B-10), a class-independent one into `decode/`.
+  - Out-of-set fields are `Kind::Opaque` raw ranges. Wide types (`Message`, `Update`) keep their non-hot fields in a
+    cold vec sorted by id: read them with `cold_get(&m.cold, message_field::X)`. `Update` keeps every update type
+    there, so `decode::event` (the first entry, else the first unknown key) is `event_type` / `event`.
+  - Every table is in `generated::TABLES`. A new type is added there, or the reserved-name (D109) and table checks
+    skip it.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.

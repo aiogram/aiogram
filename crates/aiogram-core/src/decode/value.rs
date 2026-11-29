@@ -3,6 +3,7 @@
 use super::cursor::Cursor;
 use super::error::{DecodeError, DecodeResult};
 use super::seen::Site;
+use super::table::Table;
 
 /// A byte range into the owning update's buffer (the view holds that `Arc<[u8]>`, B-05).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -63,6 +64,13 @@ pub(crate) fn required<T>(v: Option<T>, field: &'static str, span: Raw) -> Decod
 /// A Unix-time field: seconds, UTC (B-05 exposes it as an aware `datetime`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct UnixTime(pub(crate) i64);
+
+/// A chat given by id or by `@username` (the Bot API's "Integer or String").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ChatId {
+    Id(i64),
+    Username(Box<str>),
+}
 
 /// A small enum-like string: a value of [`INTERNED`] costs no allocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,4 +169,27 @@ pub(crate) fn cold_get<T: ColdField>(cold: &[T], id: u16) -> Option<&T> {
     cold.binary_search_by_key(&id, T::id)
         .ok()
         .and_then(|index| cold.get(index))
+}
+
+/// What an update carries (10 Layer 1), `Update.event_type` / `event`.
+#[derive(Debug)]
+pub(crate) enum Event<'a, T> {
+    /// a known update type: its wire name (`event_type`) and its value
+    Known(&'static str, &'a T),
+    /// a top-level key no table knows (`UnknownEvent(type, raw)`): the key is the event type
+    Unknown(Unknown),
+}
+
+/// The event of an update whose update-type fields are all in its sorted cold vec: the first
+/// one set, so table order decides as in 3.x (a `null` is not set); else its first unknown key;
+/// `None` when it has neither.
+pub(crate) fn event<'a, T: ColdField, B>(
+    table: &Table,
+    cold: &'a [T],
+    meta: &Meta<B>,
+) -> Option<Event<'a, T>> {
+    if let Some(first) = cold.first() {
+        return Some(Event::Known(table.wire(first.id()), first));
+    }
+    meta.unknown.first().copied().map(Event::Unknown)
 }

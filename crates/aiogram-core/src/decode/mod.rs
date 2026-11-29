@@ -17,7 +17,7 @@
 //! `Unknown…` hook ([`Cursor::report`]) and the response envelope and `getUpdates` batch
 //! ([`decode_response`], [`decode_updates`], [`decode_update`]).
 //!
-//! Not wired into anything yet (PD-03): B-04 implements it for the spike types.
+//! Not wired into anything yet (PD-03): the spike types (B-04) are in `crate::generated`.
 #![cfg_attr(not(test), allow(dead_code, unused_imports))]
 
 mod cursor;
@@ -42,8 +42,8 @@ pub(crate) use seen::{Seen, Site};
 pub(crate) use table::{Field, Kind, Table};
 pub(crate) use union::{Union, UnknownMember};
 pub(crate) use value::{
-    ColdField, INTERNED, IStr, Meta, Raw, UnixTime, WireEnum, bit, cold_finish, cold_get, cold_set,
-    required,
+    ChatId, ColdField, Event, INTERNED, IStr, Meta, Raw, UnixTime, WireEnum, bit, cold_finish,
+    cold_get, cold_set, event, required,
 };
 
 /// A decodable type. `Self` is the type (08 §7 item 13): implement the four items, never

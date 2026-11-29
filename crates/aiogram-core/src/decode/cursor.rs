@@ -7,7 +7,7 @@ use jiter::{Jiter, NumberInt, Peek};
 use super::error::{DecodeError, DecodeResult, ErrorKind, MAX_DEPTH, Seg};
 use super::seen::{self, Seen, Site};
 use super::table::Table;
-use super::value::{IStr, Meta, Raw, UnixTime, Unknown, set_bit};
+use super::value::{ChatId, IStr, Meta, Raw, UnixTime, Unknown, set_bit};
 
 /// A pull decoder over one buffer: the update's own bytes, or a sub-slice of them at `base`
 /// (B-14 decodes a union member on a fresh cursor over its slice). Every recorded [`Raw`] is
@@ -489,6 +489,14 @@ impl<'j> Cursor<'j> {
 
     pub(crate) fn time(&mut self) -> DecodeResult<UnixTime> {
         self.i64().map(UnixTime)
+    }
+
+    /// A JSON string is a username, anything else is read as an integer id.
+    pub(crate) fn chat_id(&mut self) -> DecodeResult<ChatId> {
+        if self.peek()? == Peek::String {
+            return self.str().map(ChatId::Username);
+        }
+        self.i64().map(ChatId::Id)
     }
 
     /// The next value as a raw range, checked as JSON syntax only (out-of-set fields, B-04).
