@@ -13,6 +13,11 @@ pub(crate) enum Kind {
     IStr,
     UnixTime,
     Enum,
+    /// a tagged union's tag inside a variant: a constant of the variant, skipped (the union's
+    /// dispatch read it); optional on its own, as 3.x gives it a default
+    Tag,
+    /// a JSON integer or string, see [`ChatId`](super::ChatId)
+    ChatId,
     Object,
     Array,
     /// kept as a raw range (fields outside the decoded set)
@@ -27,6 +32,18 @@ pub(crate) struct Field {
     pub(crate) required: bool,
     /// stored out of line (boxed cold struct or sorted cold vec)
     pub(crate) cold: bool,
+}
+
+impl Field {
+    /// One table row, as the generated tables write it.
+    pub(crate) const fn new(wire: &'static str, kind: Kind, required: bool, cold: bool) -> Self {
+        Self {
+            wire,
+            kind,
+            required,
+            cold,
+        }
+    }
 }
 
 /// The decode table of one type.

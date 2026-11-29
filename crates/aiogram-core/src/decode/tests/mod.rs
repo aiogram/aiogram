@@ -5,6 +5,7 @@ mod corpus;
 mod depth;
 mod envelope;
 mod scan;
+mod spike;
 mod types;
 mod union;
 

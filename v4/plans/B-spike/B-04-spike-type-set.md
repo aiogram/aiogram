@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | B — Model spike |
 | Target branch | `dev-4.x` |
 | Depends on | [B-00](B-00-freeze-gate-spec.md), [B-03](B-03-decode-runtime.md), [B-14](B-14-unions-envelope-batch-decode.md) |
@@ -107,7 +107,7 @@ per-type data (field tables) and trait impls, with no per-type logic. C-18 must 
 | A prototype butcher generating the spike types (01 §5.1) | Butcher is C, after the gate; Rust emitters would be wasted on a no-go | PD-30, D121, D104 |
 | Free-form hand-written Rust | The gate must measure the emitted shape, and C-18 needs a golden reference | PD-30 |
 | A truncated `Message` (only spike-relevant fields) | Width and cold layout drive memory; the gate needs the real width | 01 §3.1, R04 |
-| `ChatMember` as the tagged spike union | 6 variants × ~15 fields of hand-written cost. `MessageOrigin` sits on the message path of the realistic fixture and covers the same `Unknown` mechanism | B-00 type closure |
+| `ChatMember` as the tagged spike union | 6 variants × ~15 fields of hand-written cost. `MessageOrigin` sits on the message path (`Message.forward_origin`; no gated fixture sets it) and covers the same `Unknown` mechanism | B-00 type closure |
 | Declaration-order fallback for `MaybeInaccessibleMessage` | Dropped | D107 |
 
 ## Validation

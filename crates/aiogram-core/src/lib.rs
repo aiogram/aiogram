@@ -2,6 +2,7 @@
 
 mod conv;
 mod decode;
+mod generated;
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
