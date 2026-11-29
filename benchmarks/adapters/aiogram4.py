@@ -48,13 +48,22 @@ def _response_decoder(method: str, status: int) -> Callable[[str], Any]:
     return lambda content: _Response(decode(content.encode()))
 
 
+# B-10 `*_ext.rs` getters: computed from fields, not fields, so the walk skips them
+# (tests/test_benchmarks_gate.py derives the same set from the `*_ext.pyi` fragments)
+DERIVED = frozenset({"full_name", "html_text"})
+
+
 def _materialise(view: Any) -> Any:
-    """Read every getter of the tree once (opaque fields raise ``NotImplementedError``)."""
+    """Read every field getter of the tree once (opaque fields raise ``NotImplementedError``)."""
     seen = [view]
     while seen:
         obj = seen.pop()
         for name, attr in vars(type(obj)).items():
-            if not hasattr(attr, "__get__") or name.startswith("_") or name in {"raw", "raw_json"}:
+            if (
+                not hasattr(attr, "__get__")
+                or name.startswith("_")
+                or name in {"raw", "raw_json", *DERIVED}
+            ):
                 continue
             try:
                 value = getattr(obj, name)

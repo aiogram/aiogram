@@ -32,7 +32,8 @@ def test_assert_type_against_the_installed_wheel(tmp_path: Path):
     uv = shutil.which("uv")
     assert uv is not None
     venv = tmp_path / "venv"
-    subprocess.run([uv, "venv", "-q", str(venv)], check=True)
+    # the interpreter the wheel was built for (it is not abi3)
+    subprocess.run([uv, "venv", "-q", "--python", sys.executable, str(venv)], check=True)
     python = venv / ("Scripts" if os.name == "nt" else "bin") / "python"
     # no dependencies: mypy silences errors inside installed packages, and the `_core` stubs
     # import only the stdlib

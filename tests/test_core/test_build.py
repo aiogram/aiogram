@@ -175,7 +175,13 @@ def test_no_freelist_on_core_classes():
 
 VIEWS = ROOT / "crates" / "aiogram-core" / "src" / "views"
 # a Python name set by an attribute: `#[getter(x)]`, `#[setter(x)]`, `#[pyo3(name = "x")]`
-RENAME = re.compile(r'#\[(?:getter|setter)\((?:r#)?(\w+)\)\]|#\[pyo3\([^\]]*\bname\s*=\s*"(\w+)"')
+RENAME = re.compile(
+    r"#\[(?:getter|setter)\((?:r#)?(\w+)\)\]"
+    # `name = "x"` at the top level of `#[pyo3(...)]`, not a default inside `signature = (...)`
+    r'|#\[pyo3\((?:[^()\]"]|"[^"]*"|\([^)]*\))*?\bname\s*=\s*"(\w+)"'
+)
+# a `#[pymethods]` block, other attributes allowed before its `impl`
+PYMETHODS = re.compile(r"#\[(?:pyo3::)?pymethods\](?:\s*#\[[^\]]*\])*\s*impl (\w+) ")
 
 
 def _block(text: str, start: int, open_: str, close: str) -> str:
@@ -198,7 +204,9 @@ def _members(block: str) -> list[str]:
         line = line.strip()
         if attr := RENAME.search(line):
             renamed = attr.group(1) or attr.group(2)
-        elif fn := re.match(r"(?:pub(?:\(\w+\))?\s+)?fn\s+(?:r#)?(\w+)", line):
+        elif fn := re.match(
+            r"(?:pub(?:\([\w:]+\))?\s+)?(?:(?:const|async|unsafe)\s+)*fn\s+(?:r#)?(\w+)", line
+        ):
             names.append(renamed or fn.group(1))
             renamed = None
     return names
@@ -210,6 +218,16 @@ def test_members_helper_reads_renames():
         "type",
     ]
     assert _members('#[pyo3(signature = (), name = "x")]\nfn y()\nfn r#z()') == ["x", "z"]
+    assert _members('#[pyo3(signature = (name = "d"))]\nfn y()\npub(crate) async fn w()') == [
+        "y",
+        "w",
+    ]
+    assert PYMETHODS.findall(
+        "#[pymethods]\n#[allow(x)]\nimpl PyA {\n#[pyo3::pymethods]\nimpl PyB {"
+    ) == [
+        "PyA",
+        "PyB",
+    ]
 
 
 def test_ext_members_neither_rename_nor_shadow():
@@ -225,13 +243,16 @@ def test_ext_members_neither_rename_nor_shadow():
         for view in re.finditer(r"view!\(\s*(\w+)\(", text):
             block = _block(text, view.start(), "(", ")")
             names.setdefault(view.group(1), []).extend(shared + _members(block))
-        for ext in re.finditer(r"#\[pymethods\]\s*impl (\w+) ", text):
+        blocks = 0
+        for ext in PYMETHODS.finditer(text):
             if text[: ext.start()].rstrip().endswith("#[cfg(aiogram_ext_collision)]"):
                 continue  # the compile-fail probe of tests/ext_collision.rs
-            block = _block(text, ext.start(), "{", "}")
+            block = _block(text, ext.end(), "{", "}")
+            blocks += 1
             if path.stem.endswith("_ext"):
                 assert not RENAME.search(block), f"{path.name}: an ext member renames itself"
             names.setdefault(ext.group(1), []).extend(_members(block))
+        assert blocks or not path.stem.endswith("_ext"), f"{path.name}: no #[pymethods] block"
     shadowed = {cls: sorted({n for n in ns if ns.count(n) > 1}) for cls, ns in names.items()}
     assert {cls: dup for cls, dup in shadowed.items() if dup} == {}
     assert {"full_name", "mention_html"} <= set(names["PyUser"])

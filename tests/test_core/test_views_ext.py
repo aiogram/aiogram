@@ -61,6 +61,14 @@ def test_user_helpers_equal_3x(first: str, last: str | None):
     assert view.mention_html(None) == ref.mention_html(None)
 
 
+def test_mention_html_escapes_a_name_with_a_lone_surrogate_as_3x():
+    data = user("Ann")
+    view = native(message(**{"from": data})).from_user
+    ref = v3.User.model_validate(data)
+    for name in ("\ud800", "<\udfff & >"):
+        assert view.mention_html(name) == ref.mention_html(name)
+
+
 def test_mention_html_rejects_a_non_str_name():
     view = native(message(**{"from": user("Ann")})).from_user
     with pytest.raises(TypeError):
@@ -229,15 +237,16 @@ def class_block(stub: str, name: str) -> str:
 
 @pytest.mark.parametrize("fragment", sorted(EXT.glob("*_ext.pyi")), ids=lambda p: p.name)
 def test_ext_fragment_is_verbatim_in_views_stub(fragment: Path):
-    text = fragment.read_text()
+    text = fragment.read_text(encoding="utf-8")
     (name,) = re.findall(r"^class (\w+):", text, re.M)
     body = text.split(f"class {name}:\n", 1)[1]
     assert body.strip()
-    views = (ROOT / "aiogram" / "_core" / "views.pyi").read_text()
+    views = (ROOT / "aiogram" / "_core" / "views.pyi").read_text(encoding="utf-8")
     assert body.rstrip("\n") in class_block(views, name)
 
 
 def test_every_ext_file_has_a_fragment():
     rust = {p.stem for p in EXT.glob("*_ext.rs")}
     stubs = {p.stem for p in EXT.glob("*_ext.pyi")}
-    assert rust == stubs == {"user_ext", "message_ext"}
+    assert rust == stubs
+    assert {"user_ext", "message_ext"} <= rust

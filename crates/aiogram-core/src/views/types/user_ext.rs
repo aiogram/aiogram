@@ -4,9 +4,10 @@
 //! generated one then fails compilation (E0592, `tests/ext_collision.rs`).
 
 use pyo3::prelude::*;
+use pyo3::types::PyString;
 
 use super::PyUser;
-use super::message_ext::escape;
+use crate::views::html::escape;
 
 #[pymethods]
 impl PyUser {
@@ -22,19 +23,30 @@ impl PyUser {
 
     /// An HTML link to the user (`tg://user?id=…`); `name` (default `full_name`) is escaped.
     #[pyo3(signature = (name = None))]
-    fn mention_html(&self, name: Option<&str>) -> String {
-        let full;
-        let name = match name {
-            Some(name) => name,
-            None => {
-                full = self.full_name();
-                &full
-            }
+    fn mention_html<'py>(
+        &self,
+        py: Python<'py>,
+        name: Option<Bound<'py, PyString>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let open = format!("<a href=\"tg://user?id={}\">", self.0.data().id);
+        let name = match &name {
+            None => self.full_name(),
+            Some(name) => match name.to_str() {
+                Ok(name) => name.to_owned(),
+                // a lone surrogate has no UTF-8 form: escape with str methods, as `html.escape`
+                Err(_) => {
+                    let mut escaped = name.clone().into_any();
+                    for (from, to) in [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;")] {
+                        escaped = escaped.call_method1("replace", (from, to))?;
+                    }
+                    return PyString::new(py, &open).add(escaped)?.add("</a>");
+                }
+            },
         };
-        let mut out = format!("<a href=\"tg://user?id={}\">", self.0.data().id);
-        escape(&mut out, name, false);
+        let mut out = open;
+        escape(&mut out, &name, false);
         out.push_str("</a>");
-        out
+        Ok(PyString::new(py, &out).into_any())
     }
 }
 
