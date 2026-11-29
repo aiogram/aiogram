@@ -88,6 +88,8 @@ pub(crate) fn build<'py>(
         }
         let slot = id.ok_or_else(|| key.clone());
         members.retain(|(k, _)| *k != slot);
+        // the last of `from` / `from_user` wins, for the seed as for the bytes
+        seeds.retain(|(seeded, _)| Some(*seeded) != id);
         if value.is_none() || is_default(py, &value)? {
             continue;
         }
@@ -133,7 +135,7 @@ pub(crate) fn build<'py>(
 
 /// An extra (D87): JSON-shaped, else `TypeError`.
 fn extra(value: &Bound<'_, PyAny>, out: &mut Vec<u8>, label: &str) -> PyResult<()> {
-    if write_json(value, out, 0)? {
+    if write_json(value, out, 0, label)? {
         return Ok(());
     }
     Err(not_json(label, value))
@@ -195,7 +197,20 @@ fn kid(
                 model.name
             )));
         }
-        out.extend_from_slice(&canonical(model, view)?);
+        let bytes = canonical(model, view)?;
+        if let Kid::Union(union) = kid {
+            // the document's decoder picks the member from these bytes (`date: 0` is inaccessible)
+            let picked = union.pick(canon::selector(&bytes, union.key).as_deref());
+            if !picked.is_some_and(|m| std::ptr::eq(m, model)) {
+                return Err(PyValueError::new_err(format!(
+                    "{label}: this {} reads as {} in a {}",
+                    model.name,
+                    picked.map_or("an unknown member", |m| m.name),
+                    union.name
+                )));
+            }
+        }
+        out.extend_from_slice(&bytes);
         *found = true;
         return Ok(());
     }
@@ -210,12 +225,25 @@ fn kid(
                 let selector = match dict.get_item(union.key)? {
                     Some(v) if !v.is_none() => {
                         let mut raw = Vec::new();
-                        write_json(&v, &mut raw, depth + 1)?.then_some(raw)
+                        write_json(&v, &mut raw, depth + 1, label)?.then_some(raw)
                     }
                     _ => None,
                 };
                 if let Some(model) = union.pick(selector.as_deref()) {
-                    return object(model, dict, out, label, depth + 1);
+                    // the selector as written (a date rounds): it must pick the same member
+                    let mut written = Vec::new();
+                    object(model, dict, &mut written, label, depth + 1)?;
+                    let again = union.pick(canon::selector(&written, union.key).as_deref());
+                    if !again.is_some_and(|m| std::ptr::eq(m, model)) {
+                        return Err(PyValueError::new_err(format!(
+                            "{label}: this {} reads as {} in a {}",
+                            model.name,
+                            again.map_or("an unknown member", |m| m.name),
+                            union.name
+                        )));
+                    }
+                    out.extend_from_slice(&written);
+                    return Ok(());
                 }
             }
         }
@@ -324,7 +352,12 @@ fn time(value: &Bound<'_, PyAny>, out: &mut Vec<u8>, label: &str) -> PyResult<()
 }
 
 /// JSON of a JSON-shaped value; `false`: it is not JSON-shaped. Depth past 128: `ValueError`.
-fn write_json(value: &Bound<'_, PyAny>, out: &mut Vec<u8>, depth: u32) -> PyResult<bool> {
+fn write_json(
+    value: &Bound<'_, PyAny>,
+    out: &mut Vec<u8>,
+    depth: u32,
+    label: &str,
+) -> PyResult<bool> {
     if depth > u32::from(MAX_DEPTH) {
         return Err(PyValueError::new_err(format!(
             "nesting deeper than {MAX_DEPTH} levels"
@@ -339,14 +372,20 @@ fn write_json(value: &Bound<'_, PyAny>, out: &mut Vec<u8>, depth: u32) -> PyResu
     } else if value.is_instance_of::<PyInt>() {
         scalars::write_int(value, out)?;
     } else if value.is_instance_of::<PyFloat>() {
-        number::write_float(value.extract::<f64>()?, out);
+        let number = value.extract::<f64>()?;
+        if !number.is_finite() {
+            return Err(PyValueError::new_err(format!(
+                "{label}: {number} is not JSON"
+            )));
+        }
+        number::write_float(number, out);
     } else if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
         out.push(b'[');
         for (index, item) in value.try_iter()?.enumerate() {
             if index > 0 {
                 out.push(b',');
             }
-            if !write_json(&item?, out, depth + 1)? {
+            if !write_json(&item?, out, depth + 1, label)? {
                 return Ok(false);
             }
         }
@@ -362,7 +401,7 @@ fn write_json(value: &Bound<'_, PyAny>, out: &mut Vec<u8>, depth: u32) -> PyResu
             }
             string::write_str(key.to_str()?, out);
             out.push(b':');
-            if !write_json(&item, out, depth + 1)? {
+            if !write_json(&item, out, depth + 1, label)? {
                 return Ok(false);
             }
         }
@@ -373,18 +412,20 @@ fn write_json(value: &Bound<'_, PyAny>, out: &mut Vec<u8>, depth: u32) -> PyResu
     Ok(true)
 }
 
-static DEFAULT: PyOnceLock<Option<Py<PyType>>> = PyOnceLock::new();
+static DEFAULT: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
 /// `aiogram.client.default.Default`: a bot-level default, resolved by the encoder (B-09).
 fn is_default(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
-    let class = DEFAULT.get_or_init(py, || {
-        py.import("aiogram.client.default")
-            .and_then(|m| m.getattr("Default"))
-            .and_then(|c| c.cast_into::<PyType>().map_err(Into::into))
+    // a failed import is not cached: `aiogram` may still be importing
+    let class = DEFAULT.get_or_try_init(py, || {
+        py.import("aiogram.client.default")?
+            .getattr("Default")?
+            .cast_into::<PyType>()
             .map(Bound::unbind)
-            .ok()
+            .map_err(PyErr::from)
     });
-    Ok(class
-        .as_ref()
-        .is_some_and(|class| value.is_instance(class.bind(py)).unwrap_or(false)))
+    match class {
+        Ok(class) => value.is_instance(class.bind(py)),
+        Err(_) => Ok(false),
+    }
 }

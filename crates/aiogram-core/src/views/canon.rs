@@ -100,6 +100,8 @@ enum Order {
 struct Slot {
     order: Order,
     range: std::ops::Range<usize>,
+    /// the first unhashable field inside this member (a duplicate key drops it with the member)
+    unhashable: Option<String>,
 }
 
 impl Walk {
@@ -124,6 +126,7 @@ impl Walk {
             return self.value(j, peek, out);
         }
         self.enter()?;
+        let outer = self.unhashable.take();
         let mut scratch = Vec::new();
         let mut slots: Vec<Slot> = Vec::new();
         let mut key = j.known_object().map_err(json)?.map(str::to_owned);
@@ -139,30 +142,37 @@ impl Walk {
             string::write_str(wire, &mut scratch);
             scratch.push(b':');
             let written = match id {
-                Some(id) if model.constant(id).is_some() => {
+                // a tag is the class's own constant (its getter returns it): written below
+                Some(id) if model.kind(id) == Some(Kind::Tag) && model.constant(id).is_some() => {
                     j.known_skip(peek).map_err(json)?;
-                    false // written below, from the model
+                    false
                 }
                 Some(id) => self.field(j, peek, model, id, &mut scratch)?,
                 None => {
-                    if matches!(peek, Peek::Array | Peek::Object) && self.unhashable.is_none() {
+                    if matches!(peek, Peek::Array | Peek::Object) {
                         self.unhashable = Some(format!("{}.{name}", model.name));
                     }
                     self.value(j, peek, &mut scratch)?
                 }
             };
+            let unhashable = self.unhashable.take();
             slots.retain(|slot| slot.order != order);
             if written {
                 slots.push(Slot {
                     order,
                     range: start..scratch.len(),
+                    unhashable,
                 });
             } else {
                 scratch.truncate(start);
             }
             key = j.next_key().map_err(json)?.map(str::to_owned);
         }
+        // a fixed value is written when the input has none (a tag: always, see above)
         for (id, value) in model.consts {
+            if slots.iter().any(|slot| slot.order == Order::Field(*id)) {
+                continue;
+            }
             let start = scratch.len();
             string::write_str(model.table.wire(*id), &mut scratch);
             scratch.push(b':');
@@ -170,8 +180,10 @@ impl Walk {
             slots.push(Slot {
                 order: Order::Field(*id),
                 range: start..scratch.len(),
+                unhashable: None,
             });
         }
+        self.unhashable = outer.or_else(|| slots.iter().find_map(|slot| slot.unhashable.clone()));
         slots.sort_by(|a, b| a.order.cmp(&b.order));
         out.push(b'{');
         for (index, slot) in slots.iter().enumerate() {
@@ -197,8 +209,9 @@ impl Walk {
         let kind = model.table.fields.get(usize::from(id)).map(|f| f.kind);
         match (kind, model.kid(id)) {
             (Some(Kind::F64), _) if peek.is_num() => {
+                let start = j.current_index();
                 let value = j.known_float(peek).map_err(json)?;
-                number::write_float(value, out);
+                float(value, j.slice_to_current(start), out);
                 Ok(true)
             }
             (Some(Kind::Object | Kind::Array), Some(kid)) => self.kid(j, peek, kid, out),
@@ -241,8 +254,9 @@ impl Walk {
         }
     }
 
-    /// A union member: the variant its key selects (as the decoder does, on the raw value),
-    /// else the value generically (an `Unknown…` member).
+    /// A union member: the variant its key selects, else the value generically (an `Unknown…`
+    /// member). The selector is compared in its canonical form, so the output selects the same
+    /// variant again (an escaped tag the decoder reads as unknown is written unescaped).
     fn union(
         &mut self,
         j: &mut Jiter<'_>,
@@ -258,7 +272,7 @@ impl Walk {
         let member = j.slice_to_current(start);
         let mut inner = Jiter::new(member);
         let peek = inner.peek().map_err(json)?;
-        match union.pick(probe(member, union.key)) {
+        match union.pick(selector(member, union.key).as_deref()) {
             Some(model) => self.typed(&mut inner, peek, model, out),
             None => self.value(&mut inner, peek, out),
         }
@@ -311,6 +325,7 @@ impl Walk {
                         slots.push(Slot {
                             order,
                             range: start..scratch.len(),
+                            unhashable: None,
                         });
                     } else {
                         scratch.truncate(start);
@@ -328,18 +343,46 @@ impl Walk {
                 out.push(b'}');
                 self.depth -= 1;
             }
-            _ => match j.known_number(peek).map_err(json)? {
-                NumberAny::Int(NumberInt::Int(value)) => {
-                    let _ = write!(out, "{value}");
+            _ => {
+                let start = j.current_index();
+                match j.known_number(peek).map_err(json)? {
+                    NumberAny::Int(NumberInt::Int(value)) => {
+                        let _ = write!(out, "{value}");
+                    }
+                    NumberAny::Int(NumberInt::BigInt(value)) => {
+                        let _ = write!(out, "{value}");
+                    }
+                    NumberAny::Float(value) => float(value, j.slice_to_current(start), out),
                 }
-                NumberAny::Int(NumberInt::BigInt(value)) => {
-                    let _ = write!(out, "{value}");
-                }
-                NumberAny::Float(value) => number::write_float(value, out),
-            },
+            }
         }
         Ok(true)
     }
+}
+
+/// A float as `repr(float)`; one past the `f64` range (`1e400`) keeps its text, which is valid
+/// JSON where `Infinity` is not.
+fn float(value: f64, text: &[u8], out: &mut Vec<u8>) {
+    if value.is_finite() {
+        number::write_float(value, out);
+    } else {
+        out.extend_from_slice(text);
+    }
+}
+
+/// The canonical form of the top-level scalar `key` of the JSON object `member`: the union
+/// selector (and a fixed value) as the walk writes it, so its output selects the same variant.
+pub(crate) fn selector(member: &[u8], key: &str) -> Option<Vec<u8>> {
+    let raw = probe(member, key)?;
+    let mut walk = Walk {
+        unhashable: None,
+        depth: 0,
+    };
+    let mut scalar = Jiter::new(raw);
+    let mut canonical = Vec::new();
+    let peek = scalar.peek().ok()?;
+    walk.value(&mut scalar, peek, &mut canonical).ok()?;
+    Some(canonical)
 }
 
 /// The raw value of `key` among the top-level members of the JSON object `member` (the union

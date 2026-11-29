@@ -10,12 +10,11 @@
 
 use std::borrow::Cow;
 use std::ffi::CStr;
-use std::hash::{DefaultHasher, Hasher};
 use std::ptr::NonNull;
 use std::sync::Arc;
 
 use jiter::{PythonParse, StringCacheMode};
-use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
+use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::types::{
@@ -323,6 +322,18 @@ pub(crate) fn from_bytes<'py>(
     bot: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let root = (model.decode)(data).map_err(|e| decode_error(model, &e))?;
+    // a fixed value (a tag, `InaccessibleMessage.date`) is checked as a constructor checks it
+    for (id, value) in model.consts {
+        let wire = model.table.wire(*id);
+        if let Some(got) = canon::selector(data, wire)
+            && got != value.as_bytes()
+        {
+            return Err(PyValueError::new_err(format!(
+                "{}.{wire} must be {value}",
+                model.name
+            )));
+        }
+    }
     let doc = Arc::new(Doc {
         raw: Arc::from(data),
         root,
@@ -433,6 +444,16 @@ impl TelegramObject {
         Ok(obj)
     }
 
+    /// Values are immutable: a copy is the object itself, bot included (`__reduce__` would
+    /// drop the bot, as pickle does).
+    fn __copy__<'py>(slf: &Bound<'py, Self>) -> Bound<'py, Self> {
+        slf.clone()
+    }
+
+    fn __deepcopy__<'py>(slf: &Bound<'py, Self>, _memo: &Bound<'py, PyAny>) -> Bound<'py, Self> {
+        slf.clone()
+    }
+
     /// `copy.replace(obj, **changes)` (3.13+): [`replace`](Self::replace).
     #[pyo3(signature = (**changes))]
     fn __replace__<'py>(
@@ -473,11 +494,8 @@ impl TelegramObject {
             }
             bytes
         };
-        let mut hasher = DefaultHasher::new();
-        hasher.write(model.name.as_bytes());
-        hasher.write(&bytes);
-        #[allow(clippy::cast_possible_wrap)] // a hash is any bit pattern
-        Ok(hasher.finish() as isize)
+        // Python's `bytes` hash: keyed per process (PEP 456), so crafted input cannot collide
+        PyBytes::new(slf.py(), &bytes).hash()
     }
 
     /// `Type(field=value, …)`: Python names, set fields in table order, then extras.
@@ -489,11 +507,16 @@ impl TelegramObject {
         let bytes = canonical(model, view)?;
         let mut parts = Vec::new();
         for member in canon::members(model, &bytes).map_err(value_error)? {
+            let raw = || super::convert::parse(slf.py(), &bytes[member.value.clone()]);
             let value = match member.id {
+                // an `Unknown…` union member has no class yet (C-19): its JSON, as for opaque fields
                 Some(id) if model.kind(id) != Some(Kind::Opaque) => {
-                    slf.getattr(model.py_name(id))?
+                    match slf.getattr(model.py_name(id)) {
+                        Err(e) if e.is_instance_of::<PyNotImplementedError>(slf.py()) => raw()?,
+                        other => other?,
+                    }
                 }
-                _ => super::convert::parse(slf.py(), &bytes[member.value.clone()])?,
+                _ => raw()?,
             };
             let name = member
                 .id
@@ -527,7 +550,11 @@ fn equal(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
     if left.bytes() == right.bytes() {
         return Ok(true);
     }
-    Ok(canonical(model, left)? == canonical(model, right)?)
+    // no canonical form (an extra deeper than 128 levels, D87): the raw bytes decided
+    Ok(match (canonical(model, left), canonical(model, right)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    })
 }
 
 /// The pickle loader: `name`'s `from_json` (unbound).

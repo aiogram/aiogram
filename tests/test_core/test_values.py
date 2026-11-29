@@ -669,3 +669,111 @@ def test_encoder_edge_paths():
     assert both.entities[0] is e1
     assert both.caption_entities[0] is e2
     assert both.caption_entities[1].type == "code"
+
+
+# -- review regressions (Codex, B-06) --------------------------------------------------------------
+
+
+def test_the_last_alias_wins_for_seeds_too():
+    u1, u2 = user(1), user(2)
+    m = views.Message(message_id=1, date=NOW, chat=chat(), **{"from": u1, "from_user": u2})
+    assert m.from_user is u2
+    assert m.to_dict()["from"]["id"] == 2
+
+
+def test_fixed_values_are_checked_by_from_json():
+    with pytest.raises(ValueError, match=r"InaccessibleMessage\.date must be 0"):
+        views.InaccessibleMessage.from_json(
+            b'{"chat": {"id": 1, "type": "private"}, "message_id": 1, "date": 42}'
+        )
+    with pytest.raises(ValueError, match=r"MessageOriginUser\.type must be"):
+        views.MessageOriginUser.from_json(
+            b'{"type": "chat", "date": 1, "sender_user": {"id": 1, "is_bot": false, "first_name": "a"}}'
+        )
+    assert views.InaccessibleMessage(chat=chat(), message_id=1).to_dict()["date"] == 0
+
+
+def test_canonical_form_is_stable_for_an_escaped_union_tag():
+    tag = "\\u0075ser"  # `user`, escaped: the decoder reads an unknown tag
+    raw = (
+        '{"message_id": 1, "date": 1, "chat": {"id": 1, "type": "private"}, "forward_origin": '
+        '{"sender_user": {"id": 1, "is_bot": false, "first_name": "a"}, "date": 1, "type": "'
+        + tag
+        + '"}}'
+    )
+    m = views.Message.from_json(raw)
+    again = views.Message.from_json(m.to_json())
+    assert again.to_json() == m.to_json()
+    assert again == m
+
+
+def test_hashability_counts_surviving_members_only():
+    wire = views.User.from_json(
+        b'{"id": 1, "is_bot": false, "first_name": "a", "tag": [], "tag": 1}'
+    )
+    assert wire == user(1, tag=1).replace(first_name="a")
+    assert hash(wire) == hash(views.User(id=1, is_bot=False, first_name="a", tag=1))
+    nested = views.Message.from_json(
+        b'{"message_id": 1, "date": 1, "chat": {"id": 1, "type": "private", "x": []},'
+        b' "chat": {"id": 1, "type": "private"}}'
+    )
+    assert isinstance(hash(nested), int)
+
+
+def test_repr_of_an_unknown_union_member_uses_its_json():
+    m = message(forward_origin={"type": "future", "date": 1})
+    assert "forward_origin={'date': 1, 'type': 'future'}" in repr(m)
+
+
+# -- review regressions (/code-review high, B-06) ----------------------------------------------------
+
+
+def test_a_union_member_must_read_back_as_itself():
+    m0 = views.Message(message_id=7, date=0, chat=chat(), text="x")
+    with pytest.raises(ValueError, match="InaccessibleMessage"):
+        message(pinned_message=m0)
+    with pytest.raises(ValueError, match="InaccessibleMessage"):
+        views.CallbackQuery(id="q", from_user=user(), chat_instance="c", message=m0)
+    # a dict too: its written selector picks the member (0.4 rounds to 0)
+    with pytest.raises(ValueError, match="reads as InaccessibleMessage"):
+        views.CallbackQuery(
+            id="q",
+            from_user=user(),
+            chat_instance="c",
+            message={"chat": {"id": 1, "type": "private"}, "message_id": 1, "date": 0.4},
+        )
+    query = views.CallbackQuery(
+        id="q",
+        from_user=user(),
+        chat_instance="c",
+        message={"chat": {"id": 1, "type": "private"}, "message_id": 1, "date": 0},
+    )
+    assert type(query.message) is views.InaccessibleMessage
+    assert views.CallbackQuery.from_json(query.to_json()) == query
+
+
+def test_deep_extras_compare_without_raising():
+    deep = b"[" * 150 + b"]" * 150
+    a = views.User.from_json(b'{"id": 1, "is_bot": false, "first_name": "a", "zz": ' + deep + b"}")
+    b = views.User.from_json(b'{"id":1,"is_bot":false,"first_name":"a","zz":' + deep + b"}")
+    assert (a == b) is False  # canonical form unavailable (D87, 128 levels): raw bytes decide
+    assert a == views.User.from_json(a.raw_json)
+    with pytest.raises(ValueError, match="128"):
+        a.to_json()
+
+
+def test_out_of_range_numbers_stay_valid_json():
+    big = views.User.from_json(b'{"id": 1, "is_bot": false, "first_name": "a", "x": 1e400}')
+    assert big.to_json() == b'{"id":1,"is_bot":false,"first_name":"a","x":1e400}'
+    assert big.to_dict()["x"] == float("inf")
+    with pytest.raises(ValueError, match=r"User\.x"):
+        user(x=float("nan"))
+    with pytest.raises(ValueError, match=r"User\.x"):
+        user(x=[float("inf")])
+
+
+def test_copies_are_the_object_itself():
+    bound = decode_update(REALISTIC, Bot()).message
+    assert copy.copy(bound) is bound
+    assert copy.deepcopy(bound) is bound
+    assert copy.deepcopy({"m": bound})["m"] is bound
