@@ -1,5 +1,6 @@
 //! `Update.routing_keys()` (13 B14): what the router reads, in one call per update.
 
+use jiter::Jiter;
 use pyo3::prelude::*;
 use pyo3::types::{PyString, PyTuple};
 
@@ -10,7 +11,8 @@ use crate::generated::types::{
 };
 use crate::generated::unions::MaybeInaccessibleMessage;
 
-/// The routing keys of one update, frozen (E-09 consumes them).
+/// The routing keys of one update, frozen (E-09 consumes them). An event outside the spike set
+/// (`edited_channel_post`, `business_message`, ...) sets `event_type` only.
 #[pyclass(frozen, module = "aiogram.types", name = "RoutingKeys")]
 pub(crate) struct RoutingKeys {
     /// the update type: the first event in Bot API table order, or the unknown key (B-04)
@@ -52,7 +54,7 @@ pub(crate) fn keys(py: Python<'_>, update: Option<(&Update, &[u8])>) -> PyResult
             keys.event_type = unknown
                 .key
                 .slice(raw)
-                .map(|key| PyString::new(py, &String::from_utf8_lossy(key)).unbind());
+                .map(|key| PyString::new(py, &json_key(key)).unbind());
         }
         Some(Event::Known(name, cold)) => {
             keys.event_type = Some(PyString::intern(py, name).unbind());
@@ -91,6 +93,15 @@ pub(crate) fn keys(py: Python<'_>, update: Option<(&Update, &[u8])>) -> PyResult
         }
     }
     Ok(keys)
+}
+
+/// A key as sent (between the quotes, escapes not decoded) as the string it means. The decoder
+/// already validated it, so the lossy copy is a fallback only.
+fn json_key(key: &[u8]) -> String {
+    let quoted = [b"\"", key, b"\""].concat();
+    Jiter::new(&quoted)
+        .next_str()
+        .map_or_else(|_| String::from_utf8_lossy(key).into_owned(), str::to_owned)
 }
 
 /// Python's `str.isspace()`: Unicode `White_Space` plus U+001C..U+001F, which Python counts

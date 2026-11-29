@@ -210,6 +210,11 @@ def test_other_and_unknown_events():
     assert decode_update(b'{"update_id": 1}').routing_keys().event_type is None
 
 
+def test_unknown_event_key_is_json_decoded():
+    raw = b'{"update_id": 1, "future\\u005fevent": {}, "x\\u00e9": 1}'
+    assert decode_update(raw).routing_keys().event_type == "future_event"
+
+
 def test_keys_are_cached_and_frozen():
     u = decode_update(update(text="/start"))
     keys = u.routing_keys()

@@ -7,7 +7,7 @@ use super::view;
 use crate::generated::types::{USER, User};
 use crate::views::convert;
 
-view!(PyUser(User, USER, 1), "User", freelist = 64, {
+view!(PyUser(User, USER, 1), "User", {
     #[getter]
     fn id(&self) -> i64 {
         self.0.data().id

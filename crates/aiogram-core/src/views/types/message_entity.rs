@@ -13,7 +13,6 @@ static ENTITY_TYPE: Strings = Strings::new();
 view!(
     PyMessageEntity(MessageEntity, MESSAGE_ENTITY, 1),
     "MessageEntity",
-    freelist = 64,
     {
         #[getter(r#type)]
         fn kind<'py>(&self, py: Python<'py>) -> Bound<'py, PyString> {

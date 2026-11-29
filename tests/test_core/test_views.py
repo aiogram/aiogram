@@ -412,6 +412,30 @@ def test_cycles_through_the_bot_are_collected():
     assert alive() is None
 
 
+@pytest.mark.parametrize(
+    "child",
+    [
+        lambda u: u.message.from_user,
+        lambda u: u.message.caption_entities[0],
+        lambda u: u.message.photo[0],
+    ],
+    ids=["User", "MessageEntity", "PhotoSize"],
+)
+def test_cycles_through_small_views_are_collected_every_time(child):
+    # a reused small view must still be GC-tracked (a pyo3 freelist reuses objects untracked)
+    class Bot:
+        pass
+
+    for _ in range(3):
+        bot = Bot()
+        bot.child = child(decode_update(wire("update.realistic"), bot))
+        assert gc.is_tracked(bot.child)
+        alive = weakref.ref(bot)
+        del bot
+        gc.collect()
+        assert alive() is None
+
+
 def test_failed_update():
     raw = b'{"update_id": 42, "message": {"message_id": "x", "date": 1, "chat": {}}}'
     update = decode_update(raw, object())

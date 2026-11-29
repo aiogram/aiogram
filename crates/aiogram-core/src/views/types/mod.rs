@@ -31,10 +31,13 @@ pub(crate) use text_quote::PyTextQuote;
 pub(crate) use update::PyUpdate;
 pub(crate) use user::PyUser;
 
+/// No `freelist` (08 §7 item 6): pyo3 0.30 reuses a freed object without `PyObject_GC_Track`,
+/// so a reused view is invisible to the GC and a cycle through it leaks.
+///
 /// The view class of a decoded type: the shared members (GC, `.raw`, `.raw_json`) plus the
 /// getters in `{ ... }`.
 macro_rules! view {
-    ($class:ident($data:ty, $table:path, $words:literal), $name:literal $(, freelist = $n:literal)?, { $($getters:tt)* }) => {
+    ($class:ident($data:ty, $table:path, $words:literal), $name:literal, { $($getters:tt)* }) => {
         impl $crate::views::cache::Viewed for $data {
             const CACHED: &'static [u64] = &$crate::views::cache::cached_mask::<$words>(&$table);
             fn span(&self) -> $crate::decode::Raw {
@@ -45,7 +48,7 @@ macro_rules! view {
             }
         }
 
-        #[pyo3::pyclass(frozen, module = "aiogram.types", name = $name $(, freelist = $n)?)]
+        #[pyo3::pyclass(frozen, module = "aiogram.types", name = $name)]
         pub(crate) struct $class(pub(crate) $crate::views::cache::View<$data>);
 
         #[pyo3::pymethods]

@@ -654,7 +654,11 @@ class User:
 
 @final
 class RoutingKeys:
-    """What a router reads, in one call per update (13 B14, E-09)."""
+    """What a router reads, in one call per update (13 B14, E-09).
+
+    An event outside the spike set (``edited_channel_post``, ``business_message``, ...) sets
+    ``event_type`` only.
+    """
     @property
     def event_type(self) -> str | None: ...
     @property
