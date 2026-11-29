@@ -4,6 +4,7 @@ warm-up, the memory estimator and the run record."""
 import importlib.util
 import io
 import json
+import os
 import platform
 import sys
 from dataclasses import asdict
@@ -553,9 +554,10 @@ def test_result_names():
 def test_redact_paths():
     repo = Path("/r/repo")
     home = str(Path.home())
-    value = {"a": [f"{repo}/.benchmarks/venvs/x/bin/python", f"{home}/py"], "n": 1}
-    assert redact_paths(value, repo) == {"a": [".benchmarks/venvs/x/bin/python", "~/py"], "n": 1}
-    assert redact_paths(f"{home}2/x", repo) == f"{home}2/x"  # whole components only
+    sep = os.sep  # result paths come from the OS, so `\\` on Windows
+    value = {"a": [f"{repo}{sep}.benchmarks{sep}python", f"{home}{sep}py"], "n": 1}
+    assert redact_paths(value, repo) == {"a": [f".benchmarks{sep}python", f"~{sep}py"], "n": 1}
+    assert redact_paths(f"{home}2{sep}x", repo) == f"{home}2{sep}x"  # whole components only
 
 
 def test_redact_paths_root_home(monkeypatch):
