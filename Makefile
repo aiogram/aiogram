@@ -61,6 +61,8 @@ lint-python:
 lint-rust:
 	cargo fmt --all --check
 	cargo clippy --locked --workspace --all-targets -- -D warnings
+	# the bench-only build (B-02): its global allocator replaces the decode tests' one
+	cargo clippy --locked -p aiogram-core --all-targets --features alloc-stats -- -D warnings
 
 # aiogram/_core/*.pyi is hand-written (PD-36, as pydantic-core does); stubtest checks it against
 # the built extension. It walks the stub package, so it checks the root and every native

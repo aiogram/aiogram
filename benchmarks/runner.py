@@ -128,27 +128,19 @@ def measure(
             name: side.call("prepare", case=case_id, variant=variant)
             for name, side in sides.items()
         }
-        samples: dict[str, list[float]] = {name: [] for name in sides}
-        extras: dict[str, dict[str, Any]] = {name: {} for name in sides}
         ready = {name for name, prep in preps.items() if prep["status"] == "ok"}
-        if ready == set(sides):
-            kind = next(iter(preps.values()))["kind"]
-            if kind == "sustained":
-                for name, side in sides.items():  # ponytail: sequential, not interleaved
-                    out = side.call("sustained")
-                    samples[name] = out["samples"]
-                    extras[name]["sustained"] = out["sustained"]
-            else:
-                for _ in range(settings.repeats):
-                    for name, side in sides.items():
-                        samples[name].append(side.call("sample"))
+        # measured: every side runs it, or the others report `n/a` (a native-only case, e.g. the
+        # gate's remount.flat, judged on two native rows); those rows are not compared
+        statuses = {prep["status"] for name, prep in preps.items() if name not in ready}
+        measured = ready if ready and statuses <= {"n/a"} else set()
+        samples, extras = _sample(sides, measured, preps, settings)
         for name in ready:  # runs the case's cleanups, also on a side left unpaired
             extras[name].update(sides[name].call("finish"))
         for name, prep in preps.items():
             entry: dict[str, Any] = {"case": case_id, "variant": variant, "label": label}
             if not single:
                 entry["side"] = name
-            paired = ready == set(sides)
+            paired = name in measured
             # a side that could run while the other could not has nothing to be compared with
             entry["status"] = prep["status"] if paired or prep["status"] != "ok" else "unpaired"
             # gate fields and the inputs are named whether measured or not
@@ -176,6 +168,27 @@ def measure(
                     }
                 )
     return results, comparison
+
+
+def _sample(
+    sides: dict[str, Side], measured: set[str], preps: dict[str, Any], settings: Settings
+) -> tuple[dict[str, list[float]], dict[str, dict[str, Any]]]:
+    """Samples of the ``measured`` sides, interleaved A/B (sustained: one side after another)."""
+    samples: dict[str, list[float]] = {name: [] for name in sides}
+    extras: dict[str, dict[str, Any]] = {name: {} for name in sides}
+    if not measured:
+        return samples, extras
+    if preps[next(iter(measured))]["kind"] == "sustained":
+        for name in measured:  # ponytail: sequential, not interleaved
+            out = sides[name].call("sustained")
+            samples[name] = out["samples"]
+            extras[name]["sustained"] = out["sustained"]
+        return samples, extras
+    for _ in range(settings.repeats):
+        for name, side in sides.items():
+            if name in measured:
+                samples[name].append(side.call("sample"))
+    return samples, extras
 
 
 def _finite(samples: list[float]) -> bool:
@@ -350,19 +363,34 @@ def drift(
         (b for b in baselines if (platform_key(b["env"]), interpreter_tag(b["env"])) == key), None
     )
     if frozen is None:
-        return {"status": "no-baseline", "platform": key[0], "interpreter": key[1], "rows": []}
+        return {
+            "status": "no-baseline",
+            "platform": key[0],
+            "interpreter": key[1],
+            "rows": [],
+            "unchecked": [],
+        }
     side = [r for r in doc["results"] if r.get("side", "base") == "base" and "gate" in r]
-    want = {r["label"]: r for r in frozen["results"] if "median" in r}
+    want = {r["label"]: r for r in frozen["results"] if r.get("median", 0) > 0}
     rows = []
     for r in side:
-        if "median" not in r or r["label"] not in want or want[r["label"]]["median"] <= 0:
+        if "median" not in r or r["label"] not in want:
             continue
         deviation = r["median"] / want[r["label"]]["median"] - 1
         rows.append(
             {"label": r["label"], "deviation": deviation, "ok": abs(deviation) <= max_deviation}
         )
-    status = "ok" if all(row["ok"] for row in rows) else "invalid"
-    return {"status": status, "platform": key[0], "interpreter": key[1], "rows": rows}
+    # a frozen workload the run did not measure is listed, never passed silently
+    unchecked = sorted(set(want) - {row["label"] for row in rows})
+    # `unchecked`: nothing comparable, so the check did not happen
+    status = "unchecked" if not rows else "ok" if all(r["ok"] for r in rows) else "invalid"
+    return {
+        "status": status,
+        "platform": key[0],
+        "interpreter": key[1],
+        "rows": rows,
+        "unchecked": unchecked,
+    }
 
 
 def report_drift(result: dict[str, Any], out: TextIO) -> None:
@@ -371,6 +399,8 @@ def report_drift(result: dict[str, Any], out: TextIO) -> None:
     for row in result["rows"]:
         mark = "ok" if row["ok"] else "OFF"
         out.write(f"  {row['label']:44} {row['deviation']:+.1%}  {mark}\n")
+    for label in result["unchecked"]:
+        out.write(f"  {label:44} not measured in this run\n")
 
 
 def report(docs: list[dict[str, Any]], out: TextIO) -> None:

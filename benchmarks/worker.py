@@ -273,7 +273,13 @@ class Worker:
         if not self.rss_queue:
             pairs = self.settings.repeats if self.case.parallel else 1
             procs = [self._rss_child(n) for _ in range(pairs) for n in (0, self.case.n)]
-            readings = [self._rss_reading(p) for p in procs]
+            try:
+                readings = [self._rss_reading(p) for p in procs]
+            finally:  # one probe failed: stop the others, they hold 100k objects each
+                for proc in procs:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait()
             self.rss_queue = list(zip(readings[::2], readings[1::2], strict=True))
         base, full = self.rss_queue.pop(0)
         n = self.case.n
@@ -287,8 +293,6 @@ class Worker:
             "full": full,
             "alloc_stats_per_object": alloc,
         }
-        if memory.rss_value(full) is None:
-            return float("nan")
         return per_object(memory.rss_value(full), memory.rss_value(base), n)
 
     def _rss_child(self, n: int) -> subprocess.Popen[str]:
@@ -326,9 +330,11 @@ def growth_check(
     return {**growth, "growth_pass": passed}
 
 
-def per_object(full: int, empty: int | None, n: int) -> float:
-    """The R04 estimator: (footprint with n retained - empty footprint) / n."""
-    return (full - (empty or 0)) / n
+def per_object(full: int | None, empty: int | None, n: int) -> float:
+    """The R04 estimator: (footprint with n retained - empty footprint) / n; nan if unreadable."""
+    if full is None or empty is None:
+        return float("nan")
+    return (full - empty) / n
 
 
 def rss_child(case_id: str, variant: dict[str, str], n: int, settings: dict[str, Any]) -> None:

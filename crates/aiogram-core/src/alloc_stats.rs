@@ -129,9 +129,13 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 mod tests {
     #[test]
     fn a_held_vec_is_counted_and_released() {
-        let (held, after) = super::selfcheck(1 << 20);
-        // other test threads allocate concurrently: allow a little noise
-        assert!((held - (1 << 20)).abs() < 1 << 16, "held {held}");
-        assert!(after.abs() < 1 << 16, "after {after}");
+        // the per-thread counter: other test threads allocate concurrently
+        let before = super::thread_live();
+        let block = std::hint::black_box(vec![1u8; 1 << 20]);
+        assert_eq!(super::thread_live() - before, 1 << 20);
+        drop(block);
+        assert_eq!(super::thread_live(), before);
+        let (live, peak) = super::stats();
+        assert!(peak >= live && peak >= 1 << 20);
     }
 }

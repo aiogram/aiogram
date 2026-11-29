@@ -462,8 +462,8 @@ def native_env() -> dict[str, Any]:
     return {
         "core": dict(_core.build_info()),
         "alloc_stats": hasattr(_core, "_alloc_stats"),
-        # build flags the environment carries (the build itself reads the same variables)
-        "flags": {
+        # the measuring process's RUSTFLAGS / CARGO_*: the build's only if it ran in this shell
+        "flags_at_run": {
             k: v for k, v in os.environ.items() if k == "RUSTFLAGS" or k.startswith("CARGO_")
         },
     }
@@ -477,7 +477,10 @@ def rust_env(tree: Path) -> dict[str, Any]:
     return {
         "cargo_lock_sha256": hashlib.sha256(lock.read_bytes()).hexdigest(),
         "rustc": _cmd("rustc", "-V", cwd=tree),  # the tree's rust-toolchain.toml pins it
-        "maturin": _cmd("uvx", "--offline", "--from", "maturin>=1.14,<2", "maturin", "--version"),
+        # the maturin `make bench` resolves (cached by uv), not read back from the build
+        "maturin_at_run": _cmd(
+            "uvx", "--offline", "--from", "maturin>=1.14,<2", "maturin", "--version"
+        ),
     }
 
 
@@ -505,7 +508,10 @@ def redact_paths(value: Any, repo: Path) -> Any:
     if isinstance(value, list):
         return [redact_paths(v, repo) for v in value]
     if isinstance(value, str):
-        return value.replace(f"{repo}{os.sep}", "").replace(str(Path.home()), "~")
+        value = value.replace(f"{repo}{os.sep}", "")
+        home = str(Path.home()).rstrip(os.sep)
+        # whole components only, and never a root home (HOME=/ in containers)
+        return value.replace(f"{home}{os.sep}", f"~{os.sep}") if home else value
     return value
 
 

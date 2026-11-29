@@ -16,7 +16,8 @@ Hooks per metric:
 | memory       | ``decode_update`` / ``response_decoder``; ``materialise``,          |
 |              | ``raw_and_dict`` for the materialised / raw workloads              |
 | sustained    | ``decode_update``                                                  |
-| encode       | ``build_method(request, files)``, ``encode(method) -> bytes``       |
+| encode       | ``build_method(request, files)``, ``encoder(defaults) -> encode``,  |
+|              | ``encode(method) -> bytes`` (``defaults``: the fixture's bot ones)  |
 | remount      | ``decode_bound(raw)``, ``remount(update) -> new bound view``        |
 | serialise    | ``decode_update``; ``to_json`` / ``to_dict`` / ``pickle_round_trip`` |
 | shortcut     | ``decode_bound(raw)`` (bound to a bot); ``message.answer(text=)``   |
@@ -95,7 +96,7 @@ def setup_for(workload: dict[str, Any]) -> Callable[[Ctx], Any]:  # noqa: C901, 
     metric, wid = workload["metric"], workload["id"]
     paths = workload.get("access", [])
 
-    def setup(ctx: Ctx) -> Any:
+    def setup(ctx: Ctx) -> Any:  # noqa: PLR0914  one branch per metric
         for item in workload["inputs"]:  # every input is named in the result, used or not
             ctx.entry(item["id"])
         if metric in {"parse", "sustained"}:
@@ -119,8 +120,9 @@ def setup_for(workload: dict[str, Any]) -> Callable[[Ctx], Any]:  # noqa: C901, 
         if metric == "memory":
             return _retained(ctx, workload)
         if metric == "encode":
-            build, encode = hooks(ctx, "build_method", "encode")
-            method = build(ctx.toml(workload["inputs"][0]["id"]), ctx.file)
+            build, encoder = hooks(ctx, "build_method", "encoder")
+            request = ctx.toml(workload["inputs"][0]["id"])
+            method, encode = build(request, ctx.file), encoder(request.get("defaults", {}))
             return lambda: encode(method)
         if metric == "remount":
             decode, remount = hooks(ctx, "decode_bound", "remount")

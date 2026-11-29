@@ -4,8 +4,10 @@ warm-up, the memory estimator and the run record."""
 import importlib.util
 import io
 import json
+import platform
 import sys
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -20,6 +22,7 @@ from benchmarks.adapters import aiogram3, aiogram4  # noqa: E402
 from benchmarks.cases import gate  # noqa: E402
 from benchmarks.harness import (  # noqa: E402
     REGISTRY,
+    NotApplicable,
     Registry,
     Settings,
     compile_path,
@@ -33,6 +36,7 @@ from benchmarks.harness import (  # noqa: E402
 from benchmarks.runner import LocalSide, drift, gate_ratio, report, report_drift, run  # noqa: E402
 from benchmarks.worker import Worker, growth_check, per_object  # noqa: E402
 
+HOST = {"system": platform.system(), "machine": platform.machine()}
 FAST = Settings(warmup=2, min_sample_s=0.005, repeats=3)
 SPEC = load_gate()
 WORKLOADS = {w["id"]: w for w in SPEC["workload"]}
@@ -80,15 +84,20 @@ def test_gate_selection_is_gate_order():
 
 def test_encode_and_remount_bodies(monkeypatch):
     """The workload bodies with stand-in hooks: what B-07 / B-09 plug into."""
-    bodies = []
-    monkeypatch.setitem(aiogram3.GATE, "encode", lambda method: bodies.append(method) or b"{}")
+    bodies, defaults = [], []
+
+    def encoder(bot_defaults):
+        defaults.append(bot_defaults)
+        return lambda method: bodies.append(method) or b"{}"
+
+    monkeypatch.setitem(aiogram3.GATE, "encoder", encoder)
     monkeypatch.setattr(
         aiogram4,
         "GATE",
         {"decode_bound": aiogram3._decode_bound, "remount": lambda update: update.model_copy()},
     )
     for adapter, case, variant in (
-        ("aiogram3", "encode.request.sendMessage.plain", {}),
+        ("aiogram3", "encode.request.sendMessage.defaults", {}),
         ("aiogram4", "remount.flat", {"input": "update.text.small"}),
     ):
         side = local(adapter)
@@ -99,6 +108,31 @@ def test_encode_and_remount_bodies(monkeypatch):
         finally:
             side.close()
     assert type(bodies[0]).__name__ == "SendMessage"
+    assert defaults == [
+        {"parse_mode": "HTML", "link_preview_is_disabled": True, "protect_content": True}
+    ]
+
+
+def test_native_only_rows_are_measured_against_n_a():
+    """remount.flat: the 3.x side is n/a, the native rows still get medians (native-flat)."""
+    registry = Registry()
+
+    @registry.case("fake.native-only")
+    def setup(ctx):
+        if ctx.adapter is aiogram3:
+            raise NotApplicable("remount")
+        return lambda: None
+
+    sides = {"base": local("aiogram3", registry), "head": local("aiogram4", registry)}
+    try:
+        results, comparison = runner.measure(sides, [("fake.native-only", {})], FAST)
+    finally:
+        for side in sides.values():
+            side.close()
+    base, head = results
+    assert base["status"] == "n/a" and "median" not in base
+    assert head["status"] == "ok" and len(head["samples"]) == FAST.repeats
+    assert comparison == []
 
 
 # -- missing / n/a ------------------------------------------------------------------------------
@@ -173,7 +207,7 @@ def test_3x_side_runs(workload_id):
     side = local("aiogram3")
     try:
         prep = side.call("prepare", case=workload_id, variant={})
-        if workload_id.startswith("encode.") and "encode" not in aiogram3.GATE:
+        if workload_id.startswith("encode.") and "encoder" not in aiogram3.GATE:
             assert prep["status"] == "missing"  # this tree has no 3x-09 body; the tag has
             return
         assert prep["status"] == "ok"
@@ -217,13 +251,17 @@ def test_encode_hook_body():
         def _build_json_body(self, bot, method):
             return json.dumps({"text": method.text})
 
-    bot = aiogram3._gate_bot()
-    real = bot.session
-    bot.session = Session()
+    real = aiogram3.Bot.__init__
+
+    def init(self, *args, **kwargs):
+        real(self, *args, **kwargs)
+        self.session = Session()
+
+    aiogram3.Bot.__init__ = init
     try:
-        assert aiogram3._encode(method) == b'{"text": "x"}'
+        assert aiogram3._encoder({"parse_mode": "HTML"})(method) == b'{"text": "x"}'
     finally:
-        bot.session = real
+        aiogram3.Bot.__init__ = real
 
 
 # -- worker protocol ----------------------------------------------------------------------------
@@ -279,12 +317,20 @@ def test_parallel_rss_samples_start_at_once(monkeypatch):
     side = local("aiogram3")
     worker = side.worker
     launched = []
-    monkeypatch.setattr(worker, "_rss_child", lambda n: launched.append(n) or n)
+
+    class Done:  # a finished probe
+        def __init__(self, n):
+            self.n = n
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(worker, "_rss_child", lambda n: launched.append(n) or Done(n))
     reading = {"source": "statm", "peak": None}
     monkeypatch.setattr(
         worker,
         "_rss_reading",
-        lambda n: {**reading, "current": 1000 + 10 * n, "alloc_stats": [4 * n, 0]},
+        lambda p: {**reading, "current": 1000 + 10 * p.n, "alloc_stats": [4 * p.n, 0]},
     )
     try:
         side.call("prepare", case="memory.retained.child", variant={})
@@ -372,7 +418,8 @@ def test_alloc_stats_absent(monkeypatch):
 
 def test_per_object_arithmetic():
     assert per_object(1_100, 100, 10) == 100
-    assert per_object(500, None, 5) == 100
+    assert per_object(500, None, 5) != per_object(500, None, 5)  # nan: no empty reading
+    assert per_object(None, 100, 5) != per_object(None, 100, 5)
 
 
 def test_growth_slope():
@@ -456,14 +503,14 @@ def test_compile_path():
 def test_run_record():
     env = tree_env(ROOT)
     assert len(env["cargo_lock_sha256"]) == 64
-    assert {"rustc", "maturin"} <= env.keys()
+    assert {"rustc", "maturin_at_run"} <= env.keys()
     assert rust_env(ROOT / "benchmarks") == {}
     doc = run("parse.update.text.small", FAST, side=LocalSide(Worker()))
     extra = doc["env"]["extra"]
     if HAS_CORE:
         assert {"pyo3_version", "profile", "lto", "target"} <= extra["core"].keys()
         assert isinstance(extra["alloc_stats"], bool)
-        assert isinstance(extra["flags"], dict)
+        assert isinstance(extra["flags_at_run"], dict)
     assert str(Path.home()) not in json.dumps(doc)
 
 
@@ -508,6 +555,46 @@ def test_redact_paths():
     home = str(Path.home())
     value = {"a": [f"{repo}/.benchmarks/venvs/x/bin/python", f"{home}/py"], "n": 1}
     assert redact_paths(value, repo) == {"a": [".benchmarks/venvs/x/bin/python", "~/py"], "n": 1}
+    assert redact_paths(f"{home}2/x", repo) == f"{home}2/x"  # whole components only
+
+
+def test_redact_paths_root_home(monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: Path("/"))
+    assert redact_paths("/usr/bin/python", Path("/r")) == "/usr/bin/python"
+
+
+def test_failed_parallel_probe_stops_the_others(monkeypatch):
+    side = local("aiogram3")
+    worker = side.worker
+
+    class Proc:
+        def __init__(self, n):
+            self.n, self.killed = n, False
+
+        def poll(self):
+            return -9 if self.killed else None
+
+        def kill(self):
+            self.killed = True
+
+        def wait(self):
+            return -9
+
+    procs = []
+    monkeypatch.setattr(worker, "_rss_child", lambda n: procs.append(Proc(n)) or procs[-1])
+
+    def reading(proc):
+        raise RuntimeError("RSS probe exited with 1")
+
+    monkeypatch.setattr(worker, "_rss_reading", reading)
+    try:
+        side.call("prepare", case="memory.retained.child", variant={})
+        with pytest.raises(RuntimeError):
+            side.call("sample")
+    finally:
+        side.close()
+    assert len(procs) == 2 * FAST.repeats
+    assert all(p.killed for p in procs)
 
 
 def _gate_row(label, median, side=None, ratio="speedup"):
@@ -533,7 +620,12 @@ def test_drift():
     report_drift(result, out)
     assert "invalid" in out.getvalue() and "OFF" in out.getvalue()
     missing = {"kind": "run", "env": _env(), "results": [{"label": "parse.z", "gate": {}}]}
-    assert drift(missing, [frozen])["rows"] == []
+    unchecked = drift(missing, [frozen])
+    assert (unchecked["status"], unchecked["rows"]) == ("unchecked", [])
+    assert unchecked["unchecked"] == ["parse.x"]
+    out = io.StringIO()
+    report_drift(unchecked, out)
+    assert "parse.x" in out.getvalue() and "not measured" in out.getvalue()
 
 
 def test_gate_ratio():
@@ -562,10 +654,15 @@ def test_cli_run_out_auto_and_ref(tmp_path, monkeypatch):
         runner, "resolve", lambda ref: (sys.executable, {"ref": ref, "git": {"commit": "x"}})
     )
     monkeypatch.setattr(runner, "copy_harness", lambda dest: ROOT)
+    today = datetime.now(UTC).isoformat()
+    earlier = runner.default_out({"kind": "run", "created": today, "env": _env(**HOST)})
+    earlier.parent.mkdir(parents=True)
+    earlier.write_text("{}")  # a run of the same day and platform is kept
     cli.main(
         ["run", "--cases", "parse.update.text.small", "--ref", "v4-baseline/x", "--out", "auto"]
     )
-    (written,) = (tmp_path / "results").glob("b-gate-*.json")
+    (written,) = set((tmp_path / "results").glob("b-gate-*.json")) - {earlier}
+    assert earlier.read_text() == "{}"
     doc = json.loads(written.read_text())
     assert doc["env"]["ref"] == "v4-baseline/x"
     assert doc["settings"]["adapter"] == "auto"

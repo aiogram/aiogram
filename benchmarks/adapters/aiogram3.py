@@ -311,11 +311,16 @@ def _decode_bound(raw: bytes) -> Update:
     return Update.model_validate_json(raw, context={"bot": _gate_bot()})
 
 
-def _encode(method: Any) -> bytes:
-    """The request body ``make_request`` sends: the tag's 3x-09 JSON, encoded."""
-    bot = _gate_bot()
-    body = bot.session._build_json_body(bot=bot, method=method)  # type: ignore[attr-defined]  # noqa: SLF001
-    return body.encode()  # type: ignore[no-any-return]
+def _encoder(defaults: dict[str, Any]) -> Callable[[Any], bytes]:
+    """The request body ``make_request`` sends: the tag's 3x-09 JSON, encoded, by a bot with the
+    request fixture's ``[defaults]`` (they fill parse_mode, link preview, protect_content)."""
+    bot = Bot(TOKEN, default=DefaultBotProperties(**defaults))
+    build = bot.session._build_json_body  # type: ignore[attr-defined]  # noqa: SLF001
+
+    def encode(method: Any) -> bytes:
+        return build(bot=bot, method=method).encode()  # type: ignore[no-any-return]
+
+    return encode
 
 
 def _text_eq_resolver(value: str) -> Callable[[Any], Any]:
@@ -345,4 +350,4 @@ GATE: dict[str, Callable[..., Any]] = {
     "remount": NOT_APPLICABLE,
 }
 # the tag's 3x-09 JSON body; an older 3.x has none, so encode is `missing` there
-GATE.update({"encode": _encode} if hasattr(AiohttpSession, "_build_json_body") else {})
+GATE.update({"encoder": _encoder} if hasattr(AiohttpSession, "_build_json_body") else {})

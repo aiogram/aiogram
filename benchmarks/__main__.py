@@ -135,6 +135,8 @@ def main(argv: list[str] | None = None) -> None:
         doc = compare(args.base, args.head, args.cases, settings, log=sys.stderr)
     if args.out:
         out = default_out(doc) if str(args.out) == "auto" else args.out
+        if str(args.out) == "auto" and out.exists():  # same day and platform: keep the first
+            out = out.with_name(f"{out.stem}-{doc['created'][11:19].replace(':', '')}.json")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     report([doc], sys.stdout)

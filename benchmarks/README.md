@@ -147,8 +147,11 @@ Each calls only the adapter's `GATE` hooks; the hook per metric is listed in `ca
 - **Frozen baseline.** `run --ref v4-baseline/3.x-optimised --cases gate` on a quiet machine, stored
   as `results/b-gate-baseline-<platform>-<cpXY>.json`. `report <run.json> --baseline <frozen.json>`
   prints the `[protocol.drift]` check of the 3.x side: `ok`, `invalid` (a median more than
-  `max_deviation` off the frozen one: re-run) or `no-baseline` (no frozen file for that platform ×
-  interpreter: record one on that machine and commit it before a gated run).
+  `max_deviation` off the frozen one: re-run), `unchecked` (no measured row to compare) or
+  `no-baseline` (no frozen file for that platform × interpreter: record one on that machine and
+  commit it before a gated run). Frozen workloads the run did not measure are listed.
+- **Native-only rows.** A case that is `n/a` on one side (`remount.flat` on 3.x) is still measured
+  on the others, without a comparison row.
 - **Ratios.** `report` adds the ratio in the gate's direction (`speedup` = base / head, `slowdown`
   = head / base); it judges nothing (B-13 does).
 
