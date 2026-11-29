@@ -1,0 +1,1 @@
+{"text":"a b c d e","entities":[{"type":"bold","offset":0,"length":9},{"type":"italic","offset":2,"length":5},{"type":"underline","offset":4,"length":1}],"html":"<b>a <i>b <u>c</u> d</i> e</b>","markdown":"*a _\rb __\rc__\r d_\r e*"}

@@ -1,0 +1,1 @@
+{"text":"abcdef","entities":[{"type":"bold","offset":0,"length":6},{"type":"italic","offset":0,"length":3}],"html":"<b><i>abc</i>def</b>","markdown":"*_\rabc_\rdef*"}

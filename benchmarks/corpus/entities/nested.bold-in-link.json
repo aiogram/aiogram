@@ -1,0 +1,1 @@
+{"text":"read the docs","entities":[{"type":"text_link","offset":0,"length":13,"url":"https://example.com/"},{"type":"bold","offset":5,"length":3}],"html":"<a href=\"https://example.com/\">read <b>the</b> docs</a>","markdown":"[read *the* docs](https://example.com/)"}

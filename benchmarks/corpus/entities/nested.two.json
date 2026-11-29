@@ -1,0 +1,1 @@
+{"text":"bold italic","entities":[{"type":"bold","offset":0,"length":11},{"type":"italic","offset":5,"length":6}],"html":"<b>bold <i>italic</i></b>","markdown":"*bold _\ritalic_\r*"}

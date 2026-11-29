@@ -1,0 +1,1 @@
+{"text":"print(1 < 2)","entities":[{"type":"pre","offset":0,"length":12,"language":"python"}],"html":"<pre><code class=\"language-python\">print(1 &lt; 2)</code></pre>","markdown":"```python\nprint\\(1 < 2\\)\n```"}

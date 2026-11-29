@@ -1,0 +1,1 @@
+Entity unparsing (`html_decoration.unparse`, `markdown_decoration.unparse`, `Text.from_entities`) now walks the entities in one pass instead of re-filtering them for every entity, so deeply nested layouts no longer slow down quadratically or hit the recursion limit; `Text.render` no longer re-encodes nested text to UTF-16 at every level. The output is unchanged.

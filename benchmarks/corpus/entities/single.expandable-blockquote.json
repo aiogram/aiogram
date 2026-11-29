@@ -1,0 +1,1 @@
+{"text":"first\nsecond","entities":[{"type":"expandable_blockquote","offset":0,"length":12}],"html":"<blockquote expandable>first\nsecond</blockquote>","markdown":">first\n>second||"}

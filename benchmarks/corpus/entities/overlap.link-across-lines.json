@@ -1,0 +1,1 @@
+{"text":"line one\nline two","entities":[{"type":"blockquote","offset":0,"length":8},{"type":"text_link","offset":5,"length":8,"url":"https://example.com/?a=<1>"}],"html":"<blockquote>line <a href=\"https://example.com/?a=&lt;1&gt;\">one\nline</a></blockquote>\nline two","markdown":">line [one\n>line](https://example.com/?a=<1>)\nline two"}

@@ -1,0 +1,1 @@
+{"text":"aabbcc","entities":[{"type":"bold","offset":0,"length":2},{"type":"italic","offset":2,"length":2},{"type":"underline","offset":4,"length":2}],"html":"<b>aa</b><i>bb</i><u>cc</u>","markdown":"*aa*_\rbb_\r__\rcc__\r"}

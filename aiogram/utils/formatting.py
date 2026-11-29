@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import textwrap
 from collections.abc import Generator, Iterable, Iterator
 from datetime import datetime
@@ -65,34 +66,49 @@ class Text(Iterable[NodeType]):
 
         :return:
         """
-
-        text = ""
-        entities = []
-        offset = _offset
-
-        for node in self._body:
-            if not isinstance(node, Text):
-                node = str(node)
-                text += node
-                offset += sizeof(node)
-            else:
-                node_text, node_entities = node.render(
-                    _offset=offset,
-                    _sort=False,
-                    _collect_entities=_collect_entities,
-                )
-                text += node_text
-                offset += sizeof(node_text)
-                if _collect_entities:
-                    entities.extend(node_entities)
-
-        if _collect_entities and self.type:
-            entities.insert(0, self._render_entity(offset=_offset, length=offset - _offset))
-
+        text, entities, _ = Text._render(self, _offset, _collect_entities)
         if _collect_entities and _sort:
             entities.sort(key=lambda entity: entity.offset)
-
         return text, entities
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "render" in cls.__dict__:
+            cls._render = Text._render_with_override  # type: ignore[method-assign]
+
+    def _render_with_override(
+        self,
+        offset: int,
+        collect_entities: bool,
+    ) -> tuple[str, list[MessageEntity], int]:
+        # A subclass that overrides render() keeps it when nested and in len().
+        text, entities = self.render(
+            _offset=offset,
+            _sort=False,
+            _collect_entities=collect_entities,
+        )
+        return text, entities, sizeof(text)
+
+    def _render(self, offset: int, collect_entities: bool) -> tuple[str, list[MessageEntity], int]:
+        # Each child returns its UTF-16 length, so no level re-encodes the text below it.
+        parts: list[str] = []
+        entities: list[MessageEntity] = []
+        size = 0
+
+        for node in self._body:
+            if isinstance(node, Text):
+                node_text, node_entities, node_size = node._render(offset + size, collect_entities)
+                entities.extend(node_entities)
+            else:
+                node_text = str(node)
+                node_size = sizeof(node_text)
+            parts.append(node_text)
+            size += node_size
+
+        if collect_entities and self.type:
+            entities.insert(0, self._render_entity(offset=offset, length=size))
+
+        return "".join(parts), entities, size
 
     def _render_entity(self, *, offset: int, length: int) -> MessageEntity:
         assert self.type is not None, "Node without type can't be rendered as entity"
@@ -260,8 +276,7 @@ class Text(Iterable[NodeType]):
         yield from self._body
 
     def __len__(self) -> int:
-        text, _ = self.render(_collect_entities=False)
-        return sizeof(text)
+        return self._render(0, False)[2]
 
     def __getitem__(self, item: slice) -> Text:
         if not isinstance(item, slice):
@@ -630,26 +645,36 @@ def _unparse_entities(
     offset: int | None = None,
     length: int | None = None,
 ) -> Generator[NodeType, None, None]:
-    if offset is None:
-        offset = 0
-    length = length or len(text)
-
-    for index, entity in enumerate(entities):
-        if entity.offset * 2 < offset:
-            continue
-        if entity.offset * 2 > offset:
-            yield remove_surrogates(text[offset : entity.offset * 2])
-        start = entity.offset * 2
-        offset = entity.offset * 2 + entity.length * 2
-
-        sub_entities = list(filter(lambda e: e.offset * 2 < (offset or 0), entities[index + 1 :]))
-        yield _apply_entity(
-            entity,
-            *_unparse_entities(text, sub_entities, offset=start, length=offset),
-        )
-
-    if offset < length:
-        yield remove_surrogates(text[offset:length])
+    # The same single stack pass as ``TextDecoration._unparse_entities``, building nodes.
+    pos = offset or 0
+    end = length or len(text)
+    bound: float = math.inf
+    nodes: list[NodeType] = []
+    stack: list[tuple[MessageEntity, list[NodeType], float, int, int]] = []
+    index, count = 0, len(entities)
+    while True:
+        while index < count:
+            entity = entities[index]
+            start = entity.offset * 2
+            if start >= bound:
+                break
+            index += 1
+            if start < pos:
+                continue
+            if start > pos:
+                nodes.append(remove_surrogates(text[pos:start]))
+            stop = start + entity.length * 2
+            stack.append((entity, nodes, bound, end, stop))
+            nodes = []
+            pos, end, bound = start, stop or len(text), min(bound, stop)
+        if pos < end:
+            nodes.append(remove_surrogates(text[pos:end]))
+        if not stack:
+            break
+        entity, parent, bound, end, pos = stack.pop()
+        parent.append(_apply_entity(entity, *nodes))
+        nodes = parent
+    yield from nodes
 
 
 def as_line(*items: NodeType, end: str = "\n", sep: str = "") -> Text:

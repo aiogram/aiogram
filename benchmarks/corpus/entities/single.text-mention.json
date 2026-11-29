@@ -1,0 +1,1 @@
+{"text":"hi Alice!","entities":[{"type":"text_mention","offset":3,"length":5,"user":{"id":100000001,"is_bot":false,"first_name":"Alice"}}],"html":"hi <a href=\"tg://user?id=100000001\">Alice</a>!","markdown":"hi [Alice](tg://user?id=100000001)\\!"}

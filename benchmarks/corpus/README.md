@@ -162,6 +162,23 @@ prefix = "p0"
 fields = [{ name = "id", type = "int" }, { name = "action", type = "str" }]
 ```
 
+## `entities/*.json`
+
+The entity reference corpus (3x-17): one case per file, id `entities.ref.<file stem>`, kind
+`entities`. The 4.x entity kernel (D-17) is parity-tested against it, byte for byte.
+
+```json
+{"text": "…", "entities": [{"type": "bold", "offset": 0, "length": 4}],
+ "html": "<html_decoration.unparse output>", "markdown": "<markdown_decoration.unparse output>"}
+```
+
+- Offsets and lengths are UTF-16 code units. No case splits a surrogate pair (the reference raises).
+- The outputs are what the reference aiogram renders, quirks included: an overlapping entity
+  repeats the text past its parent, and a zero-length entity at offset 0 wraps the whole text.
+- `benchmarks/record/entities.py` holds the cases and writes new ones (file + manifest entry) with
+  the aiogram of the interpreter that runs it; a pinned file whose bytes would change is an error.
+  `tests/test_corpus_entities.py` checks every case against the current tree.
+
 ## Recorded traces
 
 `traces/<id>.jsonl` (kind `trace`): the first line is `{"provenance": {…}}`, each other line one

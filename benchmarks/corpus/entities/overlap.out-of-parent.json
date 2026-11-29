@@ -1,0 +1,1 @@
+{"text":"abcdefghij","entities":[{"type":"bold","offset":0,"length":8},{"type":"italic","offset":2,"length":3},{"type":"code","offset":4,"length":6}],"html":"<b>ab<i>cd<code>efghij</code></i>fgh</b>ij","markdown":"*ab_\rcd`efghij`_\rfgh*ij"}

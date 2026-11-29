@@ -121,7 +121,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [3x-14](3x-quick-wins/3x-14-callback-data-prefix-fast-fail.md) | `CallbackData`: prefix fast-fail before split and validate | `done` | no | S | A-05 |
 | [3x-15](3x-quick-wins/3x-15-dp-update-root-filters.md) | `dp.update.filter` root filters are actually checked (and the rest of the filter-correctness bundle) | `done` | no | M | — |
 | [3x-16](3x-quick-wins/3x-16-redis-update-data.md) | Redis one-round-trip `update_data` (dropped) | `dropped` | no | — | — |
-| [3x-17](3x-quick-wins/3x-17-formatting-perf.md) | Formatting performance (`Text.render`, `_unparse_entities`) and the entity reference corpus | `todo` | no | M | A-04, A-05 |
+| [3x-17](3x-quick-wins/3x-17-formatting-perf.md) | Formatting performance (`Text.render`, `_unparse_entities`) and the entity reference corpus | `done` | no | M | A-04, A-05 |
 | [3x-18](3x-quick-wins/3x-18-unknown-union-fallback.md) | `Unknown` fallback variant for discriminated unions (optional) | `todo` | no | L | 3x-01, 3x-02, A-08, A-11 |
 | [3x-19](3x-quick-wins/3x-19-token-leak-fix.md) | Stop leaking the bot token through network/download errors (ANT-2026-4GL80S7S) | `done` | no | M | — |
 | [3x-20](3x-quick-wins/3x-20-deprecation-machinery.md) | Deprecation machinery backport (warning classes, filter, registry reader) | `todo` | no | M | A-11 |

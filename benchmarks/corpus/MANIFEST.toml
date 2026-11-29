@@ -302,6 +302,22 @@ provenance = { source = "hand", date = "2026-11-18", aiogram = "3.32.0", bot_api
 notes = "text + entities: blockquote over mention, custom emoji (surrogate pair), code, bold over HTML-special text, url."
 
 [[input]]
+id = "entities.unparse.100"
+kind = "entities"
+path = "wire/entities.unparse.100.json"
+sha256 = "ff70bf906a9a3aa9e21d8e072690c8485505bbf8d2c73e50cd640421a2e8b615"
+provenance = { source = "synthesised", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "100 entities over 10 lines with HTML-special text and a surrogate pair: per line a 9-deep nested chain (blockquote, bold, italic, ...) and a text_link that overlaps into the next line (3x-17)."
+
+[[input]]
+id = "entities.unparse.nested-100"
+kind = "entities"
+path = "wire/entities.unparse.nested-100.json"
+sha256 = "59bb2d7c2b89e36fc3c117b2623b0eb630dcebdb29af9ddf81e44c72099822eb"
+provenance = { source = "synthesised", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "One chain of 100 nested entities (entity i at offset i, length 240 - 2i) over 240 chars of HTML-special text (3x-17)."
+
+[[input]]
 id = "callback_data.filter.miss"
 kind = "callback_data"
 path = "utils/callback_data.filter.miss.toml"
@@ -565,3 +581,483 @@ status = 200
 on_3x = "ok"
 provenance = { source = "synthesised", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
 notes = "The response.getUpdates.100 slot pattern with only B-spike types: inline-query slots become callback, wide-sparse realistic, richtext text.small (40 text.small, 35 realistic, 20 callback, 5 media.large channel_post; update_id 30001..30100). Gated B batch (B-00)."
+
+[[input]]
+id = "entities.ref.plain.empty"
+kind = "entities"
+path = "entities/plain.empty.json"
+sha256 = "6ed271af1cba74b5599cd6f38411c5efd286fa29b1ba8ac1d3c30ceae794c531"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Empty text, no entities."
+
+[[input]]
+id = "entities.ref.plain.ascii"
+kind = "entities"
+path = "entities/plain.ascii.json"
+sha256 = "770ad2f80543f4456ef7e90ab3c361925fba2f6546b6ae2813995318cb642276"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Plain text, no entities."
+
+[[input]]
+id = "entities.ref.plain.html-special"
+kind = "entities"
+path = "entities/plain.html-special.json"
+sha256 = "60efcef3e87a57bf6efb860fa400a17553d285a4b41dd881ef056143feb69f7b"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "HTML-special characters outside entities."
+
+[[input]]
+id = "entities.ref.plain.markdown-special"
+kind = "entities"
+path = "entities/plain.markdown-special.json"
+sha256 = "37e32b8bc64296c18fcf2ecfa8839eae04f094367c5e2674269d070be6d95d9f"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Every MarkdownV2-special character."
+
+[[input]]
+id = "entities.ref.plain.newlines"
+kind = "entities"
+path = "entities/plain.newlines.json"
+sha256 = "3ea309694d3a6ba9502d58c094ed2d1e467536229f6b6003d128bff84abdd88a"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Newlines, a CRLF and a trailing newline."
+
+[[input]]
+id = "entities.ref.single.bold"
+kind = "entities"
+path = "entities/single.bold.json"
+sha256 = "5c1acfd991156c8d4abf10b110edbc5c1e096ae9518678b58ab758cac5f60747"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Bold in the middle."
+
+[[input]]
+id = "entities.ref.single.italic"
+kind = "entities"
+path = "entities/single.italic.json"
+sha256 = "19eb1e8f2343b1e30f7bf489b773f71749f87dea126cc234eb1fe3c33e2b6742"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Italic at the end."
+
+[[input]]
+id = "entities.ref.single.underline"
+kind = "entities"
+path = "entities/single.underline.json"
+sha256 = "b41147675ed09c55150283af70a0255daa14537f6deeb8e09f445b6258d52930"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Underline at the start."
+
+[[input]]
+id = "entities.ref.single.strikethrough"
+kind = "entities"
+path = "entities/single.strikethrough.json"
+sha256 = "d3a02d3afc6c6d0b1faf4235bdc43e83b030a9ac999f43a1289e1d0ba33a992c"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Strikethrough."
+
+[[input]]
+id = "entities.ref.single.spoiler"
+kind = "entities"
+path = "entities/single.spoiler.json"
+sha256 = "695676b314cb2d89a6bf91fa04c9525c4d6093dcdbb441802cef98ff9530c69f"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Spoiler over the whole text."
+
+[[input]]
+id = "entities.ref.single.code"
+kind = "entities"
+path = "entities/single.code.json"
+sha256 = "9b5e6d26b41dd9c0e3c522742210dab769d64bc052ef403d07b6616e64d6b49d"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Code over special characters."
+
+[[input]]
+id = "entities.ref.single.pre"
+kind = "entities"
+path = "entities/single.pre.json"
+sha256 = "4796c5b7bfe91c6b6f459b564277b5941a4507b0a9cea626441ff277e6707183"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Pre without a language."
+
+[[input]]
+id = "entities.ref.single.pre-language"
+kind = "entities"
+path = "entities/single.pre-language.json"
+sha256 = "d2cb004c9f6d759429f3b0cde22b49f9df21387ff92eec6b8d77cd3dc3f52ddf"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Pre with a language."
+
+[[input]]
+id = "entities.ref.single.pre-language-space"
+kind = "entities"
+path = "entities/single.pre-language-space.json"
+sha256 = "03640acc35cdaeb0d716370ab49a1bbdfb9debd9b769a8ec1091cdb993c28ef7"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Pre with a language holding a space: MarkdownV2 falls back to plain pre."
+
+[[input]]
+id = "entities.ref.single.text-link"
+kind = "entities"
+path = "entities/single.text-link.json"
+sha256 = "40c4317b347b4c0169c168e71cb9a999ad24f29b9d0cf2a94b7d2ca4777c5106"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Text link."
+
+[[input]]
+id = "entities.ref.single.text-link-escaping"
+kind = "entities"
+path = "entities/single.text-link-escaping.json"
+sha256 = "d44ec9b2d2a024a009f0d808ed365a650fc758b86e7790b33ca2e14803f0d49e"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Text link whose URL holds & < > \" ( ) \\ and #, which both decorations escape."
+
+[[input]]
+id = "entities.ref.single.text-mention"
+kind = "entities"
+path = "entities/single.text-mention.json"
+sha256 = "e2d0fb463ba80fb0960a4caec2e902085ce63556ea6930844fcd607fd24f9d61"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Text mention."
+
+[[input]]
+id = "entities.ref.single.custom-emoji"
+kind = "entities"
+path = "entities/single.custom-emoji.json"
+sha256 = "6dc727abfbd15a3ad3e45959940f7f755b9d3e71f55e1e2d074ae766c8904a5f"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Custom emoji over a surrogate pair."
+
+[[input]]
+id = "entities.ref.single.blockquote"
+kind = "entities"
+path = "entities/single.blockquote.json"
+sha256 = "b958b3fc548db2bfaf4b6ef9125a8c4535d7ce0a5f1bcbf37d6db86aa2d7c85e"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Blockquote, one line."
+
+[[input]]
+id = "entities.ref.single.blockquote-multiline"
+kind = "entities"
+path = "entities/single.blockquote-multiline.json"
+sha256 = "057a438061faf9eb9596de8ffabe17f2c64a67cc7c17ec3ccbd4f6258a93ae68"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Blockquote over three lines and the trailing newline."
+
+[[input]]
+id = "entities.ref.single.expandable-blockquote"
+kind = "entities"
+path = "entities/single.expandable-blockquote.json"
+sha256 = "a088d83c9605705fdc5f1b6cfe92d7922978c219423fb567c59619848e22e823"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Expandable blockquote, two lines."
+
+[[input]]
+id = "entities.ref.single.date-time"
+kind = "entities"
+path = "entities/single.date-time.json"
+sha256 = "9ef2a23284c80bb9764045ae140532d0d4d6fd89061160cba691fce8772d03d1"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Date-time without a format."
+
+[[input]]
+id = "entities.ref.single.date-time-format"
+kind = "entities"
+path = "entities/single.date-time-format.json"
+sha256 = "6f39006613784dad0370260ef7d2dee2dddb1a39f9ce9d193a02235f8eae5b17"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Date-time with a format."
+
+[[input]]
+id = "entities.ref.unchanged.all"
+kind = "entities"
+path = "entities/unchanged.all.json"
+sha256 = "679988a346759d8088bdec8fab3756637ea18672f842f9306aa776426462bee3"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Every entity type that renders as its (quoted) text."
+
+[[input]]
+id = "entities.ref.unchanged.mention-in-bold"
+kind = "entities"
+path = "entities/unchanged.mention-in-bold.json"
+sha256 = "d3c0e107736270c5f0cdaaaa6884b5d45bb50e2094ddaff93690926223978930"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Mention with a MarkdownV2-special underscore inside bold."
+
+[[input]]
+id = "entities.ref.nested.two"
+kind = "entities"
+path = "entities/nested.two.json"
+sha256 = "7949d8c052fe4dfb4646605539041c3dbf58bcf48f3c98401a2d2cb6a69fe213"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Italic inside bold."
+
+[[input]]
+id = "entities.ref.nested.three"
+kind = "entities"
+path = "entities/nested.three.json"
+sha256 = "8949845507b3a6a563ee5b1eb44bf02f14160a4d7573731b4da6ed131bdaf0c8"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Three levels, text before and after each child."
+
+[[input]]
+id = "entities.ref.nested.siblings"
+kind = "entities"
+path = "entities/nested.siblings.json"
+sha256 = "1f94b64f1964e97b62d5bd6d0166017e64a928006fee522922344a71384c76ca"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Three siblings inside one parent."
+
+[[input]]
+id = "entities.ref.nested.deep-10"
+kind = "entities"
+path = "entities/nested.deep-10.json"
+sha256 = "9d924100eb1684f7c8548b4a66c67ececa357edf0a2d1e9a564358ed4976ac9e"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Ten nested levels, each one unit in from both sides."
+
+[[input]]
+id = "entities.ref.nested.link-in-bold"
+kind = "entities"
+path = "entities/nested.link-in-bold.json"
+sha256 = "fe821dd81fdb762ae4e0ec79927dc80da44c007855b7cb8edbb3681ca022dd5e"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Text link inside bold."
+
+[[input]]
+id = "entities.ref.nested.bold-in-link"
+kind = "entities"
+path = "entities/nested.bold-in-link.json"
+sha256 = "a80b80de923c85073c1af5edb3e5f2a0e1a0559f687992504f5ab64357384d1f"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Bold inside a text link."
+
+[[input]]
+id = "entities.ref.nested.blockquote-mixed"
+kind = "entities"
+path = "entities/nested.blockquote-mixed.json"
+sha256 = "af4d6d7a1b2b73a95a7b9ab2fb7ceb7540716a73684317d99f377be169b63244"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Bold and code inside a multi-line blockquote."
+
+[[input]]
+id = "entities.ref.nested.expandable-mixed"
+kind = "entities"
+path = "entities/nested.expandable-mixed.json"
+sha256 = "652ff908b68b2b6190336d3b6eb6ad8cf65d4d3d3c3892e24d364fe8ebae2c10"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Italic over HTML-special text inside an expandable blockquote."
+
+[[input]]
+id = "entities.ref.nested.spoiler-strike"
+kind = "entities"
+path = "entities/nested.spoiler-strike.json"
+sha256 = "8b3c2b51b3fae625d4cfbec2c91cf87cbe950a057e0bf6d5e8392de279050305"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Strikethrough inside a spoiler, both at offset 0."
+
+[[input]]
+id = "entities.ref.nested.pre-in-blockquote"
+kind = "entities"
+path = "entities/nested.pre-in-blockquote.json"
+sha256 = "ce422123bb569fe26d93a24fed351f855fe86c1c4f4115c6471efe0b62f4deab"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Pre with a language inside a blockquote."
+
+[[input]]
+id = "entities.ref.same-offset.longer-first"
+kind = "entities"
+path = "entities/same-offset.longer-first.json"
+sha256 = "735a62679ea90d64bb6abf4efa6bb71d952c1f668af4d19ee4f17ea6b67678c1"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Same offset, the longer entity first."
+
+[[input]]
+id = "entities.ref.same-offset.shorter-first"
+kind = "entities"
+path = "entities/same-offset.shorter-first.json"
+sha256 = "43754d737248e240f9ffaa67195aca775ecf66f2199601ba81813c27929bfcd9"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Same offset, the shorter entity first (input order decides the parent)."
+
+[[input]]
+id = "entities.ref.same-offset.equal"
+kind = "entities"
+path = "entities/same-offset.equal.json"
+sha256 = "7dbde8bb61c87c0cf10b8675047b16c44462c5dd5d182b0a40fccd1191305eca"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Two entities with the same offset and length."
+
+[[input]]
+id = "entities.ref.same-offset.three"
+kind = "entities"
+path = "entities/same-offset.three.json"
+sha256 = "dcfa770abfc13898d06b046c0dfe0eed9679ee21ec4d5a5137d0a8c1cbce45ec"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Three entities at offset 0, longest first."
+
+[[input]]
+id = "entities.ref.same-offset.inner"
+kind = "entities"
+path = "entities/same-offset.inner.json"
+sha256 = "8ec4da6c044fdc684dffdf1bd0a4ee2517f3faefa91e8b66d9602b6c117bcbea"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Two entities at the same inner offset."
+
+[[input]]
+id = "entities.ref.same-offset.after-parent-start"
+kind = "entities"
+path = "entities/same-offset.after-parent-start.json"
+sha256 = "b7f04e9ed8296383a8cc0d4e38c7fc3e4a8b26acac4ed4376d082f06f22d2e90"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Same-offset nesting below an outer entity (the #1919 layout)."
+
+[[input]]
+id = "entities.ref.overlap.partial"
+kind = "entities"
+path = "entities/overlap.partial.json"
+sha256 = "54148948fcc2df6864d364cb3200844668b323a16b1522e4015314ac6feccbe6"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Italic starts inside bold and ends after it."
+
+[[input]]
+id = "entities.ref.overlap.chain"
+kind = "entities"
+path = "entities/overlap.chain.json"
+sha256 = "10f289f1a9889212a41e124d8c44e4b8e1064d98a25adb90a3fa06b09e2ccb7f"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Three entities each overlapping the next."
+
+[[input]]
+id = "entities.ref.overlap.out-of-parent"
+kind = "entities"
+path = "entities/overlap.out-of-parent.json"
+sha256 = "f7677fbc65308f8293bfabf07e5f709c7a1e0024c8d37bc7b7e79f36c4078fe8"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "A grandchild-level entity that runs past its parent."
+
+[[input]]
+id = "entities.ref.overlap.link-across-lines"
+kind = "entities"
+path = "entities/overlap.link-across-lines.json"
+sha256 = "5a74ccdfb41ee306bc07dbd936c7bbf122a9fe701b0146bdb1a9bbf739d05a44"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Text link overlapping the end of a blockquote."
+
+[[input]]
+id = "entities.ref.surrogate.bold-emoji"
+kind = "entities"
+path = "entities/surrogate.bold-emoji.json"
+sha256 = "fafbb21504e80ec9cce5d63aef542e82335e00717c920dc31c984588351b1844"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Bold over one emoji (a surrogate pair)."
+
+[[input]]
+id = "entities.ref.surrogate.after-emoji"
+kind = "entities"
+path = "entities/surrogate.after-emoji.json"
+sha256 = "7e50367c9c0e2760a2e51732a77a1c0c4ff016e52ec0b41653ee44816e561c90"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Entity after two emoji: UTF-16 offsets differ from str offsets."
+
+[[input]]
+id = "entities.ref.surrogate.flag"
+kind = "entities"
+path = "entities/surrogate.flag.json"
+sha256 = "4a62ed37b48aba78d94bf77e14197a4bbf8241cfaae77ca6231eb211d1bd738f"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "A flag: two regional indicators, two surrogate pairs."
+
+[[input]]
+id = "entities.ref.surrogate.zwj"
+kind = "entities"
+path = "entities/surrogate.zwj.json"
+sha256 = "ab5dbc721b51f7f2190c6aed82404a9ea03d380becc467302f9f05a83ef09e86"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "A ZWJ sequence: three surrogate pairs and two ZWJ code units."
+
+[[input]]
+id = "entities.ref.surrogate.mixed-nested"
+kind = "entities"
+path = "entities/surrogate.mixed-nested.json"
+sha256 = "d8a483dd7c3ae2ef037a1bb003088ccd3644dc7a1251d917be4eaefadef62e43"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Nested entities over BMP and non-BMP characters."
+
+[[input]]
+id = "entities.ref.surrogate.custom-emoji-in-text"
+kind = "entities"
+path = "entities/surrogate.custom-emoji-in-text.json"
+sha256 = "99da2ce66e491c0d2daf35b5705aeb4c3f140bae90ce9a87decd451c7b6a3ac8"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Custom emoji between other entities."
+
+[[input]]
+id = "entities.ref.empty.zero-length-first"
+kind = "entities"
+path = "entities/empty.zero-length-first.json"
+sha256 = "070f5daf9bf7984da56f7fd616dfac2c79a1ea4fcd5851019a1de8b59e51376b"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Zero-length entity at offset 0: the reference renders the whole text inside it and again after it (empty first node). Pinned as is."
+
+[[input]]
+id = "entities.ref.empty.zero-length-middle"
+kind = "entities"
+path = "entities/empty.zero-length-middle.json"
+sha256 = "bc4e054e5ff50d0a77dc155fb59074deae20b70757cdf7a8f612c864b747890c"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Zero-length entity inside the text: an empty element."
+
+[[input]]
+id = "entities.ref.empty.zero-length-end"
+kind = "entities"
+path = "entities/empty.zero-length-end.json"
+sha256 = "d14d57311bd6f5bd0883cf9ff5b2c8ac3e1c45750187ba302bea76834b1ea233"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Zero-length entity at the end of the text."
+
+[[input]]
+id = "entities.ref.empty.text-with-entity"
+kind = "entities"
+path = "entities/empty.text-with-entity.json"
+sha256 = "5814564c7878af08f32f7d6a68d5f1caa53fe3dffffa1d3fc063f44730b9898b"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Empty text with a zero-length entity."
+
+[[input]]
+id = "entities.ref.empty.first-text-node"
+kind = "entities"
+path = "entities/empty.first-text-node.json"
+sha256 = "b99ead27f773e904622cce98c424a3f675bcd5394882645353fb5c7194539d23"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Entity at offset 0: no text node before it."
+
+[[input]]
+id = "entities.ref.empty.whole-text"
+kind = "entities"
+path = "entities/empty.whole-text.json"
+sha256 = "a1aa6a8d3535e4ba0f62de7669ac168391c59d066fcbd5e2a009c679c5bc1585"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Entities that cover the whole text leave no text node around them."
+
+[[input]]
+id = "entities.ref.bounds.past-end"
+kind = "entities"
+path = "entities/bounds.past-end.json"
+sha256 = "3a7fc28f6bab648454d2973cd2f07f805c1d099dfcec68218878f6033aa34cff"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Entity longer than the text."
+
+[[input]]
+id = "entities.ref.bounds.unsorted"
+kind = "entities"
+path = "entities/bounds.unsorted.json"
+sha256 = "036b5f83ac891b1f4eab9b47bb5d9e8e052c83ffc88fc173a20bb2704f283e65"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Entities given out of offset order (unparse sorts them)."
+
+[[input]]
+id = "entities.ref.bounds.adjacent"
+kind = "entities"
+path = "entities/bounds.adjacent.json"
+sha256 = "34119ac67f61d83d42b7a2a0b7bf20805c5ae6561b3327373b07208939d8f17c"
+provenance = { source = "hand", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "Adjacent entities with no text between them."
