@@ -221,4 +221,3 @@ msgstr "Hodisalarni qayta ishlamasdan, faqat Bot API bilan ishlash"
 #: ../../index.rst:18
 msgid "Contents"
 msgstr "Mundarija"
-
