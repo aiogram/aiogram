@@ -27,7 +27,7 @@
 | [A-03](A-03-poison-update-decision.md) | 3.x poison-update decision record (owner sign-off) | — | no | S |
 | [A-04](A-04-pinned-corpus.md) | Pinned corpus + manifest | — | no | M |
 | [A-05](A-05-bench-harness.md) | Benchmark harness + method | A-04 | no | M |
-| [A-06](A-06-record-3x-baselines.md) | Record stock + optimised 3.x baselines | 3x-01, 3x-03, 3x-07, 3x-08, 3x-09, 3x-11, 3x-12, 3x-14, A-04, A-05 | no | S |
+| [A-06](A-06-record-3x-baselines.md) | Record stock + optimised 3.x baselines | 3x-01, 3x-03, 3x-07, 3x-09, 3x-14, A-04, A-05 | no | S |
 | [A-07](A-07-differential-framework.md) | Differential framework (venvs, manifests, poison) | A-04 | no | M |
 | [A-08](A-08-model-oracle.md) | Model oracle, 3.x side | A-04, A-07 | no | M |
 | [A-09](A-09-request-oracle.md) | Request/response oracle, 3.x side | A-04, A-07 | no | M |

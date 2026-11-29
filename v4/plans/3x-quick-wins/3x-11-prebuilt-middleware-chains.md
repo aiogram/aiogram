@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `dropped` |
 | Story | 3x — 3.x quick wins & migration baseline |
 | Target branch | `dev-3.x` |
 | Depends on | [A-05](../A-contracts/A-05-bench-harness.md), [A-10](../A-contracts/A-10-routing-oracle.md) (routing oracle, used as an invariance check), [3x-03](3x-03-magicfilter-inline.md) (rebase order) |
@@ -102,3 +102,7 @@ uv run python -m differential run --kind routing --left git:HEAD~1 --right git:H
 - Rebase after 3x-03 and before 3x-12.
 
 ## Notes
+
+- Dropped 2026-11-28, moved to 4.0 (E-02 / E-03): cached middleware chains with a topology epoch are too risky for
+  3.x users. User code can bypass the cache by mutating `_middlewares` directly or by overriding `wrap_middlewares`,
+  and free-threaded races and `bot.session` swaps add more invalidation cases.

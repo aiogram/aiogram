@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `dropped` |
 | Story | 3x — 3.x quick wins & migration baseline |
 | Target branch | `dev-3.x` |
 | Depends on | [A-04](../A-contracts/A-04-pinned-corpus.md) (corpus inputs `update.realistic`, `update.richtext`), [A-05](../A-contracts/A-05-bench-harness.md), [A-08](../A-contracts/A-08-model-oracle.md) (invariance check) |
@@ -95,3 +95,9 @@ uv run python -m differential run --kind model --left git:HEAD~1 --right git:HEA
 - Part of the "optimised 3.x" parse baseline (A-06).
 
 ## Notes
+
+- Dropped 2026-11-23: below the 10% bar. `Literal["x"]` tag fields measured −0.1% on `update.realistic`, which
+  has no tag fields, and −6.1% on `update.richtext`. They also break typing in user code: an assignment to a
+  `ChatMemberStatus` variable or a comparison with an enum member no longer type-checks, and such comparisons stop
+  narrowing the union. The `RichTextUnion` field discriminator gained nothing either (+7.1% slower, or −2.8% with
+  `union_mode="left_to_right"`), so the callable discriminator stays.

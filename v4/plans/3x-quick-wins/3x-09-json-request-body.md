@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | 3x — 3.x quick wins & migration baseline |
 | Target branch | `dev-3.x` |
 | Depends on | [A-05](../A-contracts/A-05-bench-harness.md), [A-09](../A-contracts/A-09-request-oracle.md) (request oracle, used as an invariance check) |
