@@ -7,6 +7,7 @@ and surrogate pairs.
 """
 
 import random
+from functools import partial
 
 import pytest
 
@@ -81,8 +82,9 @@ def oracle_render(node, *, _offset=0, _sort=True, _collect_entities=True):
             text += child
             offset += sizeof(child)
         else:
-            child_text, child_entities = oracle_render(
-                child,
+            # The old code called child.render(); Text.render itself was this function.
+            child_render = child.render if type(child).render is not Text.render else None
+            child_text, child_entities = (child_render or partial(oracle_render, child))(
                 _offset=offset,
                 _sort=False,
                 _collect_entities=_collect_entities,
@@ -195,3 +197,26 @@ def test_negative_offset_is_skipped_as_before():
     assert (
         Text.from_entities(text, entities).as_pretty_string() == expected_node.as_pretty_string()
     )
+
+
+class Delegating(Text):
+    def render(self, **kwargs):
+        return Text("hello", formatting.Bold("!")).render(**kwargs)
+
+
+class Extending(formatting.Bold):
+    def render(self, **kwargs):
+        text, entities = super().render(**kwargs)
+        return text.upper(), entities
+
+
+class ExtendingChild(Extending):
+    pass
+
+
+@pytest.mark.parametrize("node", [Delegating(), Extending("ab😀"), ExtendingChild("cd")])
+def test_render_override_is_kept_when_nested(node):
+    for tree in (Text("x", node, "y"), formatting.Italic(node)):
+        assert tree.render() == oracle_render(tree)
+        assert len(tree) == sizeof(oracle_render(tree)[0])
+    assert len(node) == sizeof(node.render()[0])

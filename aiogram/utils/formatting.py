@@ -66,10 +66,28 @@ class Text(Iterable[NodeType]):
 
         :return:
         """
-        text, entities, _ = self._render(_offset, _collect_entities)
+        text, entities, _ = Text._render(self, _offset, _collect_entities)
         if _collect_entities and _sort:
             entities.sort(key=lambda entity: entity.offset)
         return text, entities
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "render" in cls.__dict__:
+            cls._render = Text._render_with_override  # type: ignore[method-assign]
+
+    def _render_with_override(
+        self,
+        offset: int,
+        collect_entities: bool,
+    ) -> tuple[str, list[MessageEntity], int]:
+        # A subclass that overrides render() keeps it when nested and in len().
+        text, entities = self.render(
+            _offset=offset,
+            _sort=False,
+            _collect_entities=collect_entities,
+        )
+        return text, entities, sizeof(text)
 
     def _render(self, offset: int, collect_entities: bool) -> tuple[str, list[MessageEntity], int]:
         # Each child returns its UTF-16 length, so no level re-encodes the text below it.
