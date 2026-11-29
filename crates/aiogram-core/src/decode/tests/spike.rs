@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use super::corpus::{corpus, json_keys};
 use crate::decode::{
-    ColdField, Decode, Decoded, ErrorKind, Event, Item, Kind, Meta, Options, Response, Site, Table,
-    UnknownMember, bit, cold_get, decode_response, decode_update, decode_updates, event,
+    ColdField, Decode, Decoded, ErrorKind, Event, Field, Item, Kind, Meta, Options, Response, Site,
+    Table, UnknownMember, bit, cold_get, decode_response, decode_update, decode_updates, event,
 };
 use crate::generated::TABLES;
 use crate::generated::enums::{ChatType, MessageEntityType};
@@ -702,6 +702,21 @@ fn tables_are_consistent() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn field_new_keeps_its_arguments() {
+    // the tables call it in const context only: this is its one runtime call
+    let field = std::hint::black_box(Field::new)("date", Kind::UnixTime, true, false);
+    assert_eq!(
+        field,
+        Field {
+            wire: "date",
+            kind: Kind::UnixTime,
+            required: true,
+            cold: false,
+        }
+    );
 }
 
 fn bits<T: Decode>() -> (usize, usize) {
