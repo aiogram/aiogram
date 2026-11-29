@@ -133,15 +133,21 @@ def test_submodules_match_stubs():
     assert SUBMODULES  # the glob found the stubs
 
 
+# submodules whose classes claim a public module instead (B-05: the spike views are
+# `aiogram.types` classes, its decode error an `aiogram.exceptions` one)
+PUBLIC_HOMES = {"views": ("aiogram.types",), "decode": ("aiogram.exceptions",)}
+
+
 @pytest.mark.parametrize("name", SUBMODULES)
 def test_submodule_imports_in_fresh_process(name: str):
     names = stub_names(name)
     module = f"aiogram._core.{name}"
+    homes = (module, *PUBLIC_HOMES.get(name, ()))
     run_python(
         f"import sys; from {module} import {', '.join(names)}; "
         f"m = sys.modules[{module!r}]; assert m.__name__ == {module!r}; "
         f"import importlib.util; assert importlib.util.find_spec({module!r}).name == {module!r}; "
-        f"assert all(getattr(m, n).__module__ == {module!r} for n in {names!r}); "
+        f"assert all(getattr(m, n).__module__ in {homes!r} for n in {names!r}); "
         f"assert not {FREE_THREADED} or not sys._is_gil_enabled()"
     )
 
@@ -152,3 +158,15 @@ def test_bump_from_pre_release_needs_explicit_version(tmp_path, monkeypatch: pyt
     monkeypatch.setattr(bump_version, "META", meta)
     with pytest.raises(ValueError, match="is a pre-release"):
         bump_version.bump_version("patch")
+
+
+def test_no_freelist_on_core_classes():
+    # pyo3 0.30 reuses a freelist object without `PyObject_GC_Track`: a cycle through a reused
+    # instance of a GC class (any class with `__traverse__`) is never collected (B-05)
+    hits = [
+        f"{path.relative_to(ROOT)}:{n}"
+        for path in (ROOT / "crates" / "aiogram-core" / "src").rglob("*.rs")
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if "freelist" in line and not line.lstrip().startswith("//")
+    ]
+    assert hits == []

@@ -11,9 +11,75 @@ workload needs which.
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 from benchmarks.adapters.aiogram3 import *  # noqa: F403  the A-05 cases run on the 3.x API
+from benchmarks.harness import Missing
+
+from aiogram import F
+
+try:
+    _native: Any = importlib.import_module("aiogram._core.decode")
+except ImportError:  # a tree without the spike: every gate workload stays `missing`
+    _native = None
+
+
+def _decode_update(raw: bytes) -> Any:
+    """B-05: one update body to its view. 3.x's decode path ends in the ``event_type`` lookup;
+    the native counterpart is ``routing_keys()``, which the router reads (a superset of it)."""
+    update = _native.decode_update(raw)
+    update.routing_keys()
+    return update
+
+
+class _Response(NamedTuple):
+    """The batch as the cases walk it (``result[0].message``, as on 3.x's ``Response``)."""
+
+    result: tuple[Any, ...]
+
+
+def _response_decoder(method: str, status: int) -> Callable[[str], Any]:
+    """B-05: the ``getUpdates`` response path; other methods are B-09's (``missing``)."""
+    if method != "getUpdates" or status != 200:  # noqa: PLR2004  the HTTP status of an ok body
+        raise Missing(f"response_decoder: {method} {status} is B-09")
+    decode = _native.decode_updates_response
+    return lambda content: _Response(decode(content.encode()))
+
+
+def _materialise(view: Any) -> Any:
+    """Read every getter of the tree once (opaque fields raise ``NotImplementedError``)."""
+    seen = [view]
+    while seen:
+        obj = seen.pop()
+        for name, attr in vars(type(obj)).items():
+            if not hasattr(attr, "__get__") or name.startswith("_") or name in {"raw", "raw_json"}:
+                continue
+            try:
+                value = getattr(obj, name)
+            except NotImplementedError:
+                continue
+            if isinstance(value, tuple):
+                seen.extend(
+                    v for row in value for v in (row if isinstance(row, tuple) else (row,))
+                )
+            elif type(value).__module__ == "aiogram.types":
+                seen.append(value)
+    return view
+
 
 GATE: dict[str, Callable[..., Any]] = {}
+GATE |= (
+    {}
+    if _native is None
+    else {
+        "decode_update": _decode_update,
+        "response_decoder": _response_decoder,
+        "materialise": _materialise,
+        # `.raw` is the received tree as a fresh dict (D108), the counterpart of 3.x's dump
+        "raw_and_dict": lambda update: (update, update.raw),
+        # the magic filter is framework code, the same on both sides; it reads the view's getters
+        "text_eq_resolver": lambda value: (F.message.text == value).resolve,
+    }
+)

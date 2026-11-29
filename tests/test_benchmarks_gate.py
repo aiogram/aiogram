@@ -1,6 +1,7 @@
 """The B gate side of the benchmark harness (B-02): gate.toml workloads, the 4.0 adapter, the
 warm-up, the memory estimator and the run record."""
 
+import gc
 import importlib.util
 import io
 import json
@@ -24,6 +25,7 @@ from benchmarks.adapters import aiogram3, aiogram4  # noqa: E402
 from benchmarks.cases import gate  # noqa: E402
 from benchmarks.harness import (  # noqa: E402
     REGISTRY,
+    Missing,
     NotApplicable,
     Registry,
     Settings,
@@ -681,3 +683,76 @@ def test_cli_run_out_auto_and_ref(tmp_path, monkeypatch):
     assert doc["env"]["ref"] == "v4-baseline/x"
     assert len(doc["env"]["harness"]["git"]["commit"]) == 40
     assert doc["settings"]["adapter"] == "auto"
+
+
+# -- B-05: the native hooks -------------------------------------------------------------------
+
+
+B05_RUNS = [
+    "parse.update.realistic",
+    "parse.response.getUpdates.100.spike",
+    "access.first.update.realistic",
+    "access.first.update.text.small",
+    "access.warm.update.realistic",
+    "access.warm.update.text.small",
+    "access.filter.magic",
+]
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+@pytest.mark.parametrize("case", B05_RUNS)
+def test_b05_hooks_run_their_workloads(case):
+    side = local("aiogram4")
+    try:
+        assert side.call("prepare", case=case, variant={})["status"] == "ok"
+        assert side.call("sample") > 0
+        side.call("finish")
+    finally:
+        side.close()
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+def test_b05_hooks():
+    raw = (ROOT / "benchmarks/corpus/wire/update.realistic.json").read_bytes()
+    update = aiogram4.GATE["decode_update"](raw)
+    assert aiogram4.GATE["materialise"](update) is update
+    # the walk went down the tree: the message and its children hold their cached children
+    message = update.message
+    # type + date, chat, from_user, reply_to_message, quote, photo, caption, its entities, markup
+    assert len(gc.get_referents(message)) == 10
+    assert len(gc.get_referents(message.caption_entities[0])) >= 1
+    assert len(gc.get_referents(message.reply_markup.inline_keyboard[0][0])) > 1
+    kept, tree = aiogram4.GATE["raw_and_dict"](update)
+    assert kept is update
+    assert tree == json.loads(raw)
+    assert aiogram4.GATE["text_eq_resolver"]("x")(update) is False
+    body = (ROOT / "benchmarks/corpus/wire/response.getUpdates.100.spike.json").read_text()
+    batch = aiogram4.GATE["response_decoder"]("getUpdates", 200)(body)
+    assert (
+        batch.result[0].message.chat.id == json.loads(body)["result"][0]["message"]["chat"]["id"]
+    )
+    with pytest.raises(Missing, match="sendMessage 200 is B-09"):
+        aiogram4.GATE["response_decoder"]("sendMessage", 200)
+
+
+def test_report_warns_about_a_debug_core():
+    run_doc = {
+        "kind": "run",
+        "env": {**_env(), "extra": {"core": {"profile": "debug"}}},
+        "results": [],
+    }
+    out = io.StringIO()
+    report([run_doc], out)
+    assert "warning: run: aiogram._core is a debug build" in out.getvalue()
+    compare = {
+        "kind": "compare",
+        "env": {"base": {**_env(), "extra": {"core": None}}, "head": run_doc["env"]},
+        "results": [],
+    }
+    out = io.StringIO()
+    report([compare], out)
+    assert out.getvalue().count("warning:") == 1
+    assert "warning: head:" in out.getvalue()
+    out = io.StringIO()
+    report([{**run_doc, "env": _env()}], out)
+    assert "warning" not in out.getvalue()

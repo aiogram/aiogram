@@ -323,8 +323,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - A new native group = one Rust `mod` with `pub fn register(&Bound<PyModule>)` + one
   `register_submodule(m, "<name>", <name>::register)` line in `lib.rs` + one `aiogram/_core/<name>.pyi` (with
   `__all__`, and `from . import <name> as <name>` in `__init__.pyi`). Its classes get
-  `#[pyclass(module = "aiogram._core.<name>")]`. Nothing else: `test_build.py` derives the submodule list from the
-  stub files and imports each in a fresh process. Consumers import names directly
+  `#[pyclass(module = "aiogram._core.<name>")]`, unless they claim a public module (the B-05 views:
+  `aiogram.types`; list it in `PUBLIC_HOMES` in `test_build.py`). Nothing else: `test_build.py` derives the
+  submodule list from the stub files and imports each in a fresh process. Consumers import names directly
   (`from aiogram._core.<name> import X`); the root holds no flat aliases.
 - Converter core (PD-36, F-08 plan-10): `aiogram/utils/converters.py` is the public, stdlib-only declaration API
   (`field`, `Key`, `Discriminator`, `Converter`, ready-made converters, `ConversionError`); `aiogram/utils/_converters.py`
@@ -363,6 +364,19 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     there, so `decode::event` (the first entry, else the first unknown key) is `event_type` / `event`.
   - Every table is in `generated::TABLES`. A new type is added there, or the reserved-name (D109) and table checks
     skip it.
+- Python views (B-05): `crates/aiogram-core/src/views/`, hand-written (not a C-18 golden).
+  - A view is `View<T>`: a `Node<T>` (the document's `Arc<Doc>` plus a pointer into its immutable tree), the bot and
+    a sparse cache of `PySlot`s (`AtomicPtr`, compare-and-set publish). A slot exists per set bit of
+    `present & CACHED`, so a getter's field id must be its table id. `tests/test_core/test_views.py` reads every
+    getter of a kitchen-sink update and compares each with the 3.x pydantic model, which catches a wrong id.
+  - `views/types/message.rs` (123 getters) was written once by a script over the `MESSAGE` table and is
+    maintained by hand now. Don't put a macro call inside a `#[pymethods]` block: pyo3 reads the block before
+    the macro expands, so the getters it would produce are missing.
+  - pyo3 0.30 facts measured there: `__getattr__` costs every attribute hit about 3.5 ns (it replaces
+    `tp_getattro`); `freelist` reuses an object without `PyObject_GC_Track`, so a GC class must not use it (a
+    cycle through a reused view leaks; `test_build.py` rejects `freelist` in the crate); `gc.get_referents(obj)` lists the heap type first.
+  - Calling `tp_clear` from a test goes through `ctypes.PYFUNCTYPE`: `CFUNCTYPE` releases the GIL, and the clear
+    then segfaults.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.

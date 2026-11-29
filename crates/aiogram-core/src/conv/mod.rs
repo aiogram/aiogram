@@ -24,7 +24,7 @@ mod flat;
 pub(crate) mod ir;
 mod json;
 pub(crate) mod model;
-mod native;
+pub(crate) mod native;
 mod scalars;
 mod schema;
 mod walk;

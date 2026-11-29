@@ -5,6 +5,7 @@ mod alloc_stats;
 mod conv;
 mod decode;
 mod generated;
+mod views;
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -39,7 +40,9 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     #[cfg(feature = "alloc-stats")]
     alloc_stats::register(m)?;
     // one line per native group; its stub is `aiogram/_core/<name>.pyi` (AGENTS.md)
-    register_submodule(m, "conv", conv::register)
+    register_submodule(m, "conv", conv::register)?;
+    register_submodule(m, "decode", views::decode::register)?;
+    register_submodule(m, "views", views::register)
 }
 
 /// Adds the native submodule `<parent>.<name>`, filled by `fill`.
