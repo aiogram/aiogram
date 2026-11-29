@@ -1,5 +1,7 @@
 //! `aiogram._core`: the native core of aiogram.
 
+#[cfg(feature = "alloc-stats")]
+mod alloc_stats;
 mod conv;
 mod decode;
 mod generated;
@@ -33,6 +35,9 @@ fn py_build_info(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", VERSION)?;
     m.add_function(wrap_pyfunction!(py_build_info, m)?)?;
+    // bench builds only: private, not in the stub (the default build lacks them)
+    #[cfg(feature = "alloc-stats")]
+    alloc_stats::register(m)?;
     // one line per native group; its stub is `aiogram/_core/<name>.pyi` (AGENTS.md)
     register_submodule(m, "conv", conv::register)
 }

@@ -6,6 +6,10 @@ side's installed aiogram is imported and the repository root never shadows it.
 
 ``worker.py --rss <case> <variant-json> <n>`` is the fresh-subprocess RSS probe: it builds the
 case, retains ``n`` objects and prints one JSON reading.
+
+Before every sample set, ``prepare`` makes ``Settings.round_trips`` HTTP round-trips through the
+side's aiohttp session against a fake Bot API in this process (gate.toml ``[protocol.warmup]``,
+01 §5.6 "20 real requests"), then the case's own warm-up calls.
 """
 
 from __future__ import annotations
@@ -34,6 +38,8 @@ from benchmarks.harness import (
     Case,
     Corpus,
     Ctx,
+    Missing,
+    NotApplicable,
     Registry,
     Settings,
     calibrate,
@@ -41,6 +47,13 @@ from benchmarks.harness import (
     make_timer,
     process_env,
 )
+
+POOL = 1_000  # fresh kind: objects made (untimed) per timed pass
+WARMUP_METHODS = ("sendMessage", "getUpdates")
+WARMUP_RESPONSES = {
+    "sendMessage": "response.sendMessage",
+    "getUpdates": "response.getUpdates.100.spike",
+}
 
 
 def new_loop(name: str) -> tuple[str, asyncio.AbstractEventLoop]:
@@ -55,10 +68,10 @@ def new_loop(name: str) -> tuple[str, asyncio.AbstractEventLoop]:
     return "asyncio", asyncio.new_event_loop()
 
 
-def load_adapter() -> Any:
+def load_adapter(name: str = "auto") -> Any:
     from benchmarks.adapters import load
 
-    return load()
+    return load(name)
 
 
 class Worker:
@@ -72,6 +85,7 @@ class Worker:
         self.settings = Settings()
         self.loop_name, self.loop = "asyncio", None
         self.adapter: Any = None
+        self.api: tuple[Any, Any, Any] | None = None  # (bot, close server, methods) for warm-up
         self._reset()
 
     def _reset(self) -> None:
@@ -81,7 +95,9 @@ class Worker:
         self.timer: Any = None
         self.loops = 0
         self.warmed = False
+        self.round_trips = 0
         self.last_rss: dict[str, Any] | None = None
+        self.rss_queue: list[tuple[dict[str, Any], dict[str, Any]]] = []
 
     # -- protocol operations -------------------------------------------------------------------
 
@@ -89,10 +105,17 @@ class Worker:
         self.settings = Settings(**settings)
         self.loop_name, self.loop = new_loop(self.settings.loop)
         asyncio.set_event_loop(self.loop)
-        self.adapter = load_adapter()
-        return process_env(self.loop_name, self.corpus)
+        self.adapter = load_adapter(self.settings.adapter)
+        env = process_env(self.loop_name, self.corpus)
+        env["adapter"] = self.adapter.__name__.rsplit(".", 1)[-1]
+        return env
 
     def op_close(self) -> None:
+        if self.api is not None and self.loop is not None:
+            bot, close_server, _ = self.api
+            self.loop.run_until_complete(bot.session.close())
+            self.loop.run_until_complete(close_server())
+            self.api = None
         if self.loop is not None:
             self.loop.close()
             asyncio.set_event_loop(None)
@@ -107,53 +130,95 @@ class Worker:
             return {"status": "missing"}
         self.case = self.registry[case]
         self.ctx = Ctx(self.corpus, self.adapter, self.loop, variant)
-        self.body = self.case.setup(self.ctx)
+        meta = self.case.meta
+        try:
+            self.body = self.case.setup(self.ctx)
+        except (Missing, NotApplicable) as e:
+            status = "missing" if isinstance(e, Missing) else "n/a"
+            gate_inputs = meta.get("gate", {}).get("inputs", [])
+            fixtures = [{"id": i["id"], "sha256": i["sha256"]} for i in gate_inputs]
+            self.case = None
+            return {"status": status, "reason": str(e), "fixtures": fixtures, **meta}
         fixtures = [self.ctx.fixtures[i] for i in sorted(self.ctx.fixtures)]
+        warmup = self._warm_up()
+        common = {"status": "ok", "fixtures": fixtures, "warmup": warmup, **meta}
         if self.case.kind == "rss":  # sampled in fresh subprocesses; warm for tracemalloc only
             for _ in range(self.settings.warmup):
                 self.body()
             self.warmed = True
-            return {
-                "status": "ok",
-                "kind": "rss",
-                "unit": "B",
-                "loops": self.case.n,
-                "fixtures": fixtures,
-            }
+            return {**common, "kind": "rss", "unit": "B", "loops": self.case.n}
+        if self.case.kind == "fresh":
+            make, read = self.body
+            for _ in range(self.settings.warmup):
+                read(make())
+            self.warmed = True
+            return {**common, "kind": "fresh", "unit": "us", "loops": 0}
         self.timer = make_timer(self.body, self.loop)
-        self.timer(self.settings.warmup)  # the "20 real calls first" rule; B-02 asserts on it
+        self.timer(self.settings.warmup)  # the A-05 "20 calls first" rule
         self.warmed = True
         if self.case.kind == "sustained" or self.settings.gc:
-            return {
-                "status": "ok",
-                "kind": "sustained",
-                "unit": "us",
-                "loops": 0,
-                "fixtures": fixtures,
-            }
+            return {**common, "kind": "sustained", "unit": "us", "loops": 0}
         self.loops = calibrate(self.timer, self.settings.min_sample_s)
-        return {
-            "status": "ok",
-            "kind": "time",
-            "unit": "us",
-            "loops": self.loops,
-            "fixtures": fixtures,
-        }
+        return {**common, "kind": "time", "unit": "us", "loops": self.loops}
+
+    def _warm_up(self) -> dict[str, Any]:
+        """``round_trips`` requests through the side's Bot session, alternating the methods."""
+        assert self.loop is not None
+        if self.api is None:
+            responses = {m: self.corpus.bytes(i) for m, i in WARMUP_RESPONSES.items()}
+            base_url, close_server = self.loop.run_until_complete(self.adapter.fake_api(responses))
+            bot = self.adapter.api_bot(base_url, {})
+            requests = [
+                self.adapter.build_method(
+                    {"method": "sendMessage", "params": {"chat_id": 1, "text": "warm"}}, None
+                ),
+                self.adapter.build_method({"method": "getUpdates"}, None),
+            ]
+            self.api = (bot, close_server, requests)
+        bot, _, requests = self.api
+
+        async def round_trips() -> None:
+            for i in range(self.settings.round_trips):
+                await bot(requests[i % len(requests)])
+                self.round_trips += 1
+
+        self.loop.run_until_complete(round_trips())
+        return {"round_trips": self.round_trips, "methods": list(WARMUP_METHODS)}
 
     def op_sample(self) -> float:
         assert self.case is not None and self.warmed, "sample before warm-up"
+        assert self.round_trips == self.settings.round_trips, "sample before the API warm-up"
         if self.case.kind == "rss":
             return self._rss_sample()
+        if self.case.kind == "fresh":
+            return gc_off(self._fresh_sample)
         return gc_off(lambda: self.timer(self.loops)) / self.loops * 1e6
+
+    def _fresh_sample(self) -> float:
+        """µs per ``read(obj)``, one read per freshly made object, pools of POOL made untimed."""
+        make, read = self.body
+        clock = time.perf_counter
+        elapsed, reads = 0.0, 0
+        while elapsed < self.settings.min_sample_s:
+            pool = [make() for _ in range(POOL)]
+            started = clock()
+            for obj in pool:
+                read(obj)
+            elapsed += clock() - started
+            reads += POOL
+            del pool
+        self.loops = reads
+        return elapsed / reads * 1e6
 
     def op_sustained(self) -> dict[str, Any]:
         """GC on, loop for ``duration_s``: one throughput sample and RSS reading per interval."""
         assert self.case is not None and self.warmed, "sample before warm-up"
         gc.enable()
-        end = time.perf_counter() + self.settings.duration_s
+        duration = self.case.duration_s or self.settings.duration_s
+        interval = self.case.interval_s or self.settings.interval_s
+        end = time.perf_counter() + duration
         samples, series = [], []
         source = None
-        interval = self.settings.interval_s
         batch = 1  # calls between clock checks: about 1/20 of an interval once known
         while time.perf_counter() < end:
             iterations, started = 0, time.perf_counter()
@@ -169,16 +234,15 @@ class Worker:
             series.append(memory.rss_value(reading))
         known = [v for v in series if v is not None]
         drift = (known[-1] - known[0]) / known[0] if len(known) > 1 and known[0] else None
-        return {
-            "samples": samples,
-            "sustained": {
-                "duration_s": self.settings.duration_s,
-                "interval_s": self.settings.interval_s,
-                "rss": series,
-                "rss_source": source,
-                "rss_drift": drift,
-            },
+        sustained: dict[str, Any] = {
+            "duration_s": duration,
+            "interval_s": interval,
+            "rss": series,
+            "rss_source": source,
+            "rss_drift": drift,
         }
+        sustained.update(growth_check(series, interval, self.case.meta))
+        return {"samples": samples, "sustained": sustained}
 
     def op_finish(self) -> dict[str, Any]:
         """Per-case extras (tracemalloc, last RSS probe), then the case's cleanups."""
@@ -201,22 +265,76 @@ class Worker:
     # -- fresh-subprocess RSS ------------------------------------------------------------------
 
     def _rss_sample(self) -> float:
-        """(RSS with n retained objects - RSS with none) / n, each from a fresh subprocess."""
+        """(RSS with n retained objects - RSS with none) / n, each from a fresh subprocess.
+
+        A ``parallel`` case starts every sample's pair at once on its first sample.
+        """
         assert self.case is not None and self.ctx is not None
-        variant = json.dumps(self.ctx.variant)
-        args = [sys.executable, "-I", __file__, "--rss", self.case.id, variant]
-        settings = json.dumps(asdict(self.settings))
-        readings = []
-        for n in (0, self.case.n):
-            out = subprocess.run(
-                [*args, str(n), settings], capture_output=True, text=True, check=True
-            )
-            readings.append(json.loads(out.stdout))
-        base, full = readings
-        self.last_rss = {"n": self.case.n, "source": full["source"], "empty": base, "full": full}
-        if memory.rss_value(full) is None:
-            return float("nan")
-        return (memory.rss_value(full) - memory.rss_value(base)) / self.case.n
+        if not self.rss_queue:
+            pairs = self.settings.repeats if self.case.parallel else 1
+            procs = [self._rss_child(n) for _ in range(pairs) for n in (0, self.case.n)]
+            try:
+                readings = [self._rss_reading(p) for p in procs]
+            finally:  # one probe failed: stop the others, they hold 100k objects each
+                for proc in procs:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait()
+            self.rss_queue = list(zip(readings[::2], readings[1::2], strict=True))
+        base, full = self.rss_queue.pop(0)
+        n = self.case.n
+        alloc = None
+        if full["alloc_stats"] is not None and base["alloc_stats"] is not None:
+            alloc = (full["alloc_stats"][0] - base["alloc_stats"][0]) / n
+        self.last_rss = {
+            "n": n,
+            "source": full["source"],
+            "empty": base,
+            "full": full,
+            "alloc_stats_per_object": alloc,
+        }
+        return per_object(memory.rss_value(full), memory.rss_value(base), n)
+
+    def _rss_child(self, n: int) -> subprocess.Popen[str]:
+        assert self.case is not None and self.ctx is not None
+        args = [
+            sys.executable,
+            "-I",
+            __file__,
+            "--rss",
+            self.case.id,
+            json.dumps(self.ctx.variant),
+        ]
+        return subprocess.Popen(
+            [*args, str(n), json.dumps(asdict(self.settings))], stdout=subprocess.PIPE, text=True
+        )
+
+    @staticmethod
+    def _rss_reading(proc: subprocess.Popen[str]) -> dict[str, Any]:
+        out, _ = proc.communicate()
+        if proc.returncode:
+            msg = f"RSS probe exited with {proc.returncode}"
+            raise RuntimeError(msg)
+        return json.loads(out)  # type: ignore[no-any-return]
+
+
+def growth_check(
+    series: list[int | None], interval_s: float, meta: dict[str, Any]
+) -> dict[str, Any]:
+    """gate memory.sustained-gc: growth over the last ``window_s``, against ``growth_max``."""
+    threshold = (meta.get("gate") or {}).get("threshold") or {}
+    if "growth_max" not in threshold:
+        return {}
+    growth = memory.growth(series, interval_s, threshold["window_s"])
+    passed = growth["growth"] is not None and growth["growth"] <= threshold["growth_max"]
+    return {**growth, "growth_pass": passed}
+
+
+def per_object(full: int | None, empty: int | None, n: int) -> float:
+    """The R04 estimator: (footprint with n retained - empty footprint) / n; nan if unreadable."""
+    if full is None or empty is None:
+        return float("nan")
+    return (full - empty) / n
 
 
 def rss_child(case_id: str, variant: dict[str, str], n: int, settings: dict[str, Any]) -> None:
@@ -224,7 +342,8 @@ def rss_child(case_id: str, variant: dict[str, str], n: int, settings: dict[str,
     worker.op_init(settings)
     case = worker.registry[case_id]
     produce = case.setup(Ctx(worker.corpus, worker.adapter, worker.loop, variant))
-    produce()  # same imports and lazy initialisation in the empty baseline
+    if case.prime:
+        produce()  # same imports and lazy initialisation in the empty baseline
     retained = [produce() for _ in range(n)]
     gc.collect()
     reading = memory.rss()
@@ -244,6 +363,7 @@ def serve() -> None:
             reply = {"error": f"{type(e).__name__}: {e}"}
         out.write(json.dumps(reply) + "\n")
         out.flush()
+    worker.op_close()  # stdin closed: the driver is done (closes the warm-up session)
 
 
 if __name__ == "__main__":

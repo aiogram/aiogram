@@ -103,6 +103,8 @@ Suite strategy (4.0, D88):
 - Token safety: assert with `tests/token_safety.py` (`FAKE_TOKEN`, `assert_token_absent`). `raise ... from None`
   inside `except` still sets `__context__` (only suppressed), so the helper walks the chain a traceback prints, not
   `__context__` / `.original`, which hold the raw aiohttp error by design.
+- The CI test matrix includes Windows: an expected path string written with `/` fails there against code that uses
+  `os.sep` or `str(Path)`. Build expected paths with `os.sep` / `Path` (B-02's `test_redact_paths`).
 - `aresponses` intercepts every host, `127.0.0.1` included: a test that needs a real unreachable hop (a redirect to
   a closed port) uses `aiohttp.test_utils.TestServer` without the `aresponses` fixture.
 - `aiogram.test` deep-copies worlds, including their FSM storage (`tests/test_testing/test_world.py`). A
@@ -199,6 +201,19 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   in `benchmarks/README.md`. Cases are keyed by corpus ids and reach aiogram only through
   `benchmarks/adapters/aiogram3.py`. `compare` caches exported trees and venvs per sha in the gitignored `.benchmarks/`
   (delete it to rebuild), and `make bench` runs every case (about 10 minutes).
+- B gate side (B-02): `benchmarks/cases/gate.py` registers one case per `gate.toml` workload, which calls only the
+  adapter's `GATE` hooks. A spike plan registers a native workload by adding its hook to `adapters/aiogram4.py`
+  `GATE`; never let a 3.x function stand in there, since an absent hook is what reports `missing`. `adapters.load()`
+  picks `aiogram4` by `find_spec("aiogram._core")`, because dev-4.x still reports a 3.x `__version__`.
+- `make bench` builds with the `alloc-stats` cargo feature (a counting `#[global_allocator]`, `_core._alloc_stats()`),
+  and a plain `uv run` afterwards rebuilds the extension without it: use `uv run --no-sync`. The feature replaces the
+  test-only allocator of `decode/tests/alloc.rs` (two global allocators can't coexist), so run
+  `cargo test -p aiogram-core --features alloc-stats` too after touching either.
+- RSS self-checks retain written bytes (`b"x" * n`): zero pages are not resident and read 0. On macOS, uv's
+  CPython 3.15 keeps a freed 100 MB block in `phys_footprint` (Homebrew's 3.14 releases it), so a probe that
+  allocates and frees a large block before the measured one reads near 0.
+  Below pydantic 2.11 `import aiogram` alone is ~500 MB RSS, and two fresh children differ by ±6.5 MB: the
+  self-check test skips there (lowest-direct-deps CI job).
 - The bench builds every `routing/*.toml` topology, and its adapter knows only `command`, `text_eq` and `pass`. A
   topology using any other kind (all the A-10 oracle scenarios) carries `bench = false`;
   `tests/test_differential_routing.py` enforces both sides. The PR CI does not run the bench, so a missed key only
