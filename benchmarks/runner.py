@@ -445,7 +445,8 @@ def report(docs: list[dict[str, Any]], out: TextIO) -> None:
 
 def _warn_build(doc: dict[str, Any], out: TextIO) -> None:
     """A side measured on a non-release ``_core`` (``make dev`` leaves a debug one in place)."""
-    envs = {"run": doc["env"]} if doc["kind"] == "run" else doc["env"]
+    env = doc.get("env") or {}
+    envs = {"run": env} if doc["kind"] == "run" else env
     for side, env in envs.items():
         profile = ((env.get("extra") or {}).get("core") or {}).get("profile", "release")
         if profile != "release":
