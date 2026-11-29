@@ -51,6 +51,14 @@ make lint
 uv run pytest tests
 ```
 
+While a merge is in progress, `make lint` fails `check-merge-conflict` on RST heading underlines of exactly seven
+`=`: commit the resolved merge, then lint.
+
+The "Tests (lowest direct deps)" job runs mypy against the dependency floors, and it can reject what a local mypy accepts
+at the same versions (F-06: no `isinstance` narrowing of `Redis | RedisCluster`). There, a scoped
+`# type: ignore[<code>,unused-ignore]` passes in both environments. A local `uv sync --resolution lowest-direct`
+rewrites `uv.lock`: restore it afterwards.
+
 The CI test jobs sync with `--no-group dev`, but your local `.venv` has the `dev` group: a test that imports a dev-only
 package (PyYAML, for one) passes locally and fails in CI with `ModuleNotFoundError`. Import only runtime, extra or
 `test`-group packages in `tests/`.
@@ -114,6 +122,14 @@ Suite strategy (4.0, D88):
 - `tests/test_fsm/storage/test_storages.py::TestStorages` also runs on `MinimalStorage` (`tests/conftest.py`), a
   storage with only the abstract `BaseStorage` methods: a new non-abstract `BaseStorage` method needs a fallback that
   passes there, and a new shared case must not rely on a built-in storage's extras.
+
+- Redis storage (F-06): `tests/test_fsm/storage/test_redis.py` counts round trips by wrapping
+  `AbstractConnection.send_packed_command` (warm the client first: a new connection's handshake is a send too).
+  `--redis-cluster redis://<node>` runs the cluster test, which CI skips; for a local cluster, run three
+  `redis-server --cluster-enabled yes` in one container (1:1 port mapping) and `redis-cli --cluster create`. redis-py
+  7.4's `RedisCluster` itself emits a `lib_name` `DeprecationWarning`, so that test filters it. The single-loop
+  binding (PD-09) is per client (`_CLIENT_LOOPS`), shared with `create_isolation()`, and released by `close()`.
+  Never point `--redis` at a server you don't own: the fixture runs `flushdb()`.
 
 `MockedSession` builds the JSON wire envelope and runs it through `BaseSession.check_response`, so unit tests keep
 exercising the real error mapping (`TelegramBadRequest`, `TelegramRetryAfter`, ...). Its model-layer dependencies are

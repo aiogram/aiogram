@@ -1121,6 +1121,22 @@ generated = false
 warn_3x = { site = "none", target = "", since = "" }
 
 [[entry]]
+id = "AG4066"
+kind = "removal-4.0"
+title = "RedisStorage and RedisEventIsolation are bound to one event loop; use from a second running loop raises RuntimeError"
+decisions = ["PD-09", "D113"]
+area = "fsm"
+change = "behaviour"
+replacement = "one storage per event loop (its create_isolation() shares the binding); close() releases it; multi-Runner or sharded deployments do not share one Redis client"
+detection = "manual"
+confidence = "medium"
+codemod = "none"
+suppress = "aiogram: ignore[AG4066]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
 id = "AG4067"
 kind = "removal-4.0"
 title = "PyMongoStorage rejects top-level FSM data keys that contain '.', start with '$', are empty or are not strings"
