@@ -133,15 +133,21 @@ def test_submodules_match_stubs():
     assert SUBMODULES  # the glob found the stubs
 
 
+# submodules whose classes claim a public module instead (B-05: the spike views are
+# `aiogram.types` classes, its decode error an `aiogram.exceptions` one)
+PUBLIC_HOMES = {"views": ("aiogram.types",), "decode": ("aiogram.exceptions",)}
+
+
 @pytest.mark.parametrize("name", SUBMODULES)
 def test_submodule_imports_in_fresh_process(name: str):
     names = stub_names(name)
     module = f"aiogram._core.{name}"
+    homes = (module, *PUBLIC_HOMES.get(name, ()))
     run_python(
         f"import sys; from {module} import {', '.join(names)}; "
         f"m = sys.modules[{module!r}]; assert m.__name__ == {module!r}; "
         f"import importlib.util; assert importlib.util.find_spec({module!r}).name == {module!r}; "
-        f"assert all(getattr(m, n).__module__ == {module!r} for n in {names!r}); "
+        f"assert all(getattr(m, n).__module__ in {homes!r} for n in {names!r}); "
         f"assert not {FREE_THREADED} or not sys._is_gil_enabled()"
     )
 

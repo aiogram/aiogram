@@ -1,0 +1,46 @@
+//! Python views over the decoded spike tree (B-05, 01 §3.1): `aiogram._core.views` (stub:
+//! `aiogram/_core/views.pyi`) and `aiogram._core.decode` ([`decode`]).
+//!
+//! - [`node`]: a view's data, `Arc<Doc>` + a pointer into the immutable tree;
+//! - [`cache`]: the per-view sparse cache (R03, R04) and the shared getter helpers;
+//! - [`convert`]: interned enum strings, UTC datetimes, `.raw`;
+//! - [`types`]: one view class per spike type;
+//! - [`routing`]: `Update.routing_keys()` (13 B14);
+//! - [`error`]: `UpdateDecodeError` (10 Layer 2).
+//!
+//! Not wired into `aiogram.types` (PD-03): the classes only claim that module.
+
+mod cache;
+mod convert;
+pub(crate) mod decode;
+mod error;
+mod node;
+mod routing;
+#[cfg(test)]
+mod tests;
+mod types;
+
+use pyo3::prelude::*;
+
+use types::*;
+
+/// Fills `aiogram._core.views`.
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyUpdate>()?;
+    m.add_class::<PyMessage>()?;
+    m.add_class::<PyUser>()?;
+    m.add_class::<PyChat>()?;
+    m.add_class::<PyMessageEntity>()?;
+    m.add_class::<PyPhotoSize>()?;
+    m.add_class::<PyTextQuote>()?;
+    m.add_class::<PyInlineKeyboardMarkup>()?;
+    m.add_class::<PyInlineKeyboardButton>()?;
+    m.add_class::<PyCallbackQuery>()?;
+    m.add_class::<PyInaccessibleMessage>()?;
+    m.add_class::<PyMessageOriginUser>()?;
+    m.add_class::<PyMessageOriginHiddenUser>()?;
+    m.add_class::<PyMessageOriginChat>()?;
+    m.add_class::<PyMessageOriginChannel>()?;
+    m.add_class::<PyLinkPreviewOptions>()?;
+    m.add_class::<routing::RoutingKeys>()
+}
