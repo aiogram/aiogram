@@ -15,7 +15,7 @@ the user before running anything, and never push or tag without being asked.
 ## 1. Preview the notes
 
 ```bash
-rtk proxy make towncrier-draft            # rtk proxy uv run --extra docs towncrier build --draft
+make towncrier-draft            # uv run --extra docs towncrier build --draft
 ```
 
 Every fragment in `CHANGES/` shows up here. Fix wording in the fragment files, not in
@@ -24,7 +24,7 @@ the draft. Categories: `feature`, `bugfix`, `doc`, `removal`, `misc`.
 ## 2. Bump
 
 ```bash
-rtk proxy make bump args=patch            # or minor | major | to:3.31.0
+make bump args=patch            # or minor | major | to:3.31.0
 ```
 
 Runs both scripts:
@@ -39,33 +39,33 @@ Runs both scripts:
 Verify all five landed:
 
 ```bash
-rtk git diff --stat -- aiogram/__meta__.py .apiversion README.rst docs/index.rst
+git diff --stat -- aiogram/__meta__.py .apiversion README.rst docs/index.rst
 # dev-4.x: the version copies and both lock files move too
-rtk git diff --stat -- pyproject.toml crates/aiogram-core/Cargo.toml Cargo.lock uv.lock
+git diff --stat -- pyproject.toml crates/aiogram-core/Cargo.toml Cargo.lock uv.lock
 ```
 
 ## 3. Build the changelog
 
 ```bash
-rtk proxy make towncrier-build            # towncrier build --yes: consumes CHANGES/*.rst into CHANGES.rst
+make towncrier-build            # towncrier build --yes: consumes CHANGES/*.rst into CHANGES.rst
 ```
 
-`rtk proxy make prepare-release` = step 2 + step 3 in one go. This is the only sanctioned way
+`make prepare-release` = step 2 + step 3 in one go. This is the only sanctioned way
 `CHANGES.rst` gets edited.
 
 ## 4. Sanity
 
 ```bash
-rtk proxy uv run python -c 'from aiogram import __version__, __api_version__; print(__version__, __api_version__)'
-rtk git status --short               # CHANGES/ fragments must now be deleted, CHANGES.rst grown
-rtk test uv run pytest tests -q
-rtk proxy uv build
+uv run python -c 'from aiogram import __version__, __api_version__; print(__version__, __api_version__)'
+git status --short               # CHANGES/ fragments must now be deleted, CHANGES.rst grown
+uv run pytest tests -q
+uv build
 ```
 
 ## 5. Tag (only on explicit request)
 
 ```bash
-rtk proxy make release                     # git add . && commit "Release X.Y.Z" && git tag vX.Y.Z
+make release                     # git add . && commit "Release X.Y.Z" && git tag vX.Y.Z
 ```
 
 Publishing runs from `.github/workflows/pypi-release.yml` on the tag — do not
