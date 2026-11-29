@@ -61,10 +61,10 @@ Category is `bugfix` here; `feature`, `doc`, `removal`, `misc` exist for other w
 ## 4. Verify exactly what CI verifies
 
 ```bash
-rtk ruff format aiogram tests scripts examples
-rtk ruff check --show-fixes --preview aiogram examples
-rtk mypy aiogram
-rtk test uv run pytest tests -q --cov=aiogram --cov-report=term-missing
+uv run ruff format aiogram tests scripts examples
+uv run ruff check --show-fixes --preview aiogram examples
+uv run mypy aiogram
+uv run pytest tests -q --cov=aiogram --cov-report=term-missing
 ```
 
 New lines must be covered — the target is 100%. Add `--redis redis://localhost:6379/0`
