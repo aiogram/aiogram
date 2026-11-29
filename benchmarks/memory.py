@@ -77,7 +77,7 @@ def rss() -> dict[str, Any]:
     Current is ``/proc/self/statm`` on Linux and ``phys_footprint`` on macOS (gate.toml
     ``[memory]``); elsewhere only the peak is known.
     """
-    current = peak = None
+    current = peak = shared = None
     source = None
     try:
         statm = Path("/proc/self/statm").read_text("ascii")
@@ -86,7 +86,8 @@ def rss() -> dict[str, Any]:
             current = phys_footprint()
             source = "phys_footprint" if current is not None else None
     else:
-        current = int(statm.split()[1]) * os.sysconf("SC_PAGE_SIZE")
+        pages = [int(v) * os.sysconf("SC_PAGE_SIZE") for v in statm.split()[1:3]]
+        current, shared = pages  # shared: the file-backed part of current
         source = "statm"
     try:
         import resource
@@ -97,6 +98,7 @@ def rss() -> dict[str, Any]:
         peak *= 1 if sys.platform == "darwin" else 1024  # bytes on macOS, KiB elsewhere
     return {
         "current": current,
+        "shared": shared,
         "peak": peak,
         "source": source or ("ru_maxrss" if peak is not None else None),
         "alloc_stats": alloc_stats(),

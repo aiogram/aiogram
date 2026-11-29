@@ -375,7 +375,11 @@ def test_rss_estimator_reads_a_known_allocation():
         extra = side.call("finish")
     finally:
         side.close()
-    assert per_object_bytes == pytest.approx(gate.SELFCHECK_BYTES, rel=0.05)
+    rss = extra["memory"]["rss"]
+    assert per_object_bytes == pytest.approx(gate.SELFCHECK_BYTES, rel=0.05), (
+        rss["empty"],
+        rss["full"],
+    )
     assert extra["memory"]["rss"]["source"] in {"statm", "phys_footprint"}
 
 
