@@ -11,6 +11,10 @@ repository.workspace = true
 name = "_core"
 crate-type = ["cdylib"]
 
+[features]
+# bench builds only (B-02): counting global allocator + `_core._alloc_stats()`
+alloc-stats = []
+
 [dependencies]
 pyo3.workspace = true
 jiter.workspace = true

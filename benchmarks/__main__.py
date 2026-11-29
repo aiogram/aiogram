@@ -1,14 +1,56 @@
-"""``python -m benchmarks run | compare | report`` (see benchmarks/README.md)."""
+"""``python -m benchmarks run | compare | report | selfcheck`` (see benchmarks/README.md)."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
+from benchmarks import memory
 from benchmarks.harness import Settings, load_document
-from benchmarks.runner import WORKTREE, compare, report, run
+from benchmarks.runner import (
+    WORKTREE,
+    compare,
+    default_out,
+    drift,
+    report,
+    report_drift,
+    run,
+)
+
+TOLERANCE = 0.05  # the B-02 self-check: 100 MB reads 100 MB +- 5%
+
+
+def selfcheck(out: Any) -> bool:
+    """The memory estimators on known allocations (B-02 acceptance): RSS and ``_alloc_stats``."""
+    from benchmarks.cases.gate import SELFCHECK_BYTES
+    from benchmarks.runner import LocalSide
+
+    side = LocalSide()
+    try:
+        side.call("init", settings=asdict(Settings()))
+        side.call("prepare", case="memory.selfcheck.bytes-100mb", variant={})
+        rss = side.call("sample")
+        side.call("finish")
+    finally:
+        side.close()
+    readings = {"rss estimator, 100 MB bytes": rss}
+    native = getattr(memory.core(), "_alloc_stats_selfcheck", None)
+    if native is not None:
+        held, _ = native(SELFCHECK_BYTES)
+        readings["_alloc_stats, 100 MB Rust Vec"] = held
+    else:
+        out.write("_alloc_stats: not in this build (make bench builds with alloc-stats)\n")
+    ok = native is not None
+    for name, value in readings.items():
+        ratio = value / SELFCHECK_BYTES
+        good = abs(ratio - 1) <= TOLERANCE
+        ok = ok and good
+        out.write(f"{name:32} {value / 2**20:8.2f} MiB  {ratio:.3f}  {'ok' if good else 'FAIL'}\n")
+    return ok
 
 
 def duration(value: str) -> float:
@@ -30,38 +72,73 @@ def main(argv: list[str] | None = None) -> None:
 
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--cases", default="all", help="comma-separated A-04 ids, or 'all'")
-    common.add_argument("--out", type=Path, help="write the result JSON here")
+    common.add_argument(
+        "--out",
+        type=Path,
+        help="write the result JSON here ('auto': results/b-gate-<date>-<platform>.json)",
+    )
     common.add_argument("--gc-on", action="store_true", help="sustained GC-on mode")
     common.add_argument("--duration", type=duration, default=30.0, help="sustained: 30s, 5m, …")
     common.add_argument("--interval", type=duration, default=1.0, help="sustained: sample every")
     common.add_argument(
         "--loop", choices=["auto", "asyncio", "uvloop"], default="auto", help="auto: uvloop if any"
     )
+    common.add_argument(
+        "--adapter",
+        choices=["auto", "aiogram3", "aiogram4"],
+        default="auto",
+        help="auto: aiogram4 when the side has aiogram._core",
+    )
 
-    sub.add_parser("run", parents=[common], help="measure cases in this checkout")
+    run_cmd = sub.add_parser("run", parents=[common], help="measure cases in this checkout")
+    run_cmd.add_argument(
+        "--ref", help="measure this git ref's aiogram instead (the frozen baseline)"
+    )
     cmp = sub.add_parser("compare", parents=[common], help="A/B two git refs in one session")
     cmp.add_argument("--base", required=True, help="git ref")
     cmp.add_argument("--head", required=True, help=f"git ref, or {WORKTREE} for this checkout")
     rep = sub.add_parser("report", help="print one result file, or compare two")
     rep.add_argument("files", nargs="+", type=Path)
+    rep.add_argument(
+        "--baseline",
+        type=Path,
+        action="append",
+        default=[],
+        help="frozen baseline file(s): also print the gate.toml drift check of the 3.x side",
+    )
+    sub.add_parser("selfcheck", help="100 MB through the RSS estimator and _alloc_stats")
 
     args = parser.parse_args(argv)
+    if args.command == "selfcheck":
+        if not selfcheck(sys.stdout):
+            raise SystemExit(1)
+        return
     if args.command == "report":
         if len(args.files) > 2:  # noqa: PLR2004  one file, or a pair
             parser.error("report takes one or two files")
-        report([load_document(f) for f in args.files], sys.stdout)
+        docs = [load_document(f) for f in args.files]
+        report(docs, sys.stdout)
+        if args.baseline:
+            report_drift(drift(docs[0], [load_document(b) for b in args.baseline]), sys.stdout)
         return
 
     settings = Settings(
-        gc=args.gc_on, duration_s=args.duration, interval_s=args.interval, loop=args.loop
+        gc=args.gc_on,
+        duration_s=args.duration,
+        interval_s=args.interval,
+        loop=args.loop,
+        adapter=args.adapter,
     )
     if args.command == "run":
-        doc = run(args.cases, settings, log=sys.stderr)
+        doc = run(args.cases, settings, log=sys.stderr, ref=args.ref)
     else:
         doc = compare(args.base, args.head, args.cases, settings, log=sys.stderr)
     if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+        out = default_out(doc) if str(args.out) == "auto" else args.out
+        if str(args.out) == "auto" and out.exists():  # same day and platform: keep the first
+            out = out.with_name(f"{out.stem}-{doc['created'][11:19].replace(':', '')}.json")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     report([doc], sys.stdout)
 
 

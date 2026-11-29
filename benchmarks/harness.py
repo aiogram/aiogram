@@ -31,6 +31,7 @@ from typing import Any
 SCHEMA = 1
 PACKAGE = Path(__file__).resolve().parent
 CORPUS = PACKAGE / "corpus"
+GATE = PACKAGE / "b_gate" / "gate.toml"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -47,6 +48,8 @@ class Settings:
     duration_s: float = 30.0
     interval_s: float = 1.0
     loop: str = "auto"  # auto (uvloop when importable) | asyncio | uvloop
+    round_trips: int = 20  # fake Bot API round-trips before every sample set (gate.toml warm-up)
+    adapter: str = "auto"  # auto (aiogram4 when aiogram._core exists) | aiogram3 | aiogram4
 
 
 class Corpus:
@@ -91,8 +94,17 @@ class Corpus:
 # Case registry
 # ---------------------------------------------------------------------------------------------
 
-# A case setup gets a Ctx and returns the body to time: a sync callable or an async function.
-Setup = Callable[["Ctx"], Callable[[], Any]]
+# A case setup gets a Ctx and returns the body to time: a sync callable or an async function
+# (kind "fresh": a ``(make, read)`` pair). It raises Missing when the side has nothing to run.
+Setup = Callable[["Ctx"], Any]
+
+
+class Missing(LookupError):  # noqa: N818  a status, not an error
+    """The side's adapter has no implementation for this case (reported as ``missing``)."""
+
+
+class NotApplicable(LookupError):  # noqa: N818
+    """The case has no meaning on this side (reported as ``n/a``), e.g. a native-only check."""
 
 
 @dataclass
@@ -101,9 +113,16 @@ class Case:
     setup: Setup
     uses: tuple[str, ...] = ()
     variants: dict[str, list[str]] = field(default_factory=dict)
-    kind: str = "time"  # time | rss (fresh-subprocess RSS per retained object) | sustained
+    # time | rss (fresh-subprocess RSS per retained object) | sustained | fresh (one timed read per
+    # freshly made object, objects made untimed)
+    kind: str = "time"
     memory: bool = False  # also measure tracemalloc peak / retained of one call
     n: int = 0  # rss: retained objects per subprocess
+    meta: dict[str, Any] = field(default_factory=dict)  # copied into every result (gate fields)
+    parallel: bool = False  # rss: run the samples' subprocesses at once (RSS is per process)
+    prime: bool = True  # rss: one call before retaining, in both subprocesses (same lazy init)
+    duration_s: float | None = None  # sustained: overrides Settings
+    interval_s: float | None = None
 
     def expand(self) -> list[dict[str, str]]:
         combos: list[dict[str, str]] = [{}]
@@ -122,12 +141,15 @@ class Registry(dict[str, Case]):
         kind: str = "time",
         memory: bool = False,
         n: int = 0,
+        **extra: Any,
     ) -> Callable[[Setup], Setup]:
         def register(setup: Setup) -> Setup:
             if case_id in self:
                 msg = f"duplicate case {case_id}"
                 raise ValueError(msg)
-            self[case_id] = Case(case_id, setup, tuple(uses), variants or {}, kind, memory, n)
+            self[case_id] = Case(
+                case_id, setup, tuple(uses), variants or {}, kind, memory, n, **extra
+            )
             return setup
 
         return register
@@ -183,6 +205,26 @@ class Ctx:
 
     def on_close(self, fn: Callable[[], Any]) -> None:
         self.cleanups.append(fn)
+
+
+def compile_path(path: str) -> Callable[[Any], Any]:
+    """``"message.caption_entities[0].type"`` -> a reader of that path (attributes and indexes)."""
+    steps: list[str | int] = []
+    for part in path.split("."):
+        name, *indexes = part.split("[")
+        steps.append(name)
+        steps.extend(int(i.rstrip("]")) for i in indexes)
+
+    def read(obj: Any) -> Any:
+        for step in steps:
+            obj = obj[step] if isinstance(step, int) else getattr(obj, step)
+        return obj
+
+    return read
+
+
+def load_gate(path: Path = GATE) -> dict[str, Any]:
+    return tomllib.loads(path.read_text("utf-8"))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -406,8 +448,71 @@ def process_env(loop_name: str, corpus: Corpus) -> dict[str, Any]:
         },
         "packages": {name: _version(name) for name in ("aiogram", "pydantic", "aiohttp")},
         "corpus": {"manifest_sha256": corpus.manifest_sha256},
-        "extra": {},  # B-02: Cargo.lock / rustc / pyo3 / maturin / build flags
+        "extra": native_env(),
     }
+
+
+def native_env() -> dict[str, Any]:
+    """The side's ``aiogram._core`` build (pyo3, profile, lto, target, alloc-stats), if any."""
+    from benchmarks.memory import core  # noqa: PLC0415  harness <-> memory import cycle
+
+    _core = core()
+    if _core is None:
+        return {"core": None}
+    return {
+        "core": dict(_core.build_info()),
+        "alloc_stats": hasattr(_core, "_alloc_stats"),
+        # the measuring process's RUSTFLAGS / CARGO_*: the build's only if it ran in this shell
+        "flags_at_run": {
+            k: v for k, v in os.environ.items() if k == "RUSTFLAGS" or k.startswith("CARGO_")
+        },
+    }
+
+
+def rust_env(tree: Path) -> dict[str, Any]:
+    """Toolchain of a tree with a native extension: Cargo.lock sha256, rustc, maturin."""
+    lock = tree / "Cargo.lock"
+    if not lock.exists():
+        return {}
+    return {
+        "cargo_lock_sha256": hashlib.sha256(lock.read_bytes()).hexdigest(),
+        "rustc": _cmd("rustc", "-V", cwd=tree),  # the tree's rust-toolchain.toml pins it
+        # the maturin `make bench` resolves (cached by uv), not read back from the build
+        "maturin_at_run": _cmd(
+            "uvx", "--offline", "--from", "maturin>=1.14,<2", "maturin", "--version"
+        ),
+    }
+
+
+def platform_key(env: dict[str, Any]) -> str:
+    """``macos-arm64`` / ``linux-x86_64`` / ...: the gate.toml ``[platforms]`` names."""
+    system = {"Darwin": "macos"}.get(env["os"]["system"], env["os"]["system"].lower())
+    machine = {"aarch64": "arm64", "AMD64": "x86_64", "amd64": "x86_64"}.get(
+        env["os"]["machine"], env["os"]["machine"]
+    )
+    return f"{system}-{machine}"
+
+
+def interpreter_tag(env: dict[str, Any]) -> str:
+    """``cp313`` / ``cp314t``: the gate.toml ``[interpreters]`` names."""
+    python = env["python"]
+    major, minor = python["version"].split(".")[:2]
+    prefix = "cp" if python["implementation"] == "CPython" else python["implementation"].lower()
+    return f"{prefix}{major}{minor}{'t' if python['free_threaded'] else ''}"
+
+
+def redact_paths(value: Any, repo: Path) -> Any:
+    """Local paths in a result: the repository prefix dropped, the home directory as ``~``."""
+    if isinstance(value, dict):
+        return {k: redact_paths(v, repo) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_paths(v, repo) for v in value]
+    if isinstance(value, str):
+        value = value.replace(f"{repo}{os.sep}", "")
+        home = str(Path.home()).rstrip(os.sep)
+        # whole components only, and never a root home (HOME=/ in containers)
+        return value.replace(f"{home}{os.sep}", f"~{os.sep}") if home else value
+    return value
 
 
 def tree_env(tree: Path, commit: str | None = None) -> dict[str, Any]:
@@ -421,6 +526,7 @@ def tree_env(tree: Path, commit: str | None = None) -> dict[str, Any]:
     return {
         "git": {"commit": commit, "dirty": dirty},
         "uv_lock_sha256": hashlib.sha256(lock.read_bytes()).hexdigest() if lock.exists() else None,
+        **rust_env(tree),
     }
 
 

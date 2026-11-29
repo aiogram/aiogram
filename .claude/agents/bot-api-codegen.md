@@ -26,7 +26,7 @@ surface in the repo, and the one where hand-edits silently rot.
 
 ## butcher is not installed in this checkout
 
-`rtk proxy uv run butcher --help` → `Failed to spawn: butcher`. It is a
+`uv run butcher --help` → `Failed to spawn: butcher`. It is a
 maintainer-only tool. Consequence: you usually cannot regenerate. When a fix
 needs a config change, edit the `.butcher` file **and** mirror the exact same
 change into the rendered `.py`/`.rst`, and state in the PR body that regeneration
@@ -35,8 +35,8 @@ was not run locally. Never leave config and output disagreeing.
 Regeneration flow when it *is* available:
 
 ```bash
-rtk proxy uv run butcher parse && rtk proxy uv run butcher refresh && rtk proxy uv run butcher apply all
-rtk proxy make bump                 # rewrites .apiversion, __meta__.py, README.rst, docs/index.rst
+uv run butcher parse && uv run butcher refresh && uv run butcher apply all
+make bump                 # rewrites .apiversion, __meta__.py, README.rst, docs/index.rst
 ```
 
 ## Known drift classes — check these before anything else
@@ -83,10 +83,10 @@ them. Do not "clean up" generated code beyond the change you were asked for.
 ## Finish
 
 ```bash
-rtk ruff format aiogram tests scripts examples
-rtk ruff check --show-fixes --preview aiogram examples
-rtk mypy aiogram
-rtk test uv run pytest tests -q
+uv run ruff format aiogram tests scripts examples
+uv run ruff check --show-fixes --preview aiogram examples
+uv run mypy aiogram
+uv run pytest tests -q
 ```
 
 Every behavior change needs `CHANGES/<issue>.<category>.rst` (CI-gated). Bot API

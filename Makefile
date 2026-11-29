@@ -61,6 +61,8 @@ lint-python:
 lint-rust:
 	cargo fmt --all --check
 	cargo clippy --locked --workspace --all-targets -- -D warnings
+	# the bench-only build (B-02): its global allocator replaces the decode tests' one
+	cargo clippy --locked -p aiogram-core --all-targets --features alloc-stats -- -D warnings
 
 # aiogram/_core/*.pyi is hand-written (PD-36, as pydantic-core does); stubtest checks it against
 # the built extension. It walks the stub package, so it checks the root and every native
@@ -113,10 +115,13 @@ test-coverage-view:
 # =================================================================================================
 
 # a release build of the native extension, then every case; extra flags go through args,
-# e.g. `make bench args="--out benchmarks/results/local.json"`
+# e.g. `make bench args="--out benchmarks/results/local.json"`. The build counts native allocations
+# (`alloc-stats`, B-02); `make bench features=` builds without it, to check its cost on timings.
+bench_features ?= alloc-stats
+features ?= $(bench_features)
 .PHONY: bench
 bench:
-	uvx --from 'maturin>=1.14,<2' maturin develop --uv --release
+	uvx --from 'maturin>=1.14,<2' maturin develop --uv --release $(if $(features),--features $(features))
 	uv run --no-sync python -m benchmarks run --cases all $(args)
 
 # =================================================================================================

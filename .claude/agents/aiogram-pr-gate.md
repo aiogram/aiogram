@@ -10,7 +10,7 @@ ordered by whether CI will fail. If nothing is wrong, say so plainly.
 Start from the diff:
 
 ```bash
-rtk git diff dev-3.x...HEAD --stat && rtk git diff dev-3.x...HEAD
+git diff dev-3.x...HEAD --stat && git diff dev-3.x...HEAD
 ```
 
 ## 1. CI-blocking (these fail the build)
@@ -26,23 +26,23 @@ rtk git diff dev-3.x...HEAD --stat && rtk git diff dev-3.x...HEAD
   `mypy --native-parser --num-workers 8 aiogram`, run twice — once plain, once with
   `--platform win32` (`aiogram/types/custom.py` has a win32 branch mypy prunes as
   unreachable on Linux); then `pre-commit run --all-files` (CI skips the ruff hooks
-  there since ruff already ran above). Locally, the same target under rtk:
+  there since ruff already ran above). Locally, the same target:
   ```bash
-  rtk proxy make lint
+  make lint
   ```
   or the granular forms:
   ```bash
-  rtk ruff check --show-fixes --preview aiogram examples
-  rtk ruff format --check --diff aiogram tests scripts examples
-  rtk mypy aiogram
+  uv run ruff check --show-fixes --preview aiogram examples
+  uv run ruff format --check --diff aiogram tests scripts examples
+  uv run mypy aiogram
   ```
   Note `ruff check` covers `aiogram examples` but `ruff format --check` also covers
-  `tests scripts` — a badly formatted test file fails CI. `rtk mypy` only runs the
-  plain pass; the win32 pass needs `rtk proxy make lint` or
-  `rtk proxy uv run mypy --native-parser --num-workers 8 --platform win32 aiogram`.
+  `tests scripts` — a badly formatted test file fails CI. `uv run mypy aiogram` only runs the
+  plain pass; the win32 pass needs `make lint` or
+  `uv run mypy --native-parser --num-workers 8 --platform win32 aiogram`.
 - **Workflow files.** `.github/**` changes are checked by a separate `Workflow lint`
   CI job (zizmor + actionlint + `scripts/check_action_refs.py`). Local equivalent:
-  `rtk proxy make lint-workflows`.
+  `make lint-workflows`.
 - **Tests** with coverage; codecov gates `dev-3.x`. Target is 100%.
 
 ## 2. Repo contracts (maintainer rejects these)

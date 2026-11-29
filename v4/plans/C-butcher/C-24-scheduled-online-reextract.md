@@ -62,8 +62,8 @@ PR CI is offline (C-23), so a separate scheduled job notices drift:
 ## Validation
 
 ```bash
-rtk proxy make lint-workflows
-GH_TOKEN=$(gh auth token) rtk proxy make lint-workflows
+make lint-workflows
+GH_TOKEN=$(gh auth token) make lint-workflows
 gh workflow run butcher-reextract.yml --ref <test-branch>
 ```
 
