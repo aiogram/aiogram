@@ -45,4 +45,3 @@ msgstr "Ishlab chiqish versiyasi"
 #: ../../install.rst:25
 msgid "From GitHub"
 msgstr "GitHub orqali"
-
