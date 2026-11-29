@@ -1,0 +1,1 @@
+{"text":"see docs now","entities":[{"type":"text_link","offset":4,"length":4,"url":"https://docs.aiogram.dev/en/latest/"}],"html":"see <a href=\"https://docs.aiogram.dev/en/latest/\">docs</a> now","markdown":"see [docs](https://docs.aiogram.dev/en/latest/) now"}

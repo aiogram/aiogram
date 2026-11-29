@@ -1,0 +1,1 @@
+{"text":"hi @alice_b","entities":[{"type":"bold","offset":0,"length":11},{"type":"mention","offset":3,"length":8}],"html":"<b>hi @alice_b</b>","markdown":"*hi @alice\\_b*"}

@@ -1,0 +1,1 @@
+{"text":"x strike","entities":[{"type":"strikethrough","offset":2,"length":6}],"html":"x <s>strike</s>","markdown":"x ~strike~"}

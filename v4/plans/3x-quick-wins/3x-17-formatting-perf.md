@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | 3x — 3.x quick wins & migration baseline |
 | Target branch | `dev-3.x` |
 | Depends on | [A-04](../A-contracts/A-04-pinned-corpus.md) (corpus location and manifest format), [A-05](../A-contracts/A-05-bench-harness.md); external prerequisite: the text-decoration escaping fix (#1979, released in 3.32.0) and PR #1919 (same-offset entity nesting) merged first |

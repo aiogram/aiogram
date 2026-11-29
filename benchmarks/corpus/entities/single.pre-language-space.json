@@ -1,0 +1,1 @@
+{"text":"x = 1","entities":[{"type":"pre","offset":0,"length":5,"language":"py thon"}],"html":"<pre><code class=\"language-py thon\">x = 1</code></pre>","markdown":"```\nx \\= 1\n```"}

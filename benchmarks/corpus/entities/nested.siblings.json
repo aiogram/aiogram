@@ -1,0 +1,1 @@
+{"text":"x one two three y","entities":[{"type":"bold","offset":2,"length":13},{"type":"italic","offset":2,"length":3},{"type":"code","offset":6,"length":3},{"type":"spoiler","offset":10,"length":5}],"html":"x <b><i>one</i> <code>two</code> <tg-spoiler>three</tg-spoiler></b> y","markdown":"x *_\rone_\r `two` ||three||* y"}

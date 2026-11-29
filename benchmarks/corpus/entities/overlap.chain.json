@@ -1,0 +1,1 @@
+{"text":"abcdefghij","entities":[{"type":"bold","offset":0,"length":4},{"type":"italic","offset":2,"length":4},{"type":"underline","offset":4,"length":4}],"html":"<b>ab<i>cdef</i></b><u>efgh</u>ij","markdown":"*ab_\rcdef_\r*__\refgh__\rij"}

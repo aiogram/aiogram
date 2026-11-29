@@ -1,0 +1,1 @@
+{"text":"secret plan","entities":[{"type":"spoiler","offset":0,"length":11},{"type":"strikethrough","offset":0,"length":6}],"html":"<tg-spoiler><s>secret</s> plan</tg-spoiler>","markdown":"||~secret~ plan||"}

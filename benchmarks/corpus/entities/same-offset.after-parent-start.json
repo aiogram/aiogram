@@ -1,0 +1,1 @@
+{"text":"Status: build 42","entities":[{"type":"bold","offset":0,"length":16},{"type":"italic","offset":8,"length":8},{"type":"underline","offset":8,"length":5},{"type":"spoiler","offset":8,"length":2}],"html":"<b>Status: <i><u><tg-spoiler>bu</tg-spoiler>ild</u> 42</i></b>","markdown":"*Status: _\r__\r||bu||ild__\r 42_\r*"}

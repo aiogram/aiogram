@@ -1,0 +1,1 @@
+{"text":"def f():\n    return 1","entities":[{"type":"pre","offset":0,"length":21}],"html":"<pre>def f():\n    return 1</pre>","markdown":"```\ndef f\\(\\):\n    return 1\n```"}

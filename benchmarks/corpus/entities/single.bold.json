@@ -1,0 +1,1 @@
+{"text":"a bold b","entities":[{"type":"bold","offset":2,"length":4}],"html":"a <b>bold</b> b","markdown":"a *bold* b"}

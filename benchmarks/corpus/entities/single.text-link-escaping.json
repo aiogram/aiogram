@@ -1,0 +1,1 @@
+{"text":"see docs now","entities":[{"type":"text_link","offset":4,"length":4,"url":"https://example.com/a_b?x=1&y=<2>&z=\"3\"#(4)\\5"}],"html":"see <a href=\"https://example.com/a_b?x=1&amp;y=&lt;2&gt;&amp;z=&quot;3&quot;#(4)\\5\">docs</a> now","markdown":"see [docs](https://example.com/a_b?x=1&y=<2>&z=\"3\"#(4\\)\\\\5) now"}
