@@ -3,8 +3,11 @@
 # wired into `aiogram.types` (PD-03), whose name they carry in `__module__`.
 #
 # Fields outside the spike set (and `Unknown…` union members, C-19) raise `NotImplementedError`.
+# Constructors (B-06) are keyword-only; unknown keywords are extras, which must be JSON-shaped
+# (D87).
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Any, NoReturn, final
+from typing import Any, NoReturn, Self, final
 
 from .decode import UpdateDecodeError
 
@@ -22,20 +25,86 @@ __all__ = [
     "MessageOriginHiddenUser",
     "MessageOriginUser",
     "PhotoSize",
+    "ReplyParameters",
     "RoutingKeys",
+    "TelegramObject",
     "TextQuote",
     "Update",
     "User",
+    "_load",
 ]
 
+class TelegramObject:
+    """The shared value surface of every type (B-06, D91–D95, D108)."""
+
+    def to_json(self) -> bytes:
+        """Wire JSON: wire names, unix ints, no ``null``, canonical key order (D93)."""
+    def to_dict(self) -> dict[str, Any]:
+        """The wire shape as builtins, a fresh ``dict`` (D93)."""
+    @classmethod
+    def from_json(cls, data: bytes | str, *, bot: Any = None) -> Self:
+        """Decodes wire JSON; the object keeps these bytes as ``raw_json`` (D108)."""
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], *, bot: Any = None) -> Self:
+        """Validates a wire-shaped ``dict`` (``from`` or ``from_user``)."""
+    def replace(self, **changes: Any) -> Self:
+        """A validated copy with ``changes``; ``None`` unsets a field; same bot (D108)."""
+    def __replace__(self, **changes: Any) -> Self: ...
+    def __copy__(self) -> Self:
+        """Values are immutable: a copy is the object itself, bot included."""
+    def __deepcopy__(self, memo: Any, /) -> Self: ...
+    def __eq__(self, other: object, /) -> bool:
+        """Same class and equal data; the bot binding is ignored (D108)."""
+    def __hash__(self) -> int:
+        """``TypeError`` when an extra holds a list or an object (D108)."""
+    def __reduce__(self) -> tuple[Any, tuple[str, bytes]]: ...
+
+def _load(name: str, data: bytes) -> TelegramObject:
+    """The pickle loader (``__reduce__``): ``name``'s ``from_json`` (unbound)."""
+
 @final
-class Update:
+class Update(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        update_id: int,
+        message: Message | dict[str, Any] | None = None,
+        edited_message: Message | dict[str, Any] | None = None,
+        channel_post: Message | dict[str, Any] | None = None,
+        edited_channel_post: Any | None = None,
+        business_connection: Any | None = None,
+        business_message: Any | None = None,
+        edited_business_message: Any | None = None,
+        deleted_business_messages: Any | None = None,
+        guest_message: Any | None = None,
+        message_reaction: Any | None = None,
+        message_reaction_count: Any | None = None,
+        inline_query: Any | None = None,
+        chosen_inline_result: Any | None = None,
+        callback_query: CallbackQuery | dict[str, Any] | None = None,
+        shipping_query: Any | None = None,
+        pre_checkout_query: Any | None = None,
+        purchased_paid_media: Any | None = None,
+        poll: Any | None = None,
+        poll_answer: Any | None = None,
+        my_chat_member: Any | None = None,
+        chat_member: Any | None = None,
+        chat_join_request: Any | None = None,
+        chat_boost: Any | None = None,
+        removed_chat_boost: Any | None = None,
+        managed_bot: Any | None = None,
+        subscription: Any | None = None,
+        stopped_message_generation: Any | None = None,
+        widget_query: Any | None = None,
+        shared_widget_query: Any | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
         """The received update as a fresh ``dict`` (D108); ``ValueError`` if it is not JSON."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def update_id(self) -> int | None: ...
     @property
@@ -102,13 +171,25 @@ class Update:
         """The routing keys of this update, built once per view (13 B14)."""
 
 @final
-class CallbackQuery:
+class CallbackQuery(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        id: str,
+        from_user: User | dict[str, Any],
+        chat_instance: str,
+        message: Message | InaccessibleMessage | dict[str, Any] | None = None,
+        inline_message_id: str | None = None,
+        data: str | None = None,
+        game_short_name: str | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def id(self) -> str: ...
     @property
@@ -125,13 +206,26 @@ class CallbackQuery:
     def game_short_name(self) -> str | None: ...
 
 @final
-class Chat:
+class Chat(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        id: int,
+        type: str,
+        title: str | None = None,
+        username: str | None = None,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        is_forum: bool | None = None,
+        is_direct_messages: bool | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def id(self) -> int: ...
     @property
@@ -150,13 +244,16 @@ class Chat:
     def is_direct_messages(self) -> bool | None: ...
 
 @final
-class InaccessibleMessage:
+class InaccessibleMessage(TelegramObject):
+    def __new__(
+        cls, *, chat: Chat | dict[str, Any], message_id: int, date: int = 0, **extras: Any
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def chat(self) -> Chat: ...
     @property
@@ -165,26 +262,52 @@ class InaccessibleMessage:
     def date(self) -> int: ...
 
 @final
-class InlineKeyboardMarkup:
+class InlineKeyboardMarkup(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        inline_keyboard: Sequence[Sequence[InlineKeyboardButton | dict[str, Any]]],
+        force_reply: bool | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def inline_keyboard(self) -> tuple[tuple[InlineKeyboardButton, ...], ...]: ...
     @property
     def force_reply(self) -> bool | None: ...
 
 @final
-class InlineKeyboardButton:
+class InlineKeyboardButton(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        text: str,
+        icon_custom_emoji_id: str | None = None,
+        style: str | None = None,
+        url: str | None = None,
+        callback_data: str | None = None,
+        web_app: Any | None = None,
+        login_url: Any | None = None,
+        switch_inline_query: str | None = None,
+        switch_inline_query_current_chat: str | None = None,
+        switch_inline_query_chosen_chat: Any | None = None,
+        copy_text: Any | None = None,
+        callback_game: Any | None = None,
+        pay: bool | None = None,
+        disabled: Any | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def text(self) -> str: ...
     @property
@@ -215,13 +338,23 @@ class InlineKeyboardButton:
     def disabled(self) -> NoReturn: ...
 
 @final
-class LinkPreviewOptions:
+class LinkPreviewOptions(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        is_disabled: bool | None = ...,
+        url: str | None = None,
+        prefer_small_media: bool | None = ...,
+        prefer_large_media: bool | None = ...,
+        show_above_text: bool | None = ...,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def is_disabled(self) -> bool | None: ...
     @property
@@ -234,13 +367,141 @@ class LinkPreviewOptions:
     def show_above_text(self) -> bool | None: ...
 
 @final
-class Message:
+class Message(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        message_id: int,
+        date: datetime | int | float,
+        chat: Chat | dict[str, Any],
+        message_thread_id: int | None = None,
+        direct_messages_topic: Any | None = None,
+        from_user: User | dict[str, Any] | None = None,
+        sender_chat: Chat | dict[str, Any] | None = None,
+        sender_boost_count: int | None = None,
+        sender_business_bot: User | dict[str, Any] | None = None,
+        sender_tag: str | None = None,
+        guest_query_id: str | None = None,
+        business_connection_id: str | None = None,
+        forward_origin: Any | None = None,
+        is_topic_message: bool | None = None,
+        is_automatic_forward: bool | None = None,
+        reply_to_message: Message | dict[str, Any] | None = None,
+        external_reply: Any | None = None,
+        quote: TextQuote | dict[str, Any] | None = None,
+        reply_to_story: Any | None = None,
+        reply_to_checklist_task_id: int | None = None,
+        reply_to_poll_option_id: str | None = None,
+        via_bot: User | dict[str, Any] | None = None,
+        guest_bot_caller_user: User | dict[str, Any] | None = None,
+        guest_bot_caller_chat: Chat | dict[str, Any] | None = None,
+        edit_date: int | None = None,
+        has_protected_content: bool | None = None,
+        is_from_offline: bool | None = None,
+        is_paid_post: bool | None = None,
+        media_group_id: str | None = None,
+        author_signature: str | None = None,
+        paid_star_count: int | None = None,
+        text: str | None = None,
+        entities: Sequence[MessageEntity | dict[str, Any]] | None = None,
+        link_preview_options: LinkPreviewOptions | dict[str, Any] | None = None,
+        suggested_post_info: Any | None = None,
+        effect_id: str | None = None,
+        animation: Any | None = None,
+        audio: Any | None = None,
+        document: Any | None = None,
+        live_photo: Any | None = None,
+        paid_media: Any | None = None,
+        photo: Sequence[PhotoSize | dict[str, Any]] | None = None,
+        sticker: Any | None = None,
+        story: Any | None = None,
+        video: Any | None = None,
+        video_note: Any | None = None,
+        voice: Any | None = None,
+        caption: str | None = None,
+        caption_entities: Sequence[MessageEntity | dict[str, Any]] | None = None,
+        show_caption_above_media: bool | None = None,
+        has_media_spoiler: bool | None = None,
+        checklist: Any | None = None,
+        contact: Any | None = None,
+        dice: Any | None = None,
+        game: Any | None = None,
+        poll: Any | None = None,
+        venue: Any | None = None,
+        location: Any | None = None,
+        new_chat_members: Sequence[User | dict[str, Any]] | None = None,
+        left_chat_member: User | dict[str, Any] | None = None,
+        chat_owner_left: Any | None = None,
+        chat_owner_changed: Any | None = None,
+        new_chat_title: str | None = None,
+        new_chat_photo: Sequence[PhotoSize | dict[str, Any]] | None = None,
+        delete_chat_photo: bool | None = None,
+        group_chat_created: bool | None = None,
+        supergroup_chat_created: bool | None = None,
+        channel_chat_created: bool | None = None,
+        message_auto_delete_timer_changed: Any | None = None,
+        migrate_to_chat_id: int | None = None,
+        migrate_from_chat_id: int | None = None,
+        pinned_message: Message | InaccessibleMessage | dict[str, Any] | None = None,
+        invoice: Any | None = None,
+        successful_payment: Any | None = None,
+        refunded_payment: Any | None = None,
+        users_shared: Any | None = None,
+        chat_shared: Any | None = None,
+        gift: Any | None = None,
+        unique_gift: Any | None = None,
+        gift_upgrade_sent: Any | None = None,
+        connected_website: str | None = None,
+        write_access_allowed: Any | None = None,
+        passport_data: Any | None = None,
+        proximity_alert_triggered: Any | None = None,
+        boost_added: Any | None = None,
+        chat_background_set: Any | None = None,
+        checklist_tasks_done: Any | None = None,
+        checklist_tasks_added: Any | None = None,
+        direct_message_price_changed: Any | None = None,
+        forum_topic_created: Any | None = None,
+        forum_topic_edited: Any | None = None,
+        forum_topic_closed: Any | None = None,
+        forum_topic_reopened: Any | None = None,
+        general_forum_topic_hidden: Any | None = None,
+        general_forum_topic_unhidden: Any | None = None,
+        giveaway_created: Any | None = None,
+        giveaway: Any | None = None,
+        giveaway_winners: Any | None = None,
+        giveaway_completed: Any | None = None,
+        managed_bot_created: Any | None = None,
+        paid_message_price_changed: Any | None = None,
+        poll_option_added: Any | None = None,
+        poll_option_deleted: Any | None = None,
+        suggested_post_approved: Any | None = None,
+        suggested_post_approval_failed: Any | None = None,
+        suggested_post_declined: Any | None = None,
+        suggested_post_paid: Any | None = None,
+        suggested_post_refunded: Any | None = None,
+        video_chat_scheduled: Any | None = None,
+        video_chat_started: Any | None = None,
+        video_chat_ended: Any | None = None,
+        video_chat_participants_invited: Any | None = None,
+        web_app_data: Any | None = None,
+        reply_markup: InlineKeyboardMarkup | dict[str, Any] | None = None,
+        rich_message: Any | None = None,
+        receiver_user: User | dict[str, Any] | None = None,
+        ephemeral_message_id: int | None = None,
+        community_chat_added: Any | None = None,
+        community_chat_removed: Any | None = None,
+        community_chat_joined: Any | None = None,
+        widget: Any | None = None,
+        paid_messages_waived: Any | None = None,
+        ton_wallet_transfer: Any | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def message_id(self) -> int: ...
     @property
@@ -501,13 +762,27 @@ class Message:
         ``html_decoration`` renders it; ``ValueError`` for a malformed entity."""
 
 @final
-class MessageEntity:
+class MessageEntity(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        type: str,
+        offset: int,
+        length: int,
+        url: str | None = None,
+        user: User | dict[str, Any] | None = None,
+        language: str | None = None,
+        custom_emoji_id: str | None = None,
+        unix_time: int | None = None,
+        date_time_format: str | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def type(self) -> str: ...
     @property
@@ -528,13 +803,21 @@ class MessageEntity:
     def date_time_format(self) -> str | None: ...
 
 @final
-class MessageOriginUser:
+class MessageOriginUser(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        type: str = "user",
+        date: datetime | int | float,
+        sender_user: User | dict[str, Any],
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def type(self) -> str: ...
     @property
@@ -543,13 +826,21 @@ class MessageOriginUser:
     def sender_user(self) -> User: ...
 
 @final
-class MessageOriginHiddenUser:
+class MessageOriginHiddenUser(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        type: str = "hidden_user",
+        date: datetime | int | float,
+        sender_user_name: str,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def type(self) -> str: ...
     @property
@@ -558,13 +849,22 @@ class MessageOriginHiddenUser:
     def sender_user_name(self) -> str: ...
 
 @final
-class MessageOriginChat:
+class MessageOriginChat(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        type: str = "chat",
+        date: datetime | int | float,
+        sender_chat: Chat | dict[str, Any],
+        author_signature: str | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def type(self) -> str: ...
     @property
@@ -575,13 +875,23 @@ class MessageOriginChat:
     def author_signature(self) -> str | None: ...
 
 @final
-class MessageOriginChannel:
+class MessageOriginChannel(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        type: str = "channel",
+        date: datetime | int | float,
+        chat: Chat | dict[str, Any],
+        message_id: int,
+        author_signature: str | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def type(self) -> str: ...
     @property
@@ -594,13 +904,23 @@ class MessageOriginChannel:
     def author_signature(self) -> str | None: ...
 
 @final
-class PhotoSize:
+class PhotoSize(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        file_id: str,
+        file_unique_id: str,
+        width: int,
+        height: int,
+        file_size: int | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def file_id(self) -> str: ...
     @property
@@ -613,13 +933,70 @@ class PhotoSize:
     def file_size(self) -> int | None: ...
 
 @final
-class TextQuote:
+class ReplyParameters(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        message_id: int | None = None,
+        chat_id: int | str | None = None,
+        allow_sending_without_reply: bool | None = ...,
+        quote: str | None = None,
+        quote_parse_mode: str | None = ...,
+        quote_entities: Sequence[MessageEntity | dict[str, Any]] | None = None,
+        quote_position: int | None = None,
+        checklist_task_id: int | None = None,
+        poll_option_id: str | None = None,
+        ephemeral_message_id: int | None = None,
+        quote_rich_texts: Any | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object as a fresh ``dict`` of its bytes (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """Canonical ``to_json()`` bytes of this constructed object (D108)."""
+    @property
+    def message_id(self) -> int | None: ...
+    @property
+    def chat_id(self) -> int | str | None: ...
+    @property
+    def allow_sending_without_reply(self) -> bool | None: ...
+    @property
+    def quote(self) -> str | None: ...
+    @property
+    def quote_parse_mode(self) -> str | None: ...
+    @property
+    def quote_entities(self) -> tuple[MessageEntity, ...] | None: ...
+    @property
+    def quote_position(self) -> int | None: ...
+    @property
+    def checklist_task_id(self) -> int | None: ...
+    @property
+    def poll_option_id(self) -> str | None: ...
+    @property
+    def ephemeral_message_id(self) -> int | None: ...
+    @property
+    def quote_rich_texts(self) -> NoReturn: ...
+
+@final
+class TextQuote(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        text: str,
+        position: int,
+        entities: Sequence[MessageEntity | dict[str, Any]] | None = None,
+        is_manual: bool | None = None,
+        rich_texts: Any | None = None,
+        **extras: Any,
+    ) -> Self: ...
+    @property
+    def raw(self) -> dict[str, Any]:
+        """The object's bytes as a fresh ``dict`` (D108)."""
+    @property
+    def raw_json(self) -> bytes:
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def text(self) -> str: ...
     @property
@@ -632,13 +1009,26 @@ class TextQuote:
     def rich_texts(self) -> NoReturn: ...
 
 @final
-class User:
+class User(TelegramObject):
+    def __new__(
+        cls,
+        *,
+        id: int,
+        is_bot: bool,
+        first_name: str,
+        last_name: str | None = None,
+        username: str | None = None,
+        language_code: str | None = None,
+        is_premium: bool | None = None,
+        added_to_attachment_menu: bool | None = None,
+        **extras: Any,
+    ) -> Self: ...
     @property
     def raw(self) -> dict[str, Any]:
-        """The received object as a fresh ``dict`` (D108)."""
+        """The object's bytes as a fresh ``dict`` (D108)."""
     @property
     def raw_json(self) -> bytes:
-        """The received bytes of this object (D108)."""
+        """As received, or canonical ``to_json()`` bytes when constructed / replaced (D108)."""
     @property
     def id(self) -> int: ...
     @property

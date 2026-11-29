@@ -1,5 +1,8 @@
 //! `InaccessibleMessage` view, and the `MaybeInaccessibleMessage` union's dispatch.
 
+use super::chat::CHAT_MODEL;
+use super::message::MESSAGE_MODEL;
+use crate::views::model::{Kid, UnionModel};
 use pyo3::prelude::*;
 
 use super::{PyChat, PyMessage, view};
@@ -8,6 +11,15 @@ use crate::generated::unions::MaybeInaccessibleMessage;
 use crate::views::cache::{View, Viewed};
 use crate::views::convert;
 use crate::views::node::Node;
+
+/// `MaybeInaccessibleMessage` as data (B-06): `date == 0` selects `InaccessibleMessage`, any
+/// other value (or none) `Message`, as the decoder does.
+pub(crate) static MAYBE_INACCESSIBLE_MESSAGE: UnionModel = UnionModel {
+    name: "MaybeInaccessibleMessage",
+    key: "date",
+    arms: &[(b"0", &INACCESSIBLE_MESSAGE_MODEL)],
+    other: Some(&MESSAGE_MODEL),
+};
 
 /// The view of a `MaybeInaccessibleMessage` member, from a parent view `parent`.
 pub(crate) fn maybe_inaccessible<'py, T: Viewed>(
@@ -34,6 +46,10 @@ pub(crate) fn maybe_inaccessible<'py, T: Viewed>(
 view!(
     PyInaccessibleMessage(InaccessibleMessage, INACCESSIBLE_MESSAGE, 1),
     "InaccessibleMessage",
+    model = INACCESSIBLE_MESSAGE_MODEL,
+    kids = [(0, Kid::Obj(&CHAT_MODEL)),],
+    consts = [(2, "0"),],
+    sig = "(*, chat, message_id, date=0, **extras)",
     {
         #[getter]
         fn chat<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {

@@ -343,6 +343,8 @@ GATE: dict[str, Callable[..., Any]] = {
     "to_json": lambda update: update.model_dump_json(),
     "to_dict": lambda update: update.model_dump(),
     "pickle_round_trip": lambda update: pickle.loads(pickle.dumps(update)),  # noqa: S301
+    # keyword construction from a wire-shaped tree (B-06; no gate.toml workload yet)
+    "construct": lambda data: Update(**data),
     "decode_bound": _decode_bound,
     "subclass_decoder": lambda: _SubUpdate.model_validate_json,
     "text_eq_resolver": _text_eq_resolver,

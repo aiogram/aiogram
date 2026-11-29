@@ -1,5 +1,8 @@
 //! The four `MessageOrigin` variant views, and the union's dispatch.
 
+use super::chat::CHAT_MODEL;
+use super::user::USER_MODEL;
+use crate::views::model::{Kid, UnionModel};
 use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -13,6 +16,19 @@ use crate::generated::unions::MessageOrigin;
 use crate::views::cache::{View, Viewed};
 use crate::views::convert;
 use crate::views::node::Node;
+
+/// `MessageOrigin` as data (B-06): tagged by `type`, compared raw as the decoder does.
+pub(crate) static MESSAGE_ORIGIN: UnionModel = UnionModel {
+    name: "MessageOrigin",
+    key: "type",
+    arms: &[
+        (br#""user""#, &MESSAGE_ORIGIN_USER_MODEL),
+        (br#""hidden_user""#, &MESSAGE_ORIGIN_HIDDEN_USER_MODEL),
+        (br#""chat""#, &MESSAGE_ORIGIN_CHAT_MODEL),
+        (br#""channel""#, &MESSAGE_ORIGIN_CHANNEL_MODEL),
+    ],
+    other: None,
+};
 
 /// The view of a `MessageOrigin` member, from a parent view `parent`.
 pub(crate) fn message_origin<'py, T: Viewed>(
@@ -51,6 +67,10 @@ pub(crate) fn message_origin<'py, T: Viewed>(
 view!(
     PyMessageOriginUser(MessageOriginUser, MESSAGE_ORIGIN_USER, 1),
     "MessageOriginUser",
+    model = MESSAGE_ORIGIN_USER_MODEL,
+    kids = [(2, Kid::Obj(&USER_MODEL)),],
+    consts = [(0, "\"user\""),],
+    sig = "(*, type='user', date, sender_user, **extras)",
     {
         #[getter(r#type)]
         fn kind<'py>(&self, py: Python<'py>) -> Bound<'py, PyString> {
@@ -72,6 +92,10 @@ view!(
 view!(
     PyMessageOriginHiddenUser(MessageOriginHiddenUser, MESSAGE_ORIGIN_HIDDEN_USER, 1),
     "MessageOriginHiddenUser",
+    model = MESSAGE_ORIGIN_HIDDEN_USER_MODEL,
+    kids = [],
+    consts = [(0, "\"hidden_user\""),],
+    sig = "(*, type='hidden_user', date, sender_user_name, **extras)",
     {
         #[getter(r#type)]
         fn kind<'py>(&self, py: Python<'py>) -> Bound<'py, PyString> {
@@ -93,6 +117,10 @@ view!(
 view!(
     PyMessageOriginChat(MessageOriginChat, MESSAGE_ORIGIN_CHAT, 1),
     "MessageOriginChat",
+    model = MESSAGE_ORIGIN_CHAT_MODEL,
+    kids = [(2, Kid::Obj(&CHAT_MODEL)),],
+    consts = [(0, "\"chat\""),],
+    sig = "(*, type='chat', date, sender_chat, author_signature=None, **extras)",
     {
         #[getter(r#type)]
         fn kind<'py>(&self, py: Python<'py>) -> Bound<'py, PyString> {
@@ -119,6 +147,10 @@ view!(
 view!(
     PyMessageOriginChannel(MessageOriginChannel, MESSAGE_ORIGIN_CHANNEL, 1),
     "MessageOriginChannel",
+    model = MESSAGE_ORIGIN_CHANNEL_MODEL,
+    kids = [(2, Kid::Obj(&CHAT_MODEL)),],
+    consts = [(0, "\"channel\""),],
+    sig = "(*, type='channel', date, chat, message_id, author_signature=None, **extras)",
     {
         #[getter(r#type)]
         fn kind<'py>(&self, py: Python<'py>) -> Bound<'py, PyString> {

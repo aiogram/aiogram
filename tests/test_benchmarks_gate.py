@@ -762,6 +762,32 @@ def test_materialise_skips_the_ext_getters():
     assert aiogram4.GATE["materialise"](view) is view
 
 
+B06_RUNS = ["serialise.to_json", "serialise.to_dict", "serialise.pickle"]
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+@pytest.mark.parametrize("case", B06_RUNS)
+def test_b06_hooks_run_their_workloads(case):
+    side = local("aiogram4")
+    try:
+        assert side.call("prepare", case=case, variant={})["status"] == "ok"
+        assert side.call("sample") > 0
+        side.call("finish")
+    finally:
+        side.close()
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+def test_b06_hooks():
+    raw = (ROOT / "benchmarks/corpus/wire/update.realistic.json").read_bytes()
+    update = aiogram4.GATE["decode_update"](raw)
+    assert json.loads(aiogram4.GATE["to_json"](update)) == aiogram4.GATE["to_dict"](update)
+    assert aiogram4.GATE["pickle_round_trip"](update) == update
+    built = aiogram4.GATE["construct"](json.loads(raw))
+    assert built == update
+    assert aiogram3.GATE["construct"](json.loads(raw)).update_id == update.update_id
+
+
 def test_report_warns_about_a_debug_core():
     run_doc = {
         "kind": "run",

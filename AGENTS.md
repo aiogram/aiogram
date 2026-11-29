@@ -296,7 +296,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - Rust coverage locally: `source <(cargo llvm-cov show-env --sh)`, `cargo test --workspace`, `make dev`, `uv run
   pytest`, `cargo llvm-cov report` (what the CI Rust job runs). The instrumentation goes through a rustc wrapper
   that cargo's fingerprint does not see, so a later plain `make dev` keeps the instrumented build (it writes
-  `default_*.profraw` files): `cargo clean -p aiogram-core -p butcher -p xtask` afterwards.
+  `default_*.profraw` files): `cargo clean -p aiogram-core -p butcher -p xtask` afterwards. The same holds the
+  other way: run that clean before the instrumented `make dev` too, or it reuses the plain build and the report
+  shows every Python-reached line of `_core` as uncovered (`nm aiogram/_core*.so | grep llvm_profile` is empty).
   `codecov/patch` and `codecov/project/rust` gate on that report (`/src/generated/` excluded). A `const fn` called
   only in const context, such as a field-table constructor, never runs and counts as uncovered, so give it one
   runtime call in a test.
@@ -377,6 +379,16 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     cycle through a reused view leaks; `test_build.py` rejects `freelist` in the crate); `gc.get_referents(obj)` lists the heap type first.
   - Calling `tp_clear` from a test goes through `ctypes.PYFUNCTYPE`: `CFUNCTYPE` releases the GIL, and the clear
     then segfaults.
+- Value semantics (B-06): every view `extends` the zero-size `TelegramObject` (`views/model.rs`), which holds
+  `to_json` / `to_dict` / `from_*` / `replace` / `==` / `hash` / `repr` / pickle once. A class finds its vtable
+  (`Model`: table + child graph `kids` + `consts`) through the `_aiogram_model` capsule. A new view class goes
+  through `view!` (model, `kids`, `consts`, `sig`) and into `types::MODELS`, or `_load` cannot unpickle it.
+  - Constructor, `from_dict` and `replace` write canonical JSON (`views/encode.rs` → `views/canon.rs`) and
+    decode it with the B-03 decoder: a validation rule belongs in the decoder, not in the encoder.
+  - `text_signature` literals (`...` for a `Default(...)` default, `**extras`) and the stub `__new__` lines were
+    generated once from the tables and are maintained by hand; `make stubtest` compares the two.
+  - The classes claim `aiogram.types` (PD-03), where 3.x pydantic classes still live, so pickling a class by
+    reference fails: `__reduce__` goes through `aiogram._core.views._load` until C-18 / I-17 wire them.
 - Type helpers (D11, B-10): `views/types/<type>_ext.rs`, one `#[pymethods] impl Py<Type>` block each
   (pyo3 `multiple-pymethods`), with a sibling `<type>_ext.pyi` class stub whose body is copied verbatim into
   `aiogram/_core/views.pyi` (`tests/test_core/test_views_ext.py` checks it; C-14 automates the merge). A helper
