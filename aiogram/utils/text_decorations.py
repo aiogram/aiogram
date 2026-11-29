@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import math
 import re
 from abc import ABC, abstractmethod
 from datetime import date, datetime, time
@@ -26,6 +27,33 @@ __all__ = (
 )
 
 
+_UNCHANGED_ENTITIES = frozenset(
+    {
+        MessageEntityType.BOT_COMMAND,
+        MessageEntityType.URL,
+        MessageEntityType.MENTION,
+        MessageEntityType.PHONE_NUMBER,
+        MessageEntityType.HASHTAG,
+        MessageEntityType.CASHTAG,
+        MessageEntityType.EMAIL,
+        MessageEntityType.BANK_CARD_NUMBER,
+        MessageEntityType.TON_ADDRESS,
+    },
+)
+_SIMPLE_ENTITIES = frozenset(
+    {
+        MessageEntityType.BOLD,
+        MessageEntityType.ITALIC,
+        MessageEntityType.CODE,
+        MessageEntityType.UNDERLINE,
+        MessageEntityType.STRIKETHROUGH,
+        MessageEntityType.SPOILER,
+        MessageEntityType.BLOCKQUOTE,
+        MessageEntityType.EXPANDABLE_BLOCKQUOTE,
+    },
+)
+
+
 def add_surrogates(text: str) -> bytes:
     return text.encode("utf-16-le")
 
@@ -43,29 +71,10 @@ class TextDecoration(ABC):
         :param text:
         :return:
         """
-        if entity.type in {
-            MessageEntityType.BOT_COMMAND,
-            MessageEntityType.URL,
-            MessageEntityType.MENTION,
-            MessageEntityType.PHONE_NUMBER,
-            MessageEntityType.HASHTAG,
-            MessageEntityType.CASHTAG,
-            MessageEntityType.EMAIL,
-            MessageEntityType.BANK_CARD_NUMBER,
-            MessageEntityType.TON_ADDRESS,
-        }:
+        if entity.type in _UNCHANGED_ENTITIES:
             # These entities should not be changed
             return text
-        if entity.type in {
-            MessageEntityType.BOLD,
-            MessageEntityType.ITALIC,
-            MessageEntityType.CODE,
-            MessageEntityType.UNDERLINE,
-            MessageEntityType.STRIKETHROUGH,
-            MessageEntityType.SPOILER,
-            MessageEntityType.BLOCKQUOTE,
-            MessageEntityType.EXPANDABLE_BLOCKQUOTE,
-        }:
+        if entity.type in _SIMPLE_ENTITIES:
             return cast(str, getattr(self, entity.type)(value=text))
         if entity.type == MessageEntityType.PRE:
             return (
@@ -115,28 +124,40 @@ class TextDecoration(ABC):
         offset: int | None = None,
         length: int | None = None,
     ) -> Generator[str, None, None]:
-        if offset is None:
-            offset = 0
-        length = length or len(text)
-
-        for index, entity in enumerate(entities):
-            if entity.offset * 2 < offset:
-                continue
-            if entity.offset * 2 > offset:
-                yield self.quote(remove_surrogates(text[offset : entity.offset * 2]))
-            start = entity.offset * 2
-            offset = entity.offset * 2 + entity.length * 2
-
-            sub_entities = list(
-                filter(lambda e: e.offset * 2 < (offset or 0), entities[index + 1 :]),
-            )
-            yield self.apply_entity(
-                entity,
-                "".join(self._unparse_entities(text, sub_entities, offset=start, length=offset)),
-            )
-
-        if offset < length:
-            yield self.quote(remove_surrogates(text[offset:length]))
+        # One pass over ``entities`` (sorted by offset) with an explicit stack of open
+        # entities. Offsets are in bytes of the UTF-16-LE ``text``, two per code unit.
+        # An entity's children are the entities after it that start before it ends,
+        # limited by the parent's own children bound. The output matches the former
+        # recursive implementation byte for byte, overlapping entities included.
+        pos = offset or 0
+        end = length or len(text)
+        bound: float = math.inf
+        parts: list[str] = []
+        stack: list[tuple[MessageEntity, list[str], float, int, int]] = []
+        index, count = 0, len(entities)
+        while True:
+            while index < count:
+                entity = entities[index]
+                start = entity.offset * 2
+                if start >= bound:
+                    break
+                index += 1
+                if start < pos:
+                    continue
+                if start > pos:
+                    parts.append(self.quote(remove_surrogates(text[pos:start])))
+                stop = start + entity.length * 2
+                stack.append((entity, parts, bound, end, stop))
+                parts = []
+                pos, end, bound = start, stop or len(text), min(bound, stop)
+            if pos < end:
+                parts.append(self.quote(remove_surrogates(text[pos:end])))
+            if not stack:
+                break
+            entity, parent, bound, end, pos = stack.pop()
+            parent.append(self.apply_entity(entity, "".join(parts)))
+            parts = parent
+        yield from parts
 
     @abstractmethod
     def link(self, value: str, link: str) -> str:

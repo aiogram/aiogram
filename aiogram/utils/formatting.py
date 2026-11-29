@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import textwrap
 from collections.abc import Generator, Iterable, Iterator
 from datetime import datetime
@@ -630,26 +631,36 @@ def _unparse_entities(
     offset: int | None = None,
     length: int | None = None,
 ) -> Generator[NodeType, None, None]:
-    if offset is None:
-        offset = 0
-    length = length or len(text)
-
-    for index, entity in enumerate(entities):
-        if entity.offset * 2 < offset:
-            continue
-        if entity.offset * 2 > offset:
-            yield remove_surrogates(text[offset : entity.offset * 2])
-        start = entity.offset * 2
-        offset = entity.offset * 2 + entity.length * 2
-
-        sub_entities = list(filter(lambda e: e.offset * 2 < (offset or 0), entities[index + 1 :]))
-        yield _apply_entity(
-            entity,
-            *_unparse_entities(text, sub_entities, offset=start, length=offset),
-        )
-
-    if offset < length:
-        yield remove_surrogates(text[offset:length])
+    # The same single stack pass as ``TextDecoration._unparse_entities``, building nodes.
+    pos = offset or 0
+    end = length or len(text)
+    bound: float = math.inf
+    nodes: list[NodeType] = []
+    stack: list[tuple[MessageEntity, list[NodeType], float, int, int]] = []
+    index, count = 0, len(entities)
+    while True:
+        while index < count:
+            entity = entities[index]
+            start = entity.offset * 2
+            if start >= bound:
+                break
+            index += 1
+            if start < pos:
+                continue
+            if start > pos:
+                nodes.append(remove_surrogates(text[pos:start]))
+            stop = start + entity.length * 2
+            stack.append((entity, nodes, bound, end, stop))
+            nodes = []
+            pos, end, bound = start, stop or len(text), min(bound, stop)
+        if pos < end:
+            nodes.append(remove_surrogates(text[pos:end]))
+        if not stack:
+            break
+        entity, parent, bound, end, pos = stack.pop()
+        parent.append(_apply_entity(entity, *nodes))
+        nodes = parent
+    yield from nodes
 
 
 def as_line(*items: NodeType, end: str = "\n", sep: str = "") -> Text:
