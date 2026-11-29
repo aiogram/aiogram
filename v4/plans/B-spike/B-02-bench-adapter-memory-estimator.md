@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | B — Model spike |
 | Target branch | `dev-4.x` |
 | Depends on | [B-00](B-00-freeze-gate-spec.md), [B-01](B-01-crate-maturin-skeleton.md), [A-04](../A-contracts/A-04-pinned-corpus.md), [A-05](../A-contracts/A-05-bench-harness.md), [A-06](../A-contracts/A-06-record-3x-baselines.md) |

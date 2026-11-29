@@ -113,10 +113,13 @@ test-coverage-view:
 # =================================================================================================
 
 # a release build of the native extension, then every case; extra flags go through args,
-# e.g. `make bench args="--out benchmarks/results/local.json"`
+# e.g. `make bench args="--out benchmarks/results/local.json"`. The build counts native allocations
+# (`alloc-stats`, B-02); `make bench features=` builds without it, to check its cost on timings.
+bench_features ?= alloc-stats
+features ?= $(bench_features)
 .PHONY: bench
 bench:
-	uvx --from 'maturin>=1.14,<2' maturin develop --uv --release
+	uvx --from 'maturin>=1.14,<2' maturin develop --uv --release $(if $(features),--features $(features))
 	uv run --no-sync python -m benchmarks run --cases all $(args)
 
 # =================================================================================================

@@ -19,7 +19,11 @@ from benchmarks.harness import (
     Corpus,
     Settings,
     compare_samples,
+    interpreter_tag,
+    load_gate,
     new_document,
+    platform_key,
+    redact_paths,
     summarize,
     tree_env,
     variant_label,
@@ -94,8 +98,14 @@ class ProcessSide:
 
 
 def select(available: dict[str, list[dict[str, str]]], spec: str, known: set[str]) -> list[Any]:
-    """``--cases`` -> [(id, variant)]; ``all`` is every registered case."""
-    ids = sorted(available) if spec == "all" else [s.strip() for s in spec.split(",") if s.strip()]
+    """``--cases`` -> [(id, variant)]; ``all`` is every registered case, ``gate`` every gate.toml
+    workload (in gate.toml order)."""
+    if spec == "all":
+        ids = sorted(available)
+    elif spec == "gate":
+        ids = [w["id"] for w in load_gate()["workload"]]
+    else:
+        ids = [s.strip() for s in spec.split(",") if s.strip()]
     unknown = [i for i in ids if i not in available and i not in known]
     if unknown:
         msg = f"unknown case id(s): {', '.join(unknown)}"
@@ -141,12 +151,14 @@ def measure(
             paired = ready == set(sides)
             # a side that could run while the other could not has nothing to be compared with
             entry["status"] = prep["status"] if paired or prep["status"] != "ok" else "unpaired"
+            # gate fields and the inputs are named whether measured or not
+            entry.update({k: prep[k] for k in ("gate", "fixtures", "reason") if k in prep})
             if paired:
                 entry.update(
                     unit=prep["unit"],
                     kind=prep["kind"],
                     loops=prep["loops"],
-                    fixtures=prep["fixtures"],
+                    warmup=prep["warmup"],
                     samples=samples[name],
                     **_summary(samples[name]),
                     **extras[name],
@@ -251,18 +263,32 @@ def copy_harness(dest: Path) -> Path:
 
 
 def run(
-    spec: str, settings: Settings, log: TextIO | None = None, side: Side | None = None
+    spec: str,
+    settings: Settings,
+    log: TextIO | None = None,
+    side: Side | None = None,
+    ref: str | None = None,
 ) -> dict[str, Any]:
-    side = side or LocalSide()
-    try:
-        env = side.call("init", settings=asdict(settings))
-        env.update(tree_env(REPO))
-        doc = new_document("run", settings, env)
-        cases = select(side.call("cases"), spec, set(Corpus().entries))
-        doc["results"], _ = measure({"run": side}, cases, settings, log)
-    finally:
-        side.close()
-    return doc
+    """One side: this checkout in-process, or ``ref``'s aiogram in a worker (``--ref``).
+
+    ``--ref`` is how the frozen optimised-3.x baseline is recorded: the tag's installed aiogram,
+    this checkout's harness and corpus, as one side of ``compare`` would run it.
+    """
+    with tempfile.TemporaryDirectory(prefix="aiogram-bench-") as tmp:
+        tree = {"ref": WORKTREE, **tree_env(REPO)}
+        if side is None and ref is not None:
+            python, tree = resolve(ref)
+            side = ProcessSide(python, copy_harness(Path(tmp)))
+        side = side or LocalSide()
+        try:
+            env = side.call("init", settings=asdict(settings))
+            env.update(tree)
+            doc = new_document("run", settings, env)
+            cases = select(side.call("cases"), spec, set(Corpus().entries))
+            doc["results"], _ = measure({"run": side}, cases, settings, log)
+        finally:
+            side.close()
+    return redact_paths(doc, REPO)
 
 
 def compare(
@@ -293,7 +319,58 @@ def compare(
                     side.close()
                 except Exception as e:  # noqa: BLE001  close the others, keep the first error
                     sys.stderr.write(f"closing a worker failed: {e}\n")
-    return doc
+    return redact_paths(doc, REPO)
+
+
+def default_out(doc: dict[str, Any]) -> Path:
+    """``benchmarks/results/b-gate-<date>-<platform>.json`` (no host name: the repo is public)."""
+    env = doc["env"] if doc["kind"] == "run" else doc["env"]["head"]
+    return PACKAGE / "results" / f"b-gate-{doc['created'][:10]}-{platform_key(env)}.json"
+
+
+def baseline_name(doc: dict[str, Any]) -> str:
+    """``b-gate-baseline-<platform>-<cpXY>.json``: a frozen 3.x run (B-02, gate.toml drift)."""
+    return f"b-gate-baseline-{platform_key(doc['env'])}-{interpreter_tag(doc['env'])}.json"
+
+
+def drift(
+    doc: dict[str, Any], baselines: list[dict[str, Any]], max_deviation: float | None = None
+) -> dict[str, Any]:
+    """gate.toml ``[protocol.drift]``: the 3.x side of ``doc`` against the frozen baseline.
+
+    The 3.x side is the base of a compare (or a run). The baseline is the frozen run of the same
+    platform and interpreter; with none, the status is ``no-baseline``: the run can't be used for
+    the gate until one is recorded and committed on that machine first (B-13).
+    """
+    if max_deviation is None:
+        max_deviation = load_gate()["protocol"]["drift"]["max_deviation"]
+    env = doc["env"]["base"] if doc["kind"] == "compare" else doc["env"]
+    key = (platform_key(env), interpreter_tag(env))
+    frozen = next(
+        (b for b in baselines if (platform_key(b["env"]), interpreter_tag(b["env"])) == key), None
+    )
+    if frozen is None:
+        return {"status": "no-baseline", "platform": key[0], "interpreter": key[1], "rows": []}
+    side = [r for r in doc["results"] if r.get("side", "base") == "base" and "gate" in r]
+    want = {r["label"]: r for r in frozen["results"] if "median" in r}
+    rows = []
+    for r in side:
+        if "median" not in r or r["label"] not in want or want[r["label"]]["median"] <= 0:
+            continue
+        deviation = r["median"] / want[r["label"]]["median"] - 1
+        rows.append(
+            {"label": r["label"], "deviation": deviation, "ok": abs(deviation) <= max_deviation}
+        )
+    status = "ok" if all(row["ok"] for row in rows) else "invalid"
+    return {"status": status, "platform": key[0], "interpreter": key[1], "rows": rows}
+
+
+def report_drift(result: dict[str, Any], out: TextIO) -> None:
+    where = f"{result['platform']}, {result['interpreter']}"
+    out.write(f"drift vs frozen baseline ({where}): {result['status']}\n")
+    for row in result["rows"]:
+        mark = "ok" if row["ok"] else "OFF"
+        out.write(f"  {row['label']:44} {row['deviation']:+.1%}  {mark}\n")
 
 
 def report(docs: list[dict[str, Any]], out: TextIO) -> None:
@@ -306,14 +383,15 @@ def report(docs: list[dict[str, Any]], out: TextIO) -> None:
             f"{'case':44} {'unit':>4} {'median':>12} {'iqr':>10} {'p5':>12} {'p95':>12}  status\n"
         )
         for r in docs[0]["results"]:
+            status = r["status"] + (" (gated)" if r.get("gate", {}).get("gated") else "")
             if "median" in r:
                 out.write(
                     f"{r['label']:44} {r['unit']:>4} {r['median']:12.3f} {r['iqr']:10.3f} "
-                    f"{r['p5']:12.3f} {r['p95']:12.3f}  {r['status']}\n"
+                    f"{r['p5']:12.3f} {r['p95']:12.3f}  {status}\n"
                 )
             else:
                 out.write(
-                    f"{r['label']:44} {'':>4} {'':>12} {'':>10} {'':>12} {'':>12}  {r['status']}\n"
+                    f"{r['label']:44} {'':>4} {'':>12} {'':>10} {'':>12} {'':>12}  {status}\n"
                 )
         return
     if len(docs) == 1:
@@ -354,7 +432,7 @@ def _by_label(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
 def _table(out: TextIO, rows: list[Any]) -> None:
     out.write(
         f"{'case':44} {'unit':>4} {'base':>12} {'head':>12} {'ratio':>7} {'Δ median':>9} "
-        f"{'95% CI (bootstrap)':>20} {'MWU p':>7}  {'head p5..p95':>22}\n"
+        f"{'95% CI (bootstrap)':>20} {'MWU p':>7}  {'head p5..p95':>22}  gate\n"
     )
     for label, ra, rb, c in rows:
         if c is None:
@@ -371,5 +449,21 @@ def _table(out: TextIO, rows: list[Any]) -> None:
         spread = f"{rb['p5']:.3f}..{rb['p95']:.3f}"
         out.write(
             f"{label:44} {rb['unit']:>4} {ra['median']:12.3f} {rb['median']:12.3f} "
-            f"{ratio:>7} {delta:>9} {ci:>20} {c['mwu_p']:7.3f}  {spread:>22}\n"
+            f"{ratio:>7} {delta:>9} {ci:>20} {c['mwu_p']:7.3f}  {spread:>22}  "
+            f"{gate_ratio(ra, rb)}\n"
         )
+
+
+def gate_ratio(base: dict[str, Any], head: dict[str, Any]) -> str:
+    """The ratio in the gate's direction: speedup = base / head, slowdown = head / base.
+
+    Printed only, never judged (B-13 judges). ``no-slower`` and ``native-flat`` are read from
+    the head / base ratio and the CI columns, or from two native rows.
+    """
+    kind = (head.get("gate") or {}).get("ratio")
+    if kind is None or base["median"] <= 0 or head["median"] <= 0:
+        return ""
+    value = (
+        base["median"] / head["median"] if kind == "speedup" else head["median"] / base["median"]
+    )
+    return f"{kind} {value:.2f}x"

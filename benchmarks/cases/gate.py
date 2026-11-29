@@ -1,0 +1,223 @@
+"""The B gate workloads (B-02): one case per ``benchmarks/b_gate/gate.toml`` workload, by its id.
+
+Each case reaches aiogram only through the side adapter's ``GATE`` hooks; a hook the adapter
+lacks makes the workload ``missing`` on that side (``aiogram4`` before the spike lands), and the
+3.x ``NOT_APPLICABLE`` marker makes it ``n/a`` (native-only checks). Every result carries the
+workload's inputs (id + sha256), ``gated`` and the threshold ratio kind, measured or not.
+
+Hooks per metric:
+
+| metric       | hooks                                                              |
+|--------------|--------------------------------------------------------------------|
+| parse        | ``decode_update(raw)``; ``path = "response"``: ``response_decoder`` |
+| first_access | ``decode_update``; the ``access`` paths are read by the case        |
+| warm_access  | ``decode_update``                                                  |
+| filter       | ``decode_update``, ``text_eq_resolver(value) -> resolve(update)``   |
+| memory       | ``decode_update`` / ``response_decoder``; ``materialise``,          |
+|              | ``raw_and_dict`` for the materialised / raw workloads              |
+| sustained    | ``decode_update``                                                  |
+| encode       | ``build_method(request, files)``, ``encode(method) -> bytes``       |
+| remount      | ``decode_bound(raw)``, ``remount(update) -> new bound view``        |
+| serialise    | ``decode_update``; ``to_json`` / ``to_dict`` / ``pickle_round_trip`` |
+| shortcut     | ``decode_bound(raw)`` (bound to a bot); ``message.answer(text=)``   |
+| subclass     | ``subclass_decoder() -> decode(raw)``                              |
+| dispatch     | ``dispatch`` (B-12)                                                |
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from benchmarks.harness import REGISTRY, Ctx, Missing, NotApplicable, compile_path, load_gate
+
+SPEC = load_gate()
+N = SPEC["memory"]["n"]
+# metric -> case kind
+KINDS: dict[str, str] = {
+    "parse": "time",
+    "first_access": "fresh",
+    "warm_access": "fresh",
+    "filter": "time",
+    "memory": "rss",
+    "sustained": "sustained",
+    "encode": "time",
+    "remount": "time",
+    "serialise": "time",
+    "shortcut": "time",
+    "subclass": "time",
+    "dispatch": "time",
+}
+SERIALISE = {
+    "serialise.to_json": "to_json",
+    "serialise.to_dict": "to_dict",
+    "serialise.pickle": "pickle_round_trip",
+}
+
+
+def hooks(ctx: Ctx, *names: str) -> list[Callable[..., Any]]:
+    """The adapter's GATE hooks, or Missing / NotApplicable for the whole workload."""
+    gate: dict[str, Callable[..., Any]] = getattr(ctx.adapter, "GATE", {})
+    absent = [name for name in names if name not in gate]
+    if absent:
+        raise Missing(", ".join(absent))
+    found = [gate[name] for name in names]
+    if any(hook is getattr(ctx.adapter, "NOT_APPLICABLE", None) for hook in found):
+        raise NotApplicable(", ".join(names))
+    return found
+
+
+def readers(paths: list[str]) -> Callable[[Any], None]:
+    compiled = [compile_path(p) for p in paths]
+
+    def read(obj: Any) -> None:
+        for path in compiled:
+            path(obj)
+
+    return read
+
+
+def _decoder(ctx: Ctx, workload: dict[str, Any]) -> Callable[[], Any]:
+    """Decode the workload's first input once: a single update, or a response envelope."""
+    input_id = workload["inputs"][0]["id"]
+    entry = ctx.entry(input_id)
+    if entry["kind"] == "response":
+        (make,) = hooks(ctx, "response_decoder")
+        decode = make(entry["method"], entry["status"])
+        content = ctx.bytes(input_id).decode("utf-8")
+        return lambda: decode(content)
+    (decode,) = hooks(ctx, "decode_update")
+    raw = ctx.bytes(input_id)
+    return lambda: decode(raw)
+
+
+def setup_for(workload: dict[str, Any]) -> Callable[[Ctx], Any]:  # noqa: C901, PLR0911  one branch per metric
+    metric, wid = workload["metric"], workload["id"]
+    paths = workload.get("access", [])
+
+    def setup(ctx: Ctx) -> Any:
+        for item in workload["inputs"]:  # every input is named in the result, used or not
+            ctx.entry(item["id"])
+        if metric in {"parse", "sustained"}:
+            return _decoder(ctx, workload)
+        if metric == "first_access":
+            return _decoder(ctx, workload), readers(paths)
+        if metric == "warm_access":
+            read = readers(paths)
+            make = _decoder(ctx, workload)
+
+            def make_warm() -> Any:  # the first read happens here, untimed
+                obj = make()
+                read(obj)
+                return obj
+
+            return make_warm, read
+        if metric == "filter":
+            (resolver,) = hooks(ctx, "text_eq_resolver")
+            update, resolve = _decoder(ctx, workload)(), resolver("x")
+            return lambda: resolve(update)
+        if metric == "memory":
+            return _retained(ctx, workload)
+        if metric == "encode":
+            build, encode = hooks(ctx, "build_method", "encode")
+            method = build(ctx.toml(workload["inputs"][0]["id"]), ctx.file)
+            return lambda: encode(method)
+        if metric == "remount":
+            decode, remount = hooks(ctx, "decode_bound", "remount")
+            update = decode(ctx.bytes(ctx.variant["input"]))
+            return lambda: remount(update)
+        if metric == "serialise":
+            hooks(ctx, "decode_update")
+            (dump,) = hooks(ctx, SERIALISE[wid])
+            update = _decoder(ctx, workload)()
+            return lambda: dump(update)
+        if metric == "shortcut":
+            (decode,) = hooks(ctx, "decode_bound")
+            message = decode(ctx.bytes(workload["inputs"][-1]["id"])).message
+            return lambda: message.answer(text="hi")
+        if metric == "subclass":
+            (subclass_decoder,) = hooks(ctx, "subclass_decoder")
+            decode, raw = subclass_decoder(), ctx.bytes(workload["inputs"][0]["id"])
+            return lambda: decode(raw)
+        hooks(ctx, "dispatch")  # B-12 registers it; until then `missing`
+        msg = f"{wid}: the dispatch hook is B-12's"
+        raise NotImplementedError(msg)
+
+    return setup
+
+
+def _retained(ctx: Ctx, workload: dict[str, Any]) -> Callable[[], Any]:
+    """What one retained object is, per memory workload (gate.toml comments)."""
+    make, wid = _decoder(ctx, workload), workload["id"]
+    if "child" in workload:
+        child = compile_path(workload["child"])
+        return lambda: child(make())  # the batch is dropped, the child kept
+    if "access" in workload:
+        read = readers(workload["access"])
+
+        def accessed() -> Any:
+            obj = make()
+            read(obj)
+            return obj
+
+        return accessed
+    if wid == "memory.retained.materialised":
+        (materialise,) = hooks(ctx, "materialise")
+        return lambda: materialise(make())
+    if wid == "memory.retained.raw":
+        (raw_and_dict,) = hooks(ctx, "raw_and_dict")
+        return lambda: raw_and_dict(make())
+    return make
+
+
+def register(workload: dict[str, Any]) -> None:
+    metric = workload["metric"]
+    threshold = workload.get("threshold", {})
+    variants = {k: list(v) for k, v in workload.get("variants", {}).items()}
+    if "positions" in workload:
+        variants = {"position": list(workload["positions"]), **variants}
+    if metric == "remount":  # native-flat: the same read on two inputs, their medians compared
+        variants = {"input": [i["id"] for i in workload["inputs"]]}
+    extra: dict[str, Any] = {}
+    if metric == "sustained":
+        extra = {"duration_s": workload["duration_s"], "interval_s": workload["interval_s"]}
+    REGISTRY.case(
+        workload["id"],
+        uses=[i["id"] for i in workload["inputs"]],
+        variants=variants,
+        kind=KINDS[metric],
+        memory=metric in {"parse", "memory"},
+        n=N if metric == "memory" else 0,
+        meta={
+            "gate": {
+                "metric": metric,
+                "gated": "threshold" in workload,
+                "ratio": threshold.get("ratio"),
+                "threshold": threshold or None,
+                "inputs": workload["inputs"],
+            }
+        },
+        # child workloads: 100k batch decodes per subprocess, ~300 MB each, so run at once
+        parallel="child" in workload,
+        **extra,
+    )(setup_for(workload))
+
+
+for _workload in SPEC["workload"]:
+    register(_workload)
+
+SELFCHECK_BYTES = 100 << 20
+
+
+@REGISTRY.case("memory.selfcheck.bytes-100mb", kind="rss", n=1, prime=False)
+def selfcheck_bytes(ctx: Ctx) -> Any:
+    """The RSS estimator on a known allocation: one retained 100 MB ``bytes`` reads 100 MB.
+
+    The bytes are written (``b"x" * n``): untouched zero pages are not resident and read 0.
+    No priming call: an allocator may keep a freed 100 MB block in the footprint of the empty
+    process (uv's CPython 3.15 on macOS does), which would cancel the retained one.
+    """
+    return lambda: b"x" * SELFCHECK_BYTES
+
+
+GATE_IDS = [w["id"] for w in SPEC["workload"]]
