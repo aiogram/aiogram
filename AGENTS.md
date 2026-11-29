@@ -260,6 +260,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   `.callback`, not identity; tests that read flags off `observer.handlers[...]` see only the handler's own.
   Child-to-parent links are weak, because a module-level router meets a fresh `Dispatcher` per test: a new
   back-reference from a shared object to its owner needs a leak test (`weakref` + `gc.collect()`).
+- Flag specs (E-10): the `@flag_spec` registry (`aiogram.dispatcher.flags._SPECS`) is process-wide and starts validating
+  `flags.<name>(...)` everywhere once a name is registered, so a test that defines a spec restores the registry in a
+  fixture (`tests/test_flags/test_spec.py`) and avoids names other tests use as plain flags.
 - `Dispatcher(**kwargs)` becomes `workflow_data`, so a new named `Dispatcher` parameter changes what an existing
   keyword meant (`flags=`, E-04): it needs a migration-registry entry.
 
