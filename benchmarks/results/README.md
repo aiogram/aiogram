@@ -11,6 +11,8 @@
 | `b-gate-baseline-linux-arm64-cp314.json` | Linux arm64, OrbStack container on the same Mac | `ghcr.io/astral-sh/uv:python3.14-bookworm` |
 
 - Command: `python -m benchmarks run --ref v4-baseline/3.x-optimised --cases gate --out <file>`.
+- Duration: one file takes about an hour on macOS and 90–120 minutes in the container.
+  Record on a quiet machine.
 - Harness: commit `09669074`. These files predate the `env.harness` field, so they do not record it.
 - No dispatch rows: the dispatch workloads' 3.x side is B-12's, which adds its own baseline.
 - linux-x86_64 has no baseline: drift reports `no-baseline` there until one is recorded.

@@ -106,6 +106,8 @@ Suite strategy (4.0, D88):
 - Token safety: assert with `tests/token_safety.py` (`FAKE_TOKEN`, `assert_token_absent`). `raise ... from None`
   inside `except` still sets `__context__` (only suppressed), so the helper walks the chain a traceback prints, not
   `__context__` / `.original`, which hold the raw aiohttp error by design.
+- The CI test matrix includes Windows: an expected path string written with `/` fails there against code that uses
+  `os.sep` or `str(Path)`. Build expected paths with `os.sep` / `Path` (B-02's `test_redact_paths`).
 - `aresponses` intercepts every host, `127.0.0.1` included: a test that needs a real unreachable hop (a redirect to
   a closed port) uses `aiohttp.test_utils.TestServer` without the `aresponses` fixture.
 - `aiogram.test` deep-copies worlds, including their FSM storage (`tests/test_testing/test_world.py`). A
