@@ -296,7 +296,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - Rust coverage locally: `source <(cargo llvm-cov show-env --sh)`, `cargo test --workspace`, `make dev`, `uv run
   pytest`, `cargo llvm-cov report` (what the CI Rust job runs). The instrumentation goes through a rustc wrapper
   that cargo's fingerprint does not see, so a later plain `make dev` keeps the instrumented build (it writes
-  `default_*.profraw` files): `cargo clean -p aiogram-core -p butcher -p xtask` afterwards.
+  `default_*.profraw` files): `cargo clean -p aiogram-core -p butcher -p xtask` afterwards. The same holds the
+  other way: run that clean before the instrumented `make dev` too, or it reuses the plain build and the report
+  shows every Python-reached line of `_core` as uncovered (`nm aiogram/_core*.so | grep llvm_profile` is empty).
   `codecov/patch` and `codecov/project/rust` gate on that report (`/src/generated/` excluded). A `const fn` called
   only in const context, such as a field-table constructor, never runs and counts as uncovered, so give it one
   runtime call in a test.
