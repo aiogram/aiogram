@@ -18,6 +18,9 @@ fn ext_member_named_like_a_generated_getter_does_not_compile() {
             "aiogram-core",
             "--lib",
             "--message-format=short",
+            // CI sets CARGO_TERM_COLOR=always, and ANSI codes would split the matched message
+            "--color",
+            "never",
         ])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .env("CARGO_TARGET_DIR", &target)
