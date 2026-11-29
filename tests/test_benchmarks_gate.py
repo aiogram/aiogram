@@ -1,6 +1,7 @@
 """The B gate side of the benchmark harness (B-02): gate.toml workloads, the 4.0 adapter, the
 warm-up, the memory estimator and the run record."""
 
+import gc
 import importlib.util
 import io
 import json
@@ -715,6 +716,12 @@ def test_b05_hooks():
     raw = (ROOT / "benchmarks/corpus/wire/update.realistic.json").read_bytes()
     update = aiogram4.GATE["decode_update"](raw)
     assert aiogram4.GATE["materialise"](update) is update
+    # the walk went down the tree: the message and its children hold their cached children
+    message = update.message
+    # type + date, chat, from_user, reply_to_message, quote, photo, caption, its entities, markup
+    assert len(gc.get_referents(message)) == 10
+    assert len(gc.get_referents(message.caption_entities[0])) >= 1
+    assert len(gc.get_referents(message.reply_markup.inline_keyboard[0][0])) > 1
     kept, tree = aiogram4.GATE["raw_and_dict"](update)
     assert kept is update
     assert tree == json.loads(raw)
