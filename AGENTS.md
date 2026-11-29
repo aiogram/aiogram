@@ -269,6 +269,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   pytest`, `cargo llvm-cov report` (what the CI Rust job runs). The instrumentation goes through a rustc wrapper
   that cargo's fingerprint does not see, so a later plain `make dev` keeps the instrumented build (it writes
   `default_*.profraw` files): `cargo clean -p aiogram-core -p butcher -p xtask` afterwards.
+  `codecov/patch` and `codecov/project/rust` gate on that report (`/src/generated/` excluded). A `const fn` called
+  only in const context, such as a field-table constructor, never runs and counts as uncovered, so give it one
+  runtime call in a test.
 - `clippy.toml`'s `allow-*-in-tests` covers `#[test]` functions and `#[cfg(test)]` modules only. Helpers in an
   integration test crate (`crates/*/tests/*.rs`) need `#![allow(clippy::unwrap_used)]` at the top of the file.
 - The version lives in `aiogram/__meta__.py` and is copied, static, into `pyproject.toml` and
