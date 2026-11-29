@@ -31,12 +31,18 @@ def formatting_nested(ctx: Ctx) -> Any:
     return lambda: render(text, items)
 
 
-@REGISTRY.case("entities.unparse")
-def entities_unparse(ctx: Ctx) -> Any:
-    """``html_decoration.unparse(text, entities)``."""
-    text, items = ctx.adapter.entities(ctx.json("entities.unparse"))
-    unparse = ctx.adapter.unparse_html
-    return lambda: unparse(text, items)
+def _unparse(input_id: str) -> None:
+    @REGISTRY.case(input_id)
+    def setup(ctx: Ctx) -> Any:
+        """``html_decoration.unparse(text, entities)``."""
+        text, items = ctx.adapter.entities(ctx.json(input_id))
+        unparse = ctx.adapter.unparse_html
+        return lambda: unparse(text, items)
+
+
+_unparse("entities.unparse")
+_unparse("entities.unparse.100")
+_unparse("entities.unparse.nested-100")
 
 
 @REGISTRY.case("callback_data.filter.miss")

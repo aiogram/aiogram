@@ -302,6 +302,22 @@ provenance = { source = "hand", date = "2026-11-18", aiogram = "3.32.0", bot_api
 notes = "text + entities: blockquote over mention, custom emoji (surrogate pair), code, bold over HTML-special text, url."
 
 [[input]]
+id = "entities.unparse.100"
+kind = "entities"
+path = "wire/entities.unparse.100.json"
+sha256 = "ff70bf906a9a3aa9e21d8e072690c8485505bbf8d2c73e50cd640421a2e8b615"
+provenance = { source = "synthesised", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "100 entities over 10 lines with HTML-special text and a surrogate pair: per line a 9-deep nested chain (blockquote, bold, italic, ...) and a text_link that overlaps into the next line (3x-17)."
+
+[[input]]
+id = "entities.unparse.nested-100"
+kind = "entities"
+path = "wire/entities.unparse.nested-100.json"
+sha256 = "59bb2d7c2b89e36fc3c117b2623b0eb630dcebdb29af9ddf81e44c72099822eb"
+provenance = { source = "synthesised", date = "2026-11-29", aiogram = "3.34.0", bot_api = "10.5", author = "JRoot Junior" }
+notes = "One chain of 100 nested entities (entity i at offset i, length 240 - 2i) over 240 chars of HTML-special text (3x-17)."
+
+[[input]]
 id = "callback_data.filter.miss"
 kind = "callback_data"
 path = "utils/callback_data.filter.miss.toml"
