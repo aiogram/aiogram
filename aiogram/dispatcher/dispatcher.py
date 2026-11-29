@@ -5,7 +5,7 @@ import contextvars
 import signal
 import warnings
 from asyncio import CancelledError, Event, Future, Lock
-from collections.abc import AsyncGenerator, Awaitable
+from collections.abc import AsyncGenerator, Awaitable, Iterable, Mapping
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 
@@ -68,7 +68,7 @@ class Dispatcher(Router):
         fsm_key_on_sender_chat: bool = False,
         sync_filters: SyncFilterMode | str = SyncFilterMode.INLINE,
         name: str | None = None,
-        flags: dict[str, Any] | None = None,
+        flags: Mapping[str, Any] | Iterable[Any] | None = None,
         **kwargs: Any,
     ) -> None:
         """

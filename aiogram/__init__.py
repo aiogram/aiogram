@@ -1,6 +1,6 @@
 # first: a clear ImportError when the compiled core is missing for this interpreter
 from . import _native  # isort: skip
-from aiogram.dispatcher.flags import FlagGenerator
+from aiogram.dispatcher.flags import FlagGenerator, FlagSpec, flag_spec
 
 from . import enums, methods, types
 from .__meta__ import __api_version__, __version__
@@ -21,10 +21,12 @@ __all__ = (
     "Bot",
     "Dispatcher",
     "F",
+    "FlagSpec",
     "Router",
     "__api_version__",
     "__version__",
     "enums",
+    "flag_spec",
     "flags",
     "html",
     "md",

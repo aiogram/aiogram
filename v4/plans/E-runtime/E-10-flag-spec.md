@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | E — Routing & runtime |
 | Target branch | `dev-4.x` |
 | Depends on | [E-04](E-04-router-graph-multi-parent-flags.md) |
