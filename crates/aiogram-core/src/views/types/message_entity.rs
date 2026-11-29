@@ -1,5 +1,7 @@
 //! `MessageEntity` view.
 
+use super::user::USER_MODEL;
+use crate::views::model::Kid;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
@@ -13,6 +15,10 @@ static ENTITY_TYPE: Strings = Strings::new();
 view!(
     PyMessageEntity(MessageEntity, MESSAGE_ENTITY, 1),
     "MessageEntity",
+    model = MESSAGE_ENTITY_MODEL,
+    kids = [(4, Kid::Obj(&USER_MODEL)),],
+    consts = [],
+    sig = "(*, type, offset, length, url=None, user=None, language=None, custom_emoji_id=None, unix_time=None, date_time_format=None, **extras)",
     {
         #[getter(r#type)]
         fn kind<'py>(&self, py: Python<'py>) -> Bound<'py, PyString> {

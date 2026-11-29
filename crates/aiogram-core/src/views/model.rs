@@ -1,0 +1,568 @@
+//! The shared value surface of every view (B-06): the per-type vtable [`Model`] (13 B3, data,
+//! not methods), the `TelegramObject` base class that holds `to_json` / `to_dict` /
+//! `from_json` / `from_dict` / `replace` / `==` / `hash` / `repr` / pickle once, and seeding
+//! (D53).
+//!
+//! - A view class finds its `Model` through the `_aiogram_model` class attribute (a capsule
+//!   naming a `static`), so the base is zero-size and the lookup is O(1) in the type count.
+//! - Constructed and replaced objects are documents of canonical bytes ([`super::encode`]); wire
+//!   objects keep their received bytes and are made canonical on demand ([`super::canon`]).
+
+use std::borrow::Cow;
+use std::ffi::CStr;
+use std::ptr::NonNull;
+use std::sync::Arc;
+
+use jiter::{PythonParse, StringCacheMode};
+use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyTypeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::pyclass::CompareOp;
+use pyo3::types::{
+    PyBytes, PyCapsule, PyCapsuleMethods, PyDict, PyList, PyString, PyTuple, PyType,
+};
+use pyo3::{IntoPyObjectExt, PyClass, intern};
+
+use super::cache::{PySlot, View, Viewed};
+use super::canon;
+use super::encode::{self, Built};
+use super::node::{Doc, Node, Root};
+use crate::decode::{Decode, DecodeError, DecodeResult, Kind, Table};
+
+/// The vtable of one view class: its decode table plus what the table lacks.
+pub(crate) struct Model {
+    pub(crate) name: &'static str,
+    pub(crate) table: &'static Table,
+    /// the child type of every `Object` / `Array` field, by field id
+    pub(crate) kids: &'static [(u16, Kid)],
+    /// fields with one fixed value (a union member's tag, `InaccessibleMessage.date`), as
+    /// canonical JSON: always written, and a constructor argument must equal it
+    pub(crate) consts: &'static [(u16, &'static str)],
+    pub(crate) decode: fn(&[u8]) -> DecodeResult<Root>,
+    pub(crate) wrap: Wrap,
+    pub(crate) view: for<'a, 'py> fn(&'a Bound<'py, PyAny>) -> Option<&'a dyn AnyView>,
+}
+
+/// Builds the root view of a document, with a bot.
+pub(crate) type Wrap =
+    for<'py> fn(Python<'py>, Arc<Doc>, Option<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>>;
+
+/// `__reduce__`'s value: the loader and its arguments.
+type Reduce<'py> = (Bound<'py, PyAny>, (&'static str, Bound<'py, PyBytes>));
+
+/// What an `Object` / `Array` field holds.
+pub(crate) enum Kid {
+    Obj(&'static Model),
+    Union(&'static UnionModel),
+    List(&'static Kid),
+}
+
+/// A decoded union, as data: the key whose raw value selects the member (B-14).
+pub(crate) struct UnionModel {
+    pub(crate) name: &'static str,
+    pub(crate) key: &'static str,
+    /// raw selector value (quotes included) -> member
+    pub(crate) arms: &'static [(&'static [u8], &'static Model)],
+    /// the member for any other value, absent included; `None`: an `Unknown…` member
+    pub(crate) other: Option<&'static Model>,
+}
+
+impl UnionModel {
+    pub(crate) fn pick(&self, value: Option<&[u8]>) -> Option<&'static Model> {
+        value
+            .and_then(|raw| self.arms.iter().find(|(tag, _)| *tag == raw))
+            .map(|(_, model)| *model)
+            .or(self.other)
+    }
+
+    pub(crate) fn has(&self, model: &Model) -> bool {
+        self.arms.iter().any(|(_, m)| std::ptr::eq(*m, model))
+            || self.other.is_some_and(|m| std::ptr::eq(m, model))
+    }
+}
+
+impl Model {
+    pub(crate) fn kid(&self, id: u16) -> Option<&'static Kid> {
+        self.kids.iter().find(|(k, _)| *k == id).map(|(_, kid)| kid)
+    }
+
+    pub(crate) fn constant(&self, id: u16) -> Option<&'static str> {
+        self.consts.iter().find(|(k, _)| *k == id).map(|(_, v)| *v)
+    }
+
+    pub(crate) fn kind(&self, id: u16) -> Option<Kind> {
+        self.table.fields.get(usize::from(id)).map(|f| f.kind)
+    }
+
+    /// The Python name of field `id`: its alias when it has one (`from_user`), else the wire name.
+    pub(crate) fn py_name(&self, id: u16) -> &'static str {
+        let wire = self.table.wire(id);
+        self.table
+            .keys
+            .iter()
+            .find(|(name, k)| *k == id && *name != wire)
+            .map_or(wire, |(name, _)| *name)
+    }
+}
+
+/// A view, type-erased, as the base class sees it.
+pub(crate) trait AnyView: Send + Sync {
+    fn doc(&self) -> &Arc<Doc>;
+    /// the object's own bytes inside the document
+    fn bytes(&self) -> &[u8];
+    fn bot<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyAny>>;
+    fn slot(&self, id: u16) -> Option<&PySlot>;
+    /// a failed `Update` (10 Layer 2): no data, only the received bytes
+    fn failed(&self) -> bool {
+        false
+    }
+}
+
+impl<T: Viewed> AnyView for View<T> {
+    fn doc(&self) -> &Arc<Doc> {
+        self.node.doc()
+    }
+    fn bytes(&self) -> &[u8] {
+        self.raw_bytes()
+    }
+    fn bot<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
+        View::bot(self, py)
+    }
+    fn slot(&self, id: u16) -> Option<&PySlot> {
+        View::slot(self, id)
+    }
+}
+
+const CAPSULE: &CStr = c"aiogram._core.views.Model";
+
+/// `_aiogram_model` of a view class: a capsule pointing at its `static` model.
+pub(crate) fn capsule<'py>(
+    py: Python<'py>,
+    model: &'static Model,
+) -> PyResult<Bound<'py, PyCapsule>> {
+    // SAFETY: `model` is a `static`, valid for the whole process; the capsule has no destructor.
+    unsafe { PyCapsule::new_with_pointer(py, NonNull::from(model).cast(), CAPSULE) }
+}
+
+/// The model of a view class (or of a class derived from one).
+pub(crate) fn model_of_type(tp: &Bound<'_, PyAny>) -> Option<&'static Model> {
+    let attr = tp.getattr(intern!(tp.py(), "_aiogram_model")).ok()?;
+    let capsule = attr.cast::<PyCapsule>().ok()?;
+    let ptr = capsule.pointer_checked(Some(CAPSULE)).ok()?;
+    // SAFETY: only `capsule` creates capsules with this name (pure Python cannot make one), and it
+    // points at a `static Model`. A wrong model on a hand-made subclass is caught by `view`, a
+    // checked downcast.
+    Some(unsafe { ptr.cast::<Model>().as_ref() })
+}
+
+/// The model and the erased view of a view object.
+pub(crate) fn state<'a>(obj: &'a Bound<'_, PyAny>) -> Option<(&'static Model, &'a dyn AnyView)> {
+    let model = model_of_type(obj.get_type().as_any())?;
+    Some((model, (model.view)(obj)?))
+}
+
+fn state_or_err<'a>(obj: &'a Bound<'_, PyAny>) -> PyResult<(&'static Model, &'a dyn AnyView)> {
+    state(obj)
+        .ok_or_else(|| PyTypeError::new_err("TelegramObject is abstract: use a concrete type"))
+}
+
+/// Per-class shared code of the `view!` classes (08 §7 item 13: `Self` is the class).
+pub(crate) trait ViewClass:
+    PyClass<BaseType = TelegramObject, Frozen = pyo3::pyclass::boolean_struct::True> + Sync + Sized
+{
+    type Data: Viewed + Decode + Send;
+    fn make(view: View<Self::Data>) -> Self;
+    fn view(&self) -> &View<Self::Data>;
+
+    fn decode_root(data: &[u8]) -> DecodeResult<Root> {
+        Self::Data::from_slice(data, 0).map(|value| Root::Value(Box::new(value)))
+    }
+
+    fn root_view(doc: Arc<Doc>, bot: Option<Bound<'_, PyAny>>) -> PyResult<View<Self::Data>> {
+        let node = Node::root(doc, Root::get::<Self::Data>)
+            .ok_or_else(|| PyRuntimeError::new_err("document root of another type"))?;
+        Ok(View::new(node, bot))
+    }
+
+    fn wrap_root<'py>(
+        py: Python<'py>,
+        doc: Arc<Doc>,
+        bot: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let view = Self::root_view(doc, bot)?;
+        Ok(Bound::new(py, init(Self::make(view)))?.into_any())
+    }
+
+    fn erased<'a>(obj: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
+        let obj = obj.cast::<Self>().ok()?;
+        Some(obj.get().view() as &dyn AnyView)
+    }
+
+    /// `Type(**kwargs)` (D100: keyword-only), unbound.
+    fn construct(
+        py: Python<'_>,
+        model: &'static Model,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<PyClassInitializer<Self>> {
+        let Built { doc, seeds } = encode::build(py, model, None, kwargs, true)?;
+        let view = Self::root_view(Arc::clone(&doc), None)?;
+        seed(py, model, &view, &doc, None, seeds)?;
+        Ok(init(Self::make(view)))
+    }
+}
+
+/// The initializer of a view class under the zero-size base.
+pub(crate) fn init<C: PyClass<BaseType = TelegramObject>>(value: C) -> PyClassInitializer<C> {
+    PyClassInitializer::from(TelegramObject).add_subclass(value)
+}
+
+/// D53: publishes the instances passed for field `id` into the new view's slot, when their bot
+/// is the new object's (both unbound, or the same object; plan answer 5). A list field gets a
+/// tuple of the passed instances, with fresh views for the other elements.
+pub(crate) fn seed<'py>(
+    py: Python<'py>,
+    model: &'static Model,
+    view: &dyn AnyView,
+    doc: &Arc<Doc>,
+    bot: Option<&Bound<'py, PyAny>>,
+    seeds: Vec<(u16, Bound<'py, PyAny>)>,
+) -> PyResult<()> {
+    let mut fresh: Option<Bound<'py, PyAny>> = None;
+    for (id, passed) in seeds {
+        let Some(slot) = view.slot(id) else { continue };
+        if passed.is_instance_of::<TelegramObject>() {
+            if seedable(&passed, bot) {
+                slot.publish(passed);
+            }
+            continue;
+        }
+        let temp = match &fresh {
+            Some(temp) => temp.clone(),
+            None => {
+                let temp = (model.wrap)(py, Arc::clone(doc), bot.cloned())?;
+                fresh = Some(temp.clone());
+                temp
+            }
+        };
+        let built = temp.getattr(model.py_name(id))?;
+        slot.publish(mix(&passed, built, bot)?);
+    }
+    Ok(())
+}
+
+fn seedable(obj: &Bound<'_, PyAny>, bot: Option<&Bound<'_, PyAny>>) -> bool {
+    let Some((_, view)) = state(obj) else {
+        return false;
+    };
+    match (view.bot(obj.py()), bot) {
+        (None, None) => true,
+        (Some(own), Some(bot)) => own.is(bot),
+        _ => false,
+    }
+}
+
+/// `built` (fresh views of the new document) with every seedable passed instance in its place.
+fn mix<'py>(
+    passed: &Bound<'py, PyAny>,
+    built: Bound<'py, PyAny>,
+    bot: Option<&Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    if passed.is_instance_of::<TelegramObject>() {
+        return Ok(if seedable(passed, bot) {
+            passed.clone()
+        } else {
+            built
+        });
+    }
+    let (Ok(fresh), true) = (
+        built.cast::<PyTuple>(),
+        passed.is_instance_of::<PyList>() || passed.is_instance_of::<PyTuple>(),
+    ) else {
+        return Ok(built);
+    };
+    if passed.len()? != fresh.len() {
+        return Ok(built);
+    }
+    let items = passed
+        .try_iter()?
+        .zip(fresh.iter())
+        .map(|(p, f)| mix(&p?, f, bot))
+        .collect::<PyResult<Vec<_>>>()?;
+    Ok(PyTuple::new(passed.py(), items)?.into_any())
+}
+
+pub(crate) fn value_error(e: impl std::fmt::Display) -> PyErr {
+    PyValueError::new_err(e.to_string())
+}
+
+fn decode_error(model: &Model, e: &DecodeError) -> PyErr {
+    PyValueError::new_err(format!("{}: {e}", model.name))
+}
+
+/// The canonical bytes of a view (D93): a canonical document's own slice, else the walk.
+pub(crate) fn canonical<'a>(model: &Model, view: &'a dyn AnyView) -> PyResult<Cow<'a, [u8]>> {
+    if view.failed() {
+        return Err(PyValueError::new_err(
+            "this update did not decode: see `decode_error`",
+        ));
+    }
+    if view.doc().canonical {
+        return Ok(Cow::Borrowed(view.bytes()));
+    }
+    canon::canonical(model, view.bytes())
+        .map(|(bytes, _)| Cow::Owned(bytes))
+        .map_err(value_error)
+}
+
+/// A new document from `data` decoded as `model` (wire semantics: the bytes are kept as is).
+pub(crate) fn from_bytes<'py>(
+    py: Python<'py>,
+    model: &'static Model,
+    data: &[u8],
+    canonical: bool,
+    bot: Option<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let root = (model.decode)(data).map_err(|e| decode_error(model, &e))?;
+    // a fixed value (a tag, `InaccessibleMessage.date`) is checked as a constructor checks it
+    for (id, value) in model.consts {
+        let wire = model.table.wire(*id);
+        if let Some(got) = canon::selector(data, wire)
+            && got != value.as_bytes()
+        {
+            return Err(PyValueError::new_err(format!(
+                "{}.{wire} must be {value}",
+                model.name
+            )));
+        }
+    }
+    let doc = Arc::new(Doc {
+        raw: Arc::from(data),
+        root,
+        canonical,
+    });
+    (model.wrap)(py, doc, bot)
+}
+
+/// Decodes canonical bytes into a document (constructor, `from_dict`, `replace`).
+pub(crate) fn canonical_doc(model: &Model, data: Vec<u8>) -> PyResult<Arc<Doc>> {
+    let root = (model.decode)(&data).map_err(|e| decode_error(model, &e))?;
+    Ok(Arc::new(Doc {
+        raw: Arc::from(data),
+        root,
+        canonical: true,
+    }))
+}
+
+fn model_of_cls(cls: &Bound<'_, PyType>) -> PyResult<&'static Model> {
+    model_of_type(cls.as_any())
+        .ok_or_else(|| PyTypeError::new_err("TelegramObject is abstract: use a concrete type"))
+}
+
+/// The base of every type view (zero-size; D83 / B-08 add the Bot API bases below it).
+#[pyclass(subclass, frozen, module = "aiogram.types", name = "TelegramObject")]
+pub(crate) struct TelegramObject;
+
+#[pymethods]
+impl TelegramObject {
+    /// Wire JSON (D93): wire names, unix ints, no `null`, canonical key order.
+    fn to_json<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyBytes>> {
+        let (model, view) = state_or_err(slf.as_any())?;
+        Ok(PyBytes::new(slf.py(), &canonical(model, view)?))
+    }
+
+    /// The wire shape as builtins (D93): a fresh `dict`, keys interned (13 B2).
+    fn to_dict<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let (model, view) = state_or_err(slf.as_any())?;
+        let bytes = canonical(model, view)?;
+        PythonParse {
+            cache_mode: StringCacheMode::Keys,
+            ..PythonParse::default()
+        }
+        .python_parse(slf.py(), &bytes)
+        .map_err(|e| PyValueError::new_err(e.description(&bytes)))
+    }
+
+    /// Decodes wire JSON (`bytes` or `str`); the object keeps these bytes (`raw_json`, D108).
+    #[classmethod]
+    #[pyo3(signature = (data, *, bot = None))]
+    fn from_json<'py>(
+        cls: &Bound<'py, PyType>,
+        data: &Bound<'py, PyAny>,
+        bot: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let model = model_of_cls(cls)?;
+        let bytes: Cow<'_, [u8]> = if let Ok(b) = data.cast::<PyBytes>() {
+            Cow::Borrowed(b.as_bytes())
+        } else if let Ok(s) = data.cast::<PyString>() {
+            Cow::Owned(s.to_str()?.as_bytes().to_vec())
+        } else {
+            return Err(PyTypeError::new_err(format!(
+                "{}.from_json() takes bytes or str, not {}",
+                model.name,
+                data.get_type().name()?
+            )));
+        };
+        from_bytes(cls.py(), model, &bytes, false, bot)
+    }
+
+    /// Validates a wire-shaped `dict` (`from` or `from_user`); Python values are accepted too.
+    #[classmethod]
+    #[pyo3(signature = (data, *, bot = None))]
+    fn from_dict<'py>(
+        cls: &Bound<'py, PyType>,
+        data: &Bound<'py, PyAny>,
+        bot: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = cls.py();
+        let model = model_of_cls(cls)?;
+        let dict = data.cast::<PyDict>().map_err(|_| {
+            PyTypeError::new_err(format!("{}.from_dict() takes a dict", model.name))
+        })?;
+        let Built { doc, seeds } = encode::build(py, model, None, Some(dict), false)?;
+        let obj = (model.wrap)(py, Arc::clone(&doc), bot.clone())?;
+        if let Some(view) = (model.view)(&obj) {
+            seed(py, model, view, &doc, bot.as_ref(), seeds)?;
+        }
+        Ok(obj)
+    }
+
+    /// A copy with `changes` applied (`None` unsets a field): validated, canonical bytes
+    /// (D108), the same bot.
+    #[pyo3(signature = (**changes))]
+    fn replace<'py>(
+        slf: &Bound<'py, Self>,
+        changes: Option<&Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let (model, view) = state_or_err(slf.as_any())?;
+        let base = canonical(model, view)?;
+        let bot = view.bot(py);
+        let Built { doc, seeds } = encode::build(py, model, Some(&base), changes, true)?;
+        let obj = (model.wrap)(py, Arc::clone(&doc), bot.clone())?;
+        if let Some(new) = (model.view)(&obj) {
+            seed(py, model, new, &doc, bot.as_ref(), seeds)?;
+        }
+        Ok(obj)
+    }
+
+    /// Values are immutable: a copy is the object itself, bot included (`__reduce__` would
+    /// drop the bot, as pickle does).
+    fn __copy__<'py>(slf: &Bound<'py, Self>) -> Bound<'py, Self> {
+        slf.clone()
+    }
+
+    fn __deepcopy__<'py>(slf: &Bound<'py, Self>, _memo: &Bound<'py, PyAny>) -> Bound<'py, Self> {
+        slf.clone()
+    }
+
+    /// `copy.replace(obj, **changes)` (3.13+): [`replace`](Self::replace).
+    #[pyo3(signature = (**changes))]
+    fn __replace__<'py>(
+        slf: &Bound<'py, Self>,
+        changes: Option<&Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        Self::replace(slf, changes)
+    }
+
+    /// Same class and equal data; the bot binding is ignored (D84, D108).
+    fn __richcmp__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+        op: CompareOp,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let equal = match op {
+            CompareOp::Eq | CompareOp::Ne if slf.get_type().is(other.get_type()) => {
+                equal(slf.as_any(), other)?
+            }
+            _ => return Ok(py.NotImplemented().into_bound(py)),
+        };
+        (equal == matches!(op, CompareOp::Eq)).into_bound_py_any(py)
+    }
+
+    /// Hashable only when every field is (D108): an extra holding a list or an object is not.
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        let (model, view) = state_or_err(slf.as_any())?;
+        let bytes = if view.failed() {
+            view.bytes().to_vec()
+        } else {
+            let (bytes, unhashable) = canon::canonical(model, view.bytes()).map_err(value_error)?;
+            if let Some(field) = unhashable {
+                return Err(PyTypeError::new_err(format!(
+                    "unhashable {}: field {field} holds a list or an object",
+                    model.name
+                )));
+            }
+            bytes
+        };
+        // Python's `bytes` hash: keyed per process (PEP 456), so crafted input cannot collide
+        PyBytes::new(slf.py(), &bytes).hash()
+    }
+
+    /// `Type(field=value, …)`: Python names, set fields in table order, then extras.
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        let (model, view) = state_or_err(slf.as_any())?;
+        if view.failed() {
+            return Ok(format!("{}(<failed>)", model.name));
+        }
+        let bytes = canonical(model, view)?;
+        let mut parts = Vec::new();
+        for member in canon::members(model, &bytes).map_err(value_error)? {
+            let raw = || super::convert::parse(slf.py(), &bytes[member.value.clone()]);
+            let value = match member.id {
+                // an `Unknown…` union member has no class yet (C-19): its JSON, as for opaque fields
+                Some(id) if model.kind(id) != Some(Kind::Opaque) => {
+                    match slf.getattr(model.py_name(id)) {
+                        Err(e) if e.is_instance_of::<PyNotImplementedError>(slf.py()) => raw()?,
+                        other => other?,
+                    }
+                }
+                _ => raw()?,
+            };
+            let name = member
+                .id
+                .map_or(member.key.as_str(), |id| model.py_name(id));
+            parts.push(format!("{name}={}", value.repr()?));
+        }
+        Ok(format!("{}({})", model.name, parts.join(", ")))
+    }
+
+    /// Pickle (D108): the object's `raw_json` (exact or canonical bytes), never its bot (plan
+    /// answer 7). The classes claim `aiogram.types` without being there yet (PD-03), so the
+    /// loader is a `_core` function rather than `type(obj)._from_json` (plan answer 6).
+    fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Reduce<'py>> {
+        let py = slf.py();
+        let (model, view) = state_or_err(slf.as_any())?;
+        if view.failed() {
+            return Err(PyValueError::new_err(
+                "cannot pickle an update that did not decode",
+            ));
+        }
+        let load = py.import("aiogram._core.views")?.getattr("_load")?;
+        Ok((load, (model.name, PyBytes::new(py, view.bytes()))))
+    }
+}
+
+fn equal(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let ((model, left), (_, right)) = (state_or_err(a)?, state_or_err(b)?);
+    if left.failed() || right.failed() {
+        return Ok(left.failed() == right.failed() && left.bytes() == right.bytes());
+    }
+    if left.bytes() == right.bytes() {
+        return Ok(true);
+    }
+    // no canonical form (an extra deeper than 128 levels, D87): the raw bytes decided
+    Ok(match (canonical(model, left), canonical(model, right)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    })
+}
+
+/// The pickle loader: `name`'s `from_json` (unbound).
+#[pyfunction]
+pub(crate) fn _load<'py>(py: Python<'py>, name: &str, data: &[u8]) -> PyResult<Bound<'py, PyAny>> {
+    let model = super::types::MODELS
+        .iter()
+        .find(|m| m.name == name)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown type {name}")))?;
+    from_bytes(py, model, data, false, None)
+}

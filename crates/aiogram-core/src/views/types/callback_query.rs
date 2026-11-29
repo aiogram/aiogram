@@ -1,5 +1,8 @@
 //! `CallbackQuery` view.
 
+use super::inaccessible_message::MAYBE_INACCESSIBLE_MESSAGE;
+use super::user::USER_MODEL;
+use crate::views::model::Kid;
 use pyo3::prelude::*;
 
 use super::inaccessible_message::maybe_inaccessible;
@@ -9,6 +12,13 @@ use crate::generated::types::{CALLBACK_QUERY, CallbackQuery};
 view!(
     PyCallbackQuery(CallbackQuery, CALLBACK_QUERY, 1),
     "CallbackQuery",
+    model = CALLBACK_QUERY_MODEL,
+    kids = [
+        (1, Kid::Obj(&USER_MODEL)),
+        (3, Kid::Union(&MAYBE_INACCESSIBLE_MESSAGE)),
+    ],
+    consts = [],
+    sig = "(*, id, from_user, chat_instance, message=None, inline_message_id=None, data=None, game_short_name=None, **extras)",
     {
         #[getter]
         fn id<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
