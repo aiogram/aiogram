@@ -207,6 +207,8 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 - RSS self-checks retain written bytes (`b"x" * n`): zero pages are not resident and read 0. On macOS, uv's
   CPython 3.15 keeps a freed 100 MB block in `phys_footprint` (Homebrew's 3.14 releases it), so a probe that
   allocates and frees a large block before the measured one reads near 0.
+  Below pydantic 2.11 `import aiogram` alone is ~500 MB RSS, and two fresh children differ by ±6.5 MB: the
+  self-check test skips there (lowest-direct-deps CI job).
 - The bench builds every `routing/*.toml` topology, and its adapter knows only `command`, `text_eq` and `pass`. A
   topology using any other kind (all the A-10 oracle scenarios) carries `bench = false`;
   `tests/test_differential_routing.py` enforces both sides. The PR CI does not run the bench, so a missed key only

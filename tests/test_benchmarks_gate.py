@@ -11,6 +11,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pydantic
 import pytest
 
 ROOT = Path(__file__).parent.parent
@@ -366,6 +367,13 @@ def test_rss_probe_child_failure_is_raised():
 
 
 @needs_rss
+@pytest.mark.skipif(
+    tuple(int(v) for v in pydantic.VERSION.split(".")[:2]) < (2, 11),
+    # `import aiogram` alone is ~500 MB RSS below pydantic 2.11 (~175 MB on 2.14), with a larger transient
+    # peak; two fresh children then differ by +-6.5 MB of anonymous memory, more than the 5% tolerance. The
+    # gate runs on the locked set; seen on the lowest-direct-deps CI job (pydantic 2.8).
+    reason="pydantic < 2.11: the ~500 MB import baseline makes the 100 MB difference noisy",
+)
 def test_rss_estimator_reads_a_known_allocation():
     """The B-02 self-check: a retained 100 MB of written bytes reads 100 MB +- 5%."""
     side = local("aiogram3")
