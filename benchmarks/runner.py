@@ -296,6 +296,7 @@ def run(
         try:
             env = side.call("init", settings=asdict(settings))
             env.update(tree)
+            env["harness"] = tree_env(REPO)  # the cases and corpus: this checkout, also for --ref
             doc = new_document("run", settings, env)
             cases = select(side.call("cases"), spec, set(Corpus().entries))
             doc["results"], _ = measure({"run": side}, cases, settings, log)

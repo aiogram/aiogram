@@ -665,4 +665,5 @@ def test_cli_run_out_auto_and_ref(tmp_path, monkeypatch):
     assert earlier.read_text() == "{}"
     doc = json.loads(written.read_text())
     assert doc["env"]["ref"] == "v4-baseline/x"
+    assert len(doc["env"]["harness"]["git"]["commit"]) == 40
     assert doc["settings"]["adapter"] == "auto"
