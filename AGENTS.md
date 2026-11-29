@@ -168,6 +168,11 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 
 - Pinned inputs for benchmarks and differential oracles; schema in `benchmarks/corpus/README.md`. `benchmarks/` is dev tooling, excluded from the sdist and wheel.
 - Append-only: never edit a pinned file, add a new id. Every file needs a `MANIFEST.toml` entry with its sha256; `tests/test_corpus_manifest.py` enforces this and rejects anything matching a bot-token pattern. Corpus files are `-text` in `.gitattributes` so Windows checkouts keep the hashed bytes; keep new corpus paths under that rule rather than normalising line endings in the hash.
+- Write a new corpus file with a trailing newline before hashing it: the pre-commit `end-of-file-fixer` appends one
+  on commit, and the pinned sha256 no longer matches.
+- `entities/` (the 3x-17 entity reference corpus) is written by `benchmarks/record/entities.py`, which renders with
+  the aiogram of the interpreter running it. A new case is generated with the reference (parent) aiogram, e.g.
+  `.benchmarks/venvs/<base sha>-*/bin/python -I benchmarks/record/entities.py`, not with the tree under change.
 - `on_3x` records whether current 3.x decodes each update/response input. A change that makes 3.x accept or reject one (e.g. a forward-compat fallback) updates that field in the same PR.
 - Real traces: record with `benchmarks/record/recorder.py` into the gitignored `benchmarks/record/raw/`, commit only the output of `benchmarks/record/redact.py`, after a manual review.
 - Harness (A-05): `uv run python -m benchmarks run|compare|report`; the method, the CLI and how to read `compare` are
