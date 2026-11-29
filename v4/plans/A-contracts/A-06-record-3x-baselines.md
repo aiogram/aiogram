@@ -5,7 +5,7 @@
 | Status | `done` |
 | Story | A — Contracts & baselines |
 | Target branch | `dev-3.x` (tag + results file, merged forward to `dev-4.x`) |
-| Depends on | [A-04](A-04-pinned-corpus.md), [A-05](A-05-bench-harness.md), [3x-01](../3x-quick-wins/3x-01-polling-poison-isolation.md), [3x-03](../3x-quick-wins/3x-03-magicfilter-inline.md), [3x-07](../3x-quick-wins/3x-07-drop-model-rebuild-loop.md), [3x-08](../3x-quick-wins/3x-08-butcher-literal-tags.md), [3x-09](../3x-quick-wins/3x-09-json-request-body.md), [3x-11](../3x-quick-wins/3x-11-prebuilt-middleware-chains.md), [3x-12](../3x-quick-wins/3x-12-small-dispatch-costs.md), [3x-14](../3x-quick-wins/3x-14-callback-data-prefix-fast-fail.md) |
+| Depends on | [A-04](A-04-pinned-corpus.md), [A-05](A-05-bench-harness.md), [3x-01](../3x-quick-wins/3x-01-polling-poison-isolation.md), [3x-03](../3x-quick-wins/3x-03-magicfilter-inline.md), [3x-07](../3x-quick-wins/3x-07-drop-model-rebuild-loop.md), [3x-09](../3x-quick-wins/3x-09-json-request-body.md), [3x-14](../3x-quick-wins/3x-14-callback-data-prefix-fast-fail.md) |
 | Blocks | [B-00](../B-spike/B-00-freeze-gate-spec.md), [B-13](../B-spike/B-13-gate-run-and-decision.md), [B-02](../B-spike/B-02-bench-adapter-memory-estimator.md), [B-12](../B-spike/B-12-dispatch-harness.md), [E-21](../E-runtime/E-21-e-exit-gate.md), [F-02](../F-fsm/F-02-isolation-lock-table-default-on.md) |
 | Gate-conditional | no |
 | Decisions | D104, D26, PD-12, codex-review §10 ("do not use an unimplemented 3.x optimisation as the measured baseline") |

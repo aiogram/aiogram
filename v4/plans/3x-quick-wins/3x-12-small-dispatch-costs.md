@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `dropped` |
 | Story | 3x — 3.x quick wins & migration baseline |
 | Target branch | `dev-3.x` |
 | Depends on | [A-05](../A-contracts/A-05-bench-harness.md), [3x-11](3x-11-prebuilt-middleware-chains.md) (rebase order) |
@@ -80,3 +80,6 @@ uv run python -m benchmarks compare --base HEAD~1 --head HEAD --cases routing.1-
 - F-04 reworks the 4.0 FSM hot paths.
 
 ## Notes
+
+- Dropped 2026-11-28, moved to 4.0 (E-02 / E-03) together with
+  [3x-11](3x-11-prebuilt-middleware-chains.md), which it was sequenced after.
