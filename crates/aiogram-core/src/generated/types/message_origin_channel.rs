@@ -24,7 +24,7 @@ pub(crate) struct MessageOriginChannelPartial {
 
 pub(crate) static MESSAGE_ORIGIN_CHANNEL: Table = Table {
     fields: &[
-        Field::new("type", Kind::Str, true, false),
+        Field::new("type", Kind::Tag, false, false),
         Field::new("date", Kind::UnixTime, true, false),
         Field::new("chat", Kind::Object, true, false),
         Field::new("message_id", Kind::I64, true, false),

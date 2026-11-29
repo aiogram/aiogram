@@ -181,15 +181,22 @@ pub(crate) enum Event<'a, T> {
 }
 
 /// The event of an update whose update-type fields are all in its sorted cold vec: the first
-/// one set, so table order decides as in 3.x (a `null` is not set); else its first unknown key;
-/// `None` when it has neither.
+/// one set, in table (Bot API) order; else its first unknown key; `None` when it has neither. A
+/// `null` value is not set, for an unknown key too (`buf` is the update's buffer). Telegram sends
+/// one update type: only for several does the order matter, and from the fifth type on it is not
+/// 3.x's hand-written `event_type` order.
 pub(crate) fn event<'a, T: ColdField, B>(
     table: &Table,
     cold: &'a [T],
     meta: &Meta<B>,
+    buf: &[u8],
 ) -> Option<Event<'a, T>> {
     if let Some(first) = cold.first() {
         return Some(Event::Known(table.wire(first.id()), first));
     }
-    meta.unknown.first().copied().map(Event::Unknown)
+    meta.unknown
+        .iter()
+        .find(|unknown| unknown.value.slice(buf) != Some(b"null"))
+        .copied()
+        .map(Event::Unknown)
 }

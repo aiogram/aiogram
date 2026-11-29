@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use super::corpus::corpus;
+use super::corpus::{corpus, json_keys};
 use crate::decode::{
-    ColdField, Decode, Decoded, ErrorKind, Event, Item, Kind, Meta, Options, Raw, Response, Site,
-    Table, UnknownMember, bit, cold_get, decode_response, decode_update, decode_updates, event,
+    ColdField, Decode, Decoded, ErrorKind, Event, Item, Kind, Meta, Options, Response, Site, Table,
+    UnknownMember, bit, cold_get, decode_response, decode_update, decode_updates, event,
 };
 use crate::generated::TABLES;
 use crate::generated::enums::{ChatType, MessageEntityType};
@@ -44,18 +44,6 @@ impl Walker<'_> {
         set.sort();
         assert_eq!(set, keys, "{name}");
     }
-}
-
-fn json_keys(buf: &[u8], span: Raw) -> Vec<String> {
-    let mut jiter = jiter::Jiter::new(span.slice(buf).unwrap());
-    let mut keys = Vec::new();
-    let mut key = jiter.next_object().unwrap().map(str::to_owned);
-    while let Some(k) = key {
-        keys.push(k);
-        jiter.next_skip().unwrap();
-        key = jiter.next_key().unwrap().map(str::to_owned);
-    }
-    keys
 }
 
 trait Walk {
@@ -144,7 +132,8 @@ impl Walk for MessageCold {
             Self::NewChatMembers(v) => v.walk(w),
             Self::NewChatPhoto(v) => v.walk(w),
             Self::PinnedMessage(v) => v.walk(w),
-            // scalars; an opaque field already failed its parent's node check
+            Self::Opaque(id, _) => panic!("opaque Message field {id}"),
+            // scalars
             _ => {}
         }
     }
@@ -201,7 +190,7 @@ fn update(json: &[u8]) -> Update {
 }
 
 fn event_type(u: &Update, buf: &[u8]) -> Option<String> {
-    Some(match event(&UPDATE, &u.cold, &u.meta)? {
+    Some(match event(&UPDATE, &u.cold, &u.meta, buf)? {
         Event::Known(name, _) => name.to_owned(),
         Event::Unknown(key) => String::from_utf8(key.key.slice(buf)?.to_vec()).ok()?,
     })
@@ -398,6 +387,27 @@ fn known_origin_variants_decode() {
 }
 
 #[test]
+fn origin_tag_is_a_constant() {
+    // 3.x gives each variant's `type` a default: a direct decode needs no tag
+    let o =
+        MessageOriginHiddenUser::from_slice(br#"{"date":5,"sender_user_name":"H"}"#, 0).unwrap();
+    assert_eq!(o.sender_user_name.as_ref(), "H");
+    let mut tags = 0;
+    for (name, table) in TABLES {
+        for field in table.fields {
+            if field.kind == Kind::Tag {
+                assert!(
+                    name.starts_with("MessageOrigin") && field.wire == "type" && !field.required
+                );
+                tags += 1;
+            }
+        }
+    }
+    // the four variants and the shared fields of Unknown
+    assert_eq!(tags, 5);
+}
+
+#[test]
 fn origin_tag_duplicates_and_escapes() {
     // last wins for the tag, as in decoding
     let buf = replace(
@@ -533,7 +543,7 @@ fn unknown_update_type_is_its_key() {
     let u = update(&buf);
     assert!(u.cold.is_empty());
     assert_eq!(event_type(&u, &buf).as_deref(), Some("future_update"));
-    let Some(Event::Unknown(unknown)) = event(&UPDATE, &u.cold, &u.meta) else {
+    let Some(Event::Unknown(unknown)) = event(&UPDATE, &u.cold, &u.meta, &buf) else {
         panic!()
     };
     assert!(
@@ -558,7 +568,7 @@ fn event_follows_table_order_and_skips_null() {
     );
     let u = update(both.as_bytes());
     assert!(matches!(
-        event(&UPDATE, &u.cold, &u.meta),
+        event(&UPDATE, &u.cold, &u.meta, both.as_bytes()),
         Some(Event::Known("message", UpdateCold::Message(_)))
     ));
     // a null event field is not the event
@@ -577,6 +587,9 @@ fn event_follows_table_order_and_skips_null() {
         event_type(&u, opaque.as_bytes()).as_deref(),
         Some("inline_query")
     );
+    // a null unknown key is not an event either
+    let null_unknown = r#"{"update_id":1,"future_update":null}"#;
+    assert!(event_type(&update(null_unknown.as_bytes()), null_unknown.as_bytes()).is_none());
     // nothing at all
     let none = r#"{"update_id":1}"#;
     assert!(event_type(&update(none.as_bytes()), none.as_bytes()).is_none());
@@ -757,8 +770,10 @@ fn generated_files_hold_only_data_and_trait_impls() {
     let mut files = Vec::new();
     rust_files(&root, &mut files);
     assert_eq!(files.len(), 25);
+    let mut statics = 0;
     for path in files {
         let text = std::fs::read_to_string(&path).unwrap();
+        statics += text.matches(": Table = Table {").count();
         assert_eq!(text.lines().next(), Some(HEADER), "{}", path.display());
         let mut impl_of = None;
         for raw in text.lines() {
@@ -767,8 +782,17 @@ fn generated_files_hold_only_data_and_trait_impls() {
             }
             let line = raw.trim_start();
             if line.starts_with("impl") {
-                // a trait impl (`impl Trait for Type`), never an inherent one
-                assert!(line.contains(" for "), "{}: {line}", path.display());
+                // a trait impl (`impl Trait for Type {`), never an inherent one
+                let header = line
+                    .strip_prefix("impl ")
+                    .and_then(|h| h.strip_suffix(" {"));
+                let trait_impl =
+                    header
+                        .and_then(|h| h.split_once(" for "))
+                        .is_some_and(|(t, ty)| {
+                            !t.is_empty() && !ty.is_empty() && !t.contains(' ') && !ty.contains(' ')
+                        });
+                assert!(trait_impl, "{}: {line}", path.display());
                 impl_of = Some(line.to_owned());
             }
             if let Some(rest) = line.split_once("fn ").map(|(_, r)| r)
@@ -783,4 +807,6 @@ fn generated_files_hold_only_data_and_trait_impls() {
             }
         }
     }
+    // every table is in the registry the reserved-name and table checks read
+    assert_eq!(statics, TABLES.len());
 }

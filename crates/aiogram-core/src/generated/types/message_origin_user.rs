@@ -20,7 +20,7 @@ pub(crate) struct MessageOriginUserPartial {
 
 pub(crate) static MESSAGE_ORIGIN_USER: Table = Table {
     fields: &[
-        Field::new("type", Kind::Str, true, false),
+        Field::new("type", Kind::Tag, false, false),
         Field::new("date", Kind::UnixTime, true, false),
         Field::new("sender_user", Kind::Object, true, false),
     ],

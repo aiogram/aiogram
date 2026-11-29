@@ -54,7 +54,7 @@ pub(crate) struct MessageOriginCommonPartial {
 
 pub(crate) static MESSAGE_ORIGIN_COMMON: Table = Table {
     fields: &[
-        Field::new("type", Kind::Str, true, false),
+        Field::new("type", Kind::Tag, false, false),
         Field::new("date", Kind::UnixTime, true, false),
     ],
     keys: &[("date", 1), ("type", 0)],

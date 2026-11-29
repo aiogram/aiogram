@@ -14,7 +14,7 @@ pub(crate) fn corpus(id: &str) -> Vec<u8> {
 }
 
 /// The keys of the JSON object at `span`, in input order.
-fn json_keys(buf: &[u8], span: Raw) -> Vec<String> {
+pub(crate) fn json_keys(buf: &[u8], span: Raw) -> Vec<String> {
     let mut jiter = Jiter::new(span.slice(buf).unwrap());
     let mut keys = Vec::new();
     let mut key = jiter.next_object().unwrap().map(str::to_owned);

@@ -19,7 +19,7 @@ pub(crate) struct MessageOriginHiddenUserPartial {
 
 pub(crate) static MESSAGE_ORIGIN_HIDDEN_USER: Table = Table {
     fields: &[
-        Field::new("type", Kind::Str, true, false),
+        Field::new("type", Kind::Tag, false, false),
         Field::new("date", Kind::UnixTime, true, false),
         Field::new("sender_user_name", Kind::Str, true, false),
     ],

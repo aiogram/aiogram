@@ -22,7 +22,7 @@ pub(crate) struct MessageOriginChatPartial {
 
 pub(crate) static MESSAGE_ORIGIN_CHAT: Table = Table {
     fields: &[
-        Field::new("type", Kind::Str, true, false),
+        Field::new("type", Kind::Tag, false, false),
         Field::new("date", Kind::UnixTime, true, false),
         Field::new("sender_chat", Kind::Object, true, false),
         Field::new("author_signature", Kind::Str, false, false),

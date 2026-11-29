@@ -13,6 +13,9 @@ pub(crate) enum Kind {
     IStr,
     UnixTime,
     Enum,
+    /// a tagged union's tag inside a variant: a constant of the variant, skipped (the union's
+    /// dispatch read it); optional on its own, as 3.x gives it a default
+    Tag,
     /// a JSON integer or string, see [`ChatId`](super::ChatId)
     ChatId,
     Object,
