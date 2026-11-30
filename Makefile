@@ -95,7 +95,7 @@ bench:
 # Docs
 # =================================================================================================
 
-locales := uk_UA
+locales := uk_UA uz
 locale_targets := $(addprefix docs-serve-, $(locales))
 locales_pot := _build/gettext
 docs_dir := docs
