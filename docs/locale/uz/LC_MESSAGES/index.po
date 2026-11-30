@@ -52,7 +52,7 @@ msgstr "Testlar"
 
 #: ../../../README.rst:33
 msgid "Codecov"
-msgstr "Kod qamrovi"
+msgstr ""
 
 #: ../../../README.rst:37
 msgid ""
@@ -104,15 +104,15 @@ msgstr ""
 
 #: ../../../README.rst:54
 msgid "Supports `PyPy <https://www.pypy.org/>`_"
-msgstr "`PyPy <https://www.pypy.org/>`_ ni qoʻllab-quvvatlaydi"
+msgstr "`PyPy <https://www.pypy.org/>`_\\ ʼni qoʻllab-quvvatlaydi"
 
 #: ../../../README.rst:55
 msgid ""
 "Supports `Telegram Bot API 10.5 <https://core.telegram.org/bots/api>`_ "
 "and gets fast updates to the latest versions of the Bot API"
 msgstr ""
-"`Telegram Bot API 10.5 <https://core.telegram.org/bots/api>`_ ni qoʻllab-"
-"quvvatlaydi va Bot API ning soʻnggi versiyalariga tez yangilanadi"
+"`Telegram Bot API 10.5 <https://core.telegram.org/bots/api>`_\\ ʼni "
+"qoʻllab-quvvatlaydi va Bot APIʼning soʻnggi versiyalariga tez yangilanadi"
 
 #: ../../../README.rst:56
 msgid ""
@@ -140,7 +140,7 @@ msgid ""
 msgstr ""
 "Kuchli `magic filterlar "
 "<https://docs.aiogram.dev/en/latest/dispatcher/filters/magic_filters.html"
-"#magic-filters>`_ dan foydalanadi"
+"#magic-filters>`_\\ ʼdan foydalanadi"
 
 #: ../../../README.rst:60
 msgid "Middlewares (incoming updates and API calls)"
@@ -164,7 +164,7 @@ msgid ""
 "`asyncio <https://docs.python.org/3/library/asyncio.html>`_ before "
 "beginning to use **aiogram**."
 msgstr ""
-"**aiogram** dan foydalanishni boshlashdan oldin `asyncio "
+"**aiogram**\\ ʼdan foydalanishni boshlashdan oldin `asyncio "
 "<https://docs.python.org/3/library/asyncio.html>`_ bilan ishlash "
 "tajribasiga ega boʻlish qatʼiy tavsiya etiladi."
 
