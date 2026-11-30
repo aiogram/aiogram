@@ -301,7 +301,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   shows every Python-reached line of `_core` as uncovered (`nm aiogram/_core*.so | grep llvm_profile` is empty).
   `codecov/patch` and `codecov/project/rust` gate on that report (`/src/generated/` excluded). A `const fn` called
   only in const context, such as a field-table constructor, never runs and counts as uncovered, so give it one
-  runtime call in a test.
+  runtime call in a test. Every `#[pymethods]` line reads as missed (pyo3 0.30 spans its never-counted
+  `__pymethod_get_*` getter wrapper there), so a small diff with new `#[pymethods]` blocks needs the `codecov.yaml`
+  patch `threshold` (1%); the code inside the block is counted normally.
 - `clippy.toml`'s `allow-*-in-tests` covers `#[test]` functions and `#[cfg(test)]` modules only. Helpers in an
   integration test crate (`crates/*/tests/*.rs`) need `#![allow(clippy::unwrap_used)]` at the top of the file.
 - The version lives in `aiogram/__meta__.py` and is copied, static, into `pyproject.toml` and
