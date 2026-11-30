@@ -1,4 +1,5 @@
 import datetime
+import os
 from pathlib import Path
 
 import aiogram
@@ -24,7 +25,6 @@ highlight_language = "python3"
 
 extensions = [
     "sphinx.ext.todo",
-    "sphinx.ext.viewcode",
     "sphinx.ext.autodoc",
     "sphinx.ext.ifconfig",
     "sphinx.ext.intersphinx",
@@ -32,6 +32,11 @@ extensions = [
     "sphinx_copybutton",
     # "sphinxcontrib.towncrier.ext",  # Temporary disabled due to bug in the extension https://github.com/sphinx-contrib/sphinxcontrib-towncrier/issues/92
 ]
+
+# viewcode is slow and its pages are not translated: Read the Docs translation
+# projects hit the 900s build limit with it, so only the English build keeps it.
+if os.environ.get("READTHEDOCS_LANGUAGE", "en") == "en":
+    extensions.append("sphinx.ext.viewcode")
 
 rst_prolog = f"""
 .. |api_version| replace:: {aiogram.__api_version__}
