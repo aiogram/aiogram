@@ -7,6 +7,13 @@ coverage:
   round: down
   range: "70...100"
   status:
+    # pyo3 0.30 puts the span of every generated `__pymethod_get_*` getter wrapper on its
+    # `#[pymethods]` line, and llvm-cov counts the wrapper as never run (it is called through a
+    # fn pointer), so each new `#[pymethods]` block adds one missed line to the Rust patch (B-10)
+    patch:
+      default:
+        target: auto
+        threshold: 1%
     project:
       python:
         flags:

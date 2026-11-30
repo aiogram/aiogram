@@ -2,6 +2,9 @@
 //!
 //! Getters use Python names (`from_user`). Opaque fields (outside the spike set) and `Unknown…`
 //! union members raise `NotImplementedError` (B-04 Q1, C-19 owns the `Unknown…` classes).
+//!
+//! Hand-written helpers (D11) are `<type>_ext.rs` files: a separate `#[pymethods]` block each
+//! (`multiple-pymethods`) with a sibling `<type>_ext.pyi` stub fragment.
 
 mod callback_query;
 mod chat;
@@ -10,12 +13,14 @@ mod inline_keyboard;
 mod link_preview_options;
 mod message;
 mod message_entity;
+mod message_ext;
 mod message_origin;
 mod photo_size;
 mod reply_parameters;
 mod text_quote;
 mod update;
 mod user;
+mod user_ext;
 
 pub(crate) use callback_query::PyCallbackQuery;
 pub(crate) use chat::{PyChat, chat_type};

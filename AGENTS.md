@@ -304,7 +304,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   shows every Python-reached line of `_core` as uncovered (`nm aiogram/_core*.so | grep llvm_profile` is empty).
   `codecov/patch` and `codecov/project/rust` gate on that report (`/src/generated/` excluded). A `const fn` called
   only in const context, such as a field-table constructor, never runs and counts as uncovered, so give it one
-  runtime call in a test.
+  runtime call in a test. Every `#[pymethods]` line reads as missed (pyo3 0.30 spans its never-counted
+  `__pymethod_get_*` getter wrapper there), so a small diff with new `#[pymethods]` blocks needs the `codecov.yaml`
+  patch `threshold` (1%); the code inside the block is counted normally.
 - `clippy.toml`'s `allow-*-in-tests` covers `#[test]` functions and `#[cfg(test)]` modules only. Helpers in an
   integration test crate (`crates/*/tests/*.rs`) need `#![allow(clippy::unwrap_used)]` at the top of the file.
 - The version lives in `aiogram/__meta__.py` and is copied, static, into `pyproject.toml` and
@@ -392,6 +394,17 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     generated once from the tables and are maintained by hand; `make stubtest` compares the two.
   - The classes claim `aiogram.types` (PD-03), where 3.x pydantic classes still live, so pickling a class by
     reference fails: `__reduce__` goes through `aiogram._core.views._load` until C-18 / I-17 wire them.
+- Type helpers (D11, B-10): `views/types/<type>_ext.rs`, one `#[pymethods] impl Py<Type>` block each
+  (pyo3 `multiple-pymethods`), with a sibling `<type>_ext.pyi` class stub whose body is copied verbatim into
+  `aiogram/_core/views.pyi` (`tests/test_core/test_views_ext.py` checks it; C-14 automates the merge). A helper
+  shared by several ext files goes into `views/` (`views/html.rs`), not into another `*_ext.rs`.
+  - pyo3 rejects a collision only by Rust name (E0592; `tests/ext_collision.rs` builds a `cfg(aiogram_ext_collision)`
+    probe). A renamed member (`#[getter(x)]`, `name = "x"`) compiles and silently replaces the generated one, so ext
+    files never rename, and `test_build.py` fails on a Python name defined twice for one class.
+  - `tests/test_packaging/test_wheel_typing.py` runs mypy on `tests/typing/test_views_ext.py` against the wheel
+    installed in a temp venv, outside the checkout (the dev `.venv` would resolve the checkout's stubs).
+  - The bench `materialise` hook reads every getset descriptor of a view: a new computed ext getter goes into
+    `DERIVED` in `benchmarks/adapters/aiogram4.py`, or it runs inside a frozen gate workload.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.

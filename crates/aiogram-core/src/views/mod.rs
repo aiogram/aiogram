@@ -9,7 +9,8 @@
 //!   `to_json` / `to_dict` / `from_*` / `replace`, `==` / `hash` / `repr` / pickle;
 //! - [`canon`], [`encode`]: canonical bytes, and Python values → JSON;
 //! - [`routing`]: `Update.routing_keys()` (13 B14);
-//! - [`error`]: `UpdateDecodeError` (10 Layer 2).
+//! - [`error`]: `UpdateDecodeError` (10 Layer 2);
+//! - [`html`]: `html.escape` and the minimal HTML unparse of the `*_ext.rs` helpers (B-10).
 //!
 //! Not wired into `aiogram.types` (PD-03): the classes only claim that module.
 
@@ -19,6 +20,7 @@ mod convert;
 pub(crate) mod decode;
 mod encode;
 mod error;
+mod html;
 mod model;
 mod node;
 mod routing;

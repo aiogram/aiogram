@@ -756,6 +756,10 @@ class Message(TelegramObject):
     def paid_messages_waived(self) -> NoReturn: ...
     @property
     def ton_wallet_transfer(self) -> NoReturn: ...
+    @property
+    def html_text(self) -> str:
+        """The text (else the caption) with its entities as Telegram HTML, as 3.x
+        ``html_decoration`` renders it; ``ValueError`` for a malformed entity."""
 
 @final
 class MessageEntity(TelegramObject):
@@ -1041,6 +1045,12 @@ class User(TelegramObject):
     def is_premium(self) -> bool | None: ...
     @property
     def added_to_attachment_menu(self) -> bool | None: ...
+    @property
+    def full_name(self) -> str:
+        """``first_name``, then ``last_name`` when it is not empty."""
+    def mention_html(self, name: str | None = None) -> str:
+        """An HTML link to the user (``tg://user?id=...``); ``name`` (default ``full_name``) is
+        escaped."""
 
 @final
 class RoutingKeys:

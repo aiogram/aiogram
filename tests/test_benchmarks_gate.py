@@ -7,6 +7,7 @@ import io
 import json
 import os
 import platform
+import re
 import sys
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -733,6 +734,32 @@ def test_b05_hooks():
     )
     with pytest.raises(Missing, match="sendMessage 200 is B-09"):
         aiogram4.GATE["response_decoder"]("sendMessage", 200)
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+def test_materialise_skips_the_ext_getters():
+    # B-10: `html_text` / `full_name` are computed, so the `materialise` workload reads fields only
+    fragments = (ROOT / "crates/aiogram-core/src/views/types").glob("*_ext.pyi")
+    props = {
+        name
+        for path in fragments
+        for name in re.findall(r"@property\n\s+def (\w+)", path.read_text(encoding="utf-8"))
+    }
+    assert props == aiogram4.DERIVED
+    update = {
+        "update_id": 1,
+        "message": {
+            "message_id": 1,
+            "date": 0,
+            "chat": {"id": 1, "type": "private"},
+            "text": "x",
+            "entities": [{"type": "bold", "offset": -1, "length": 1}],
+        },
+    }
+    view = aiogram4.GATE["decode_update"](json.dumps(update).encode())
+    with pytest.raises(ValueError, match="negative"):
+        view.message.html_text
+    assert aiogram4.GATE["materialise"](view) is view
 
 
 B06_RUNS = ["serialise.to_json", "serialise.to_dict", "serialise.pickle"]

@@ -151,7 +151,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [B-07](B-spike/B-07-bound-views.md) | Bound views (D103) | `todo` | no | S | B-05, B-06 |
 | [B-08](B-spike/B-08-subclassing-register.md) | Subclassing + `register` | `todo` | no | M | B-05, B-06 |
 | [B-09](B-spike/B-09-sendmessage-encoder-response.md) | `SendMessage` + encoder + response path | `todo` | no | L | B-01, B-04, B-05, B-06, B-07, B-14 |
-| [B-10](B-spike/B-10-ext-helpers-stub-workflow.md) | `*_ext.rs` helpers + stub workflow | `todo` | no | M | B-01, B-05 |
+| [B-10](B-spike/B-10-ext-helpers-stub-workflow.md) | `*_ext.rs` helpers + stub workflow | `done` | no | M | B-01, B-05 |
 | [B-11](B-spike/B-11-cache-gc-teardown-ft-tests.md) | Cache / GC / teardown / free-threading tests | `todo` | no | M | B-01, B-05, B-06, B-07, B-08, B-09 |
 | [B-12](B-spike/B-12-dispatch-harness.md) | End-to-end dispatch harness | `todo` | no | M | A-06, A-10, B-00, B-02, B-05, B-07, B-09 |
 | [B-13](B-spike/B-13-gate-run-and-decision.md) | Gate run + go/no-go decision record | `todo` | no | M | A-06, A-08, B-00, B-01, B-02, B-03, B-04, B-05, B-06, B-07, B-08, B-09, B-10, B-11, B-12, B-14 |
