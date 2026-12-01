@@ -1,8 +1,8 @@
-from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
 from aiogram import BaseMiddleware, Dispatcher
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.enums import ChatType
 from aiogram.filters import CommandStart
 from aiogram.fsm.scene import After, Scene, SceneRegistry, on
@@ -11,14 +11,9 @@ from tests.mocked_bot import MockedBot
 
 
 class TestContextMiddleware(BaseMiddleware):
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
-        data["test_context"] = "context from middleware"
-        return await handler(event, data)
+    async def __call__(self, ctx: MiddlewareContext) -> Any:
+        ctx.data["test_context"] = "context from middleware"
+        return await ctx.next()
 
 
 class TargetScene(Scene, state="target"):

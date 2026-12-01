@@ -1183,3 +1183,36 @@ suppress = "aiogram: ignore[AG4069]"
 gate = false
 generated = false
 warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
+id = "AG4072"
+kind = "deprecation-4.x"
+title = "router middlewares with the 3.x (handler, event, data) signature are deprecated"
+decisions = ["D39", "D41", "D71"]
+area = "middlewares"
+change = "signature"
+replacement = "async def middleware(ctx: MiddlewareContext) that reads ctx.event / ctx.data and returns await ctx.next(); a subclass of a built-in middleware that overrides __call__(self, handler, event, data) and calls super() is ported the same way"
+detection = "definite"
+confidence = "high"
+codemod = "partial"
+suppress = "aiogram: ignore[AG4072]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }
+removal = { deprecated_in = "4.0", earliest_removal = "4.2" }
+
+[[entry]]
+id = "AG4073"
+kind = "removal-4.0"
+title = "MiddlewareManager.wrap_middlewares is removed"
+decisions = ["D39"]
+area = "middlewares"
+change = "removed"
+replacement = "MiddlewareContext(event, data, terminal, chain).next(); the router middleware chains are prebuilt when the routing table is compiled"
+detection = "definite"
+confidence = "high"
+codemod = "none"
+suppress = "aiogram: ignore[AG4073]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }

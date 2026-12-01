@@ -381,10 +381,10 @@ class TestTriggers:
         seen = []
 
         @dp.message.outer_middleware()
-        async def middleware(handler, event, data):
-            seen.append(event.text)
-            data["injected"] = "from middleware"
-            return await handler(event, data)
+        async def middleware(ctx):
+            seen.append(ctx.event.text)
+            ctx.data["injected"] = "from middleware"
+            return await ctx.next()
 
         @dp.message()
         async def handler(message, injected: str):

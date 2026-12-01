@@ -6,6 +6,7 @@ import pytest
 
 from aiogram import Dispatcher, F, Router
 from aiogram.dispatcher.event.bases import NextMiddlewareType
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.enums import UpdateType
 from aiogram.exceptions import SceneException
 from aiogram.filters import Command, StateFilter
@@ -32,7 +33,6 @@ from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage, MemoryStorageRecord
 from aiogram.types import Chat, Message, Update
 from tests.mocked_bot import MockedBot
-
 
 # Scene handlers can not be attached to the error observer: enter/leave/exit/back actions
 # are resolved by the update type, which is never "error".
@@ -1580,7 +1580,7 @@ class TestSceneRegistry:
             )
         }
 
-        result = await registry._update_middleware(handler, event, data)
+        result = await registry._update_middleware(MiddlewareContext(event, data, handler))
 
         assert "scenes" in data
         assert isinstance(data["scenes"], ScenesManager)
@@ -1602,7 +1602,7 @@ class TestSceneRegistry:
         )
         data = {}
 
-        result = await registry._update_middleware(handler, event, data)
+        result = await registry._update_middleware(MiddlewareContext(event, data, handler))
 
         assert "scenes" not in data
         handler.assert_called_once_with(event, data)
@@ -1625,7 +1625,7 @@ class TestSceneRegistry:
         }
 
         with pytest.raises(AssertionError, match="Event must be an Update instance"):
-            await registry._update_middleware(handler, event, data)
+            await registry._update_middleware(MiddlewareContext(event, data, handler))
 
     async def test_scene_registry_middleware(self, bot: MockedBot):
         router = Router()
@@ -1647,7 +1647,7 @@ class TestSceneRegistry:
             "event_update": event,
         }
 
-        result = await registry._middleware(handler, event, data)
+        result = await registry._middleware(MiddlewareContext(event, data, handler))
 
         assert "scenes" in data
         assert isinstance(data["scenes"], ScenesManager)
@@ -1666,7 +1666,7 @@ class TestSceneRegistry:
         )
         data = {}
 
-        result = await registry._middleware(handler, event, data)
+        result = await registry._middleware(MiddlewareContext(event, data, handler))
 
         assert "scenes" not in data
         handler.assert_called_once_with(event, data)

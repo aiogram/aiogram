@@ -132,11 +132,9 @@ Extend the type with the keys your own middlewares add and use it through :pep:`
     async def start(message: Message, **kw: Unpack[AppData]) -> None:
         await kw["db"].touch(message.chat.id)  # kw["bot"] is a Bot, kw["db"] a Database
 
-.. warning::
-
-    :class:`~aiogram.dispatcher.middlewares.base.BaseMiddleware` still declares :code:`data: dict[str, Any]`, so
-    annotating :code:`data` with one of these types in a :code:`__call__` override is reported by mypy as a
-    Liskov substitution violation. You can ignore it with a :code:`# type: ignore[override]` comment.
+In a middleware, pass the type to the context: :code:`BaseMiddleware[Message, AppData]` with
+:code:`async def __call__(self, ctx: MiddlewareContext[Message, AppData])` types :code:`ctx.data` as
+:code:`AppData` (see :ref:`middlewares <middlewares>`).
 
 .. note::
 

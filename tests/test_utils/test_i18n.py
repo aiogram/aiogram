@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 
 from aiogram import Dispatcher
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.dispatcher.middlewares.user_context import EventContext
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
@@ -184,13 +185,15 @@ class TestSimpleI18nMiddleware:
         middleware = SimpleI18nMiddleware(i18n=custom_i18n)
 
         result = await middleware(
-            next_call,
-            Update(update_id=42),
-            {
-                "event_context": EventContext(
-                    user=User(id=42, is_bot=False, language_code="uk", first_name="Test")
-                )
-            },
+            MiddlewareContext(
+                Update(update_id=42),
+                {
+                    "event_context": EventContext(
+                        user=User(id=42, is_bot=False, language_code="uk", first_name="Test")
+                    )
+                },
+                next_call,
+            )
         )
 
         assert result == "ТЕСТ"
@@ -209,9 +212,9 @@ class TestSimpleI18nMiddleware:
     async def test_middleware(self, i18n: I18n, user, result):
         middleware = SimpleI18nMiddleware(i18n=i18n)
         text = await middleware(
-            next_call,
-            Update(update_id=42),
-            {"event_context": EventContext(user=user)},
+            MiddlewareContext(
+                Update(update_id=42), {"event_context": EventContext(user=user)}, next_call
+            )
         )
         assert text == result
 
@@ -259,7 +262,7 @@ class TestSimpleI18nMiddleware:
         middleware = SimpleI18nMiddleware(
             i18n=i18n, i18n_key="translator", middleware_key="middleware"
         )
-        context: dict[str, Any] = await middleware(handler, None, {})
+        context: dict[str, Any] = await middleware(MiddlewareContext(None, {}, handler))
         assert "translator" in context
         assert context["translator"] == i18n
         assert "middleware" in context
@@ -334,18 +337,20 @@ class TestSimpleI18nMiddleware:
             return gettext("test")
 
         result = await middleware(
-            next_call,
-            Update(update_id=42),
-            {
-                "event_context": EventContext(
-                    user=User(
-                        id=42,
-                        is_bot=False,
-                        first_name="Test",
-                        language_code=language_code,
+            MiddlewareContext(
+                Update(update_id=42),
+                {
+                    "event_context": EventContext(
+                        user=User(
+                            id=42,
+                            is_bot=False,
+                            first_name="Test",
+                            language_code=language_code,
+                        )
                     )
-                )
-            },
+                },
+                next_call,
+            )
         )
         assert result == expected_text
 
@@ -354,13 +359,15 @@ class TestConstI18nMiddleware:
     async def test_middleware(self, i18n: I18n):
         middleware = ConstI18nMiddleware(i18n=i18n, locale="uk")
         result = await middleware(
-            next_call,
-            Update(update_id=42),
-            {
-                "event_context": EventContext(
-                    user=User(id=42, is_bot=False, language_code="it", first_name="Test")
-                ),
-            },
+            MiddlewareContext(
+                Update(update_id=42),
+                {
+                    "event_context": EventContext(
+                        user=User(id=42, is_bot=False, language_code="it", first_name="Test")
+                    ),
+                },
+                next_call,
+            )
         )
         assert result == "тест"
 
@@ -376,13 +383,13 @@ class TestFSMI18nMiddleware:
             ),
             "state": state,
         }
-        result = await middleware(next_call, Update(update_id=42), data)
+        result = await middleware(MiddlewareContext(Update(update_id=42), data, next_call))
         assert result == "test"
 
         await middleware.set_locale(state, "uk")
         assert i18n.current_locale == "uk"
 
-        result = await middleware(next_call, Update(update_id=42), data)
+        result = await middleware(MiddlewareContext(Update(update_id=42), data, next_call))
         assert result == "тест"
 
     async def test_without_state(self, i18n: I18n, bot: MockedBot):
@@ -392,6 +399,6 @@ class TestFSMI18nMiddleware:
                 user=User(id=42, is_bot=False, language_code="it", first_name="Test")
             ),
         }
-        result = await middleware(next_call, Update(update_id=42), data)
+        result = await middleware(MiddlewareContext(Update(update_id=42), data, next_call))
         assert i18n.current_locale == "en"
         assert result == "test"

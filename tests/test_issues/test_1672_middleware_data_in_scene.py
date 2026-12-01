@@ -1,4 +1,3 @@
-from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 from unittest.mock import AsyncMock
@@ -6,6 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from aiogram import BaseMiddleware, Dispatcher, F
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.enums import ChatType
 from aiogram.filters import Command
 from aiogram.fsm.scene import Scene, SceneRegistry, ScenesManager, on
@@ -24,14 +24,9 @@ class EchoScene(Scene, state="test"):
 
 
 class TestMiddleware(BaseMiddleware):
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
-        data["test_context"] = "Custom context here"
-        return await handler(event, data)
+    async def __call__(self, ctx: MiddlewareContext) -> Any:
+        ctx.data["test_context"] = "Custom context here"
+        return await ctx.next()
 
 
 @pytest.mark.asyncio

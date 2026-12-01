@@ -101,9 +101,9 @@ class TestEveryUpdateKindIsReachable:
         captured = []
 
         @env.dispatcher.update.outer_middleware()
-        async def capture(handler, event, data):
-            captured.append(event)
-            return await handler(event, data)
+        async def capture(ctx):
+            captured.append(ctx.event)
+            return await ctx.next()
 
         binding, call = TRIGGERS[variant]
         actor = actors[binding]

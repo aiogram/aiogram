@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.dispatcher.middlewares.user_context import (
     EventContext,
     UserContextMiddleware,
@@ -31,7 +32,7 @@ async def next_handler(*args, **kwargs):
 class TestUserContextMiddleware:
     async def test_unexpected_event_type(self):
         with pytest.raises(RuntimeError):
-            await UserContextMiddleware()(next_handler, object(), {})
+            await UserContextMiddleware()(MiddlewareContext(object(), {}, next_handler))
 
     async def test_call(self):
         middleware = UserContextMiddleware()
@@ -46,7 +47,7 @@ class TestUserContextMiddleware:
             "resolve_event_context",
             return_value=EventContext(user=user, chat=chat, thread_id=3),
         ):
-            await middleware(next_handler, Update(update_id=42), data)
+            await middleware(MiddlewareContext(Update(update_id=42), data, next_handler))
 
         event_context = data["event_context"]
         assert isinstance(event_context, EventContext)
@@ -84,7 +85,7 @@ class TestUserContextMiddleware:
         )
         update = Update(update_id=42, chat_boost=ChatBoostUpdated(chat=chat, boost=boost))
 
-        await middleware(next_handler, update, data)
+        await middleware(MiddlewareContext(update, data, next_handler))
 
         event_context = data["event_context"]
         assert isinstance(event_context, EventContext)
@@ -105,7 +106,7 @@ class TestUserContextMiddleware:
             stopped_message_generation=MessageGenerationStopped(chat=chat, draft_id=7),
         )
         data = {}
-        await middleware(next_handler, update, data)
+        await middleware(MiddlewareContext(update, data, next_handler))
 
         event_context = data["event_context"]
         assert isinstance(event_context, EventContext)
@@ -128,7 +129,7 @@ class TestUserContextMiddleware:
             stopped_message_generation=MessageGenerationStopped(chat=chat, draft_id=7),
         )
         data = {}
-        await middleware(next_handler, update, data)
+        await middleware(MiddlewareContext(update, data, next_handler))
 
         assert data["event_context"].user == User(id=42, is_bot=False, first_name="")
 
@@ -147,7 +148,7 @@ class TestUserContextMiddleware:
             ),
         )
         data = {}
-        await UserContextMiddleware()(next_handler, update, data)
+        await UserContextMiddleware()(MiddlewareContext(update, data, next_handler))
 
         event_context = data["event_context"]
         assert event_context.chat is chat
@@ -166,7 +167,7 @@ class TestUserContextMiddleware:
             ),
         )
         data = {}
-        await UserContextMiddleware()(next_handler, update, data)
+        await UserContextMiddleware()(MiddlewareContext(update, data, next_handler))
 
         event_context = data["event_context"]
         assert event_context.chat is None

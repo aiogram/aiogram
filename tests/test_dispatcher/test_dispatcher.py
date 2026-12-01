@@ -276,9 +276,9 @@ class TestDispatcher:
         calls = []
 
         @dp.update.outer_middleware()
-        async def outer(handler, event, data):
+        async def outer(ctx):
             calls.append("outer")
-            return await handler(event, data)
+            return await ctx.next()
 
         dp.update.filter(lambda update: {"role": "owner"} if allowed else False)
 
@@ -1048,10 +1048,10 @@ class TestDispatcher:
         counter = Counter()
 
         def mw(type_: str, inject_data: dict):
-            async def middleware(h, event, data):
+            async def middleware(ctx):
                 counter[type_] += 1
-                data.update(inject_data)
-                return await h(event, data)
+                ctx.data.update(inject_data)
+                return await ctx.next()
 
             return middleware
 

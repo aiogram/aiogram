@@ -86,7 +86,7 @@ class TestLastRoute:
         """
 
         class Gate(BaseMiddleware):
-            async def __call__(self, handler, event, data):
+            async def __call__(self, ctx):
                 return None
 
         dp.message.outer_middleware(Gate())
@@ -174,7 +174,7 @@ class TestCapturedExceptions:
 
     async def test_an_exception_raised_in_an_outer_middleware_is_captured(self, env, dp, alice):
         class Boom(BaseMiddleware):
-            async def __call__(self, handler, event, data):
+            async def __call__(self, ctx):
                 msg = "middleware exploded"
                 raise ValueError(msg)
 
@@ -280,9 +280,9 @@ class TestConcurrentFeedsDoNotCrossAttribute:
         class Yield(BaseMiddleware):
             """Suspends between opening the record and reaching the handler middleware."""
 
-            async def __call__(self, handler, event, data):
+            async def __call__(self, ctx):
                 await asyncio.sleep(0)
-                return await handler(event, data)
+                return await ctx.next()
 
         dp.message.outer_middleware(Yield())
 

@@ -41,24 +41,24 @@ async def test_required_keys_match_dispatched_data(bot: MockedBot):
     seen: dict[str, set[str]] = {}
 
     @dp.update.outer_middleware()
-    async def update_outer(handler, event, kw):
-        seen["update_outer"] = set(kw)
-        return await handler(event, kw)
+    async def update_outer(ctx):
+        seen["update_outer"] = set(ctx.data)
+        return await ctx.next()
 
     @dp.update.middleware()
-    async def update_inner(handler, event, kw):
-        seen["update_inner"] = set(kw)
-        return await handler(event, kw)
+    async def update_inner(ctx):
+        seen["update_inner"] = set(ctx.data)
+        return await ctx.next()
 
     @dp.message.outer_middleware()
-    async def message_outer(handler, event, kw):
-        seen["message_outer"] = set(kw)
-        return await handler(event, kw)
+    async def message_outer(ctx):
+        seen["message_outer"] = set(ctx.data)
+        return await ctx.next()
 
     @dp.message.middleware()
-    async def message_inner(handler, event, kw):
-        seen["message_inner"] = set(kw)
-        return await handler(event, kw)
+    async def message_inner(ctx):
+        seen["message_inner"] = set(ctx.data)
+        return await ctx.next()
 
     @dp.message()
     async def on_message(message: Message, **kw: Any) -> None:
