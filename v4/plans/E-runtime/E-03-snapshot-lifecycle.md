@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | E — Routing & runtime |
 | Target branch | `dev-4.x` |
 | Depends on | [E-02](E-02-dispatch-table-executor.md) |
