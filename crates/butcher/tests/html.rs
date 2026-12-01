@@ -202,6 +202,7 @@ mod html {
             (field.ty.value.clone(), rule(&field.ty.by).to_owned())
         };
         let prim = |p| (TypeRef::Prim(p), "explicit".to_owned());
+        let prim_rule = |p, rule: &str| (TypeRef::Prim(p), rule.to_owned());
         assert_eq!(ty("Update", "update_id"), prim(Prim::Int));
         assert_eq!(ty("User", "is_bot"), prim(Prim::Bool));
         assert_eq!(ty("User", "first_name"), prim(Prim::String));
@@ -222,6 +223,19 @@ mod html {
         assert_eq!(
             ty("InputMedia", "targets"),
             (targets, "type.list".to_owned())
+        );
+        assert_eq!(
+            ty("User", "latitude"),
+            prim_rule(Prim::Float, "type.number")
+        );
+        assert_eq!(
+            ty("Message", "album"),
+            (array(r("Message")), "type.messages".to_owned())
+        );
+        let history = TypeRef::Union(vec![TypeRef::Prim(Prim::Int), array(r("Message"))]);
+        assert_eq!(
+            ty("Message", "history"),
+            (history, "type.messages".to_owned())
         );
         let chat_id = &method(&ir, "sendMessage").params[0].ty;
         assert_eq!(rule(&chat_id.by), "type.union");
@@ -390,6 +404,7 @@ mod html {
         );
         // Python `splitlines` boundaries, a bare ` »`, and `More about` running to the last `»`
         assert_eq!(plain("<p>a\r\nb\rc\u{2028}d\u{b}e\n</p>"), "a\nb\nc\nd\ne");
+        assert_eq!(plain("<p>a&#13;b&#13;&#10;c</p>"), "a\nb\nc");
         assert_eq!(plain("x » y"), "x y");
         assert_eq!(plain("x More about » it » z"), "x z");
         assert_eq!(plain("x More about it"), "x More about it");
@@ -415,7 +430,16 @@ mod html {
         let names: Vec<&str> = message.fields.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(
             names,
-            ["message_id", "date", "from", "photo", "origin", "story"]
+            [
+                "message_id",
+                "date",
+                "from",
+                "photo",
+                "album",
+                "history",
+                "origin",
+                "story"
+            ]
         );
         assert_eq!(
             message.doc,
@@ -609,6 +633,11 @@ mod html {
             "Smarch 22, 2026</h4><p>Bot API 10.5</p>",
             "Soon</h4>",
             "November 22, 2026</h4>",
+            "November 99, 2026</h4><p>Bot API 10.5</p>",
+            "February 29, 2025</h4><p>Bot API 10.5</p>",
+            "November 22, 2026</h4><p>Some random words</p>",
+            "November 22, 2026</h4><p>Bot API ten</p>",
+            "November 22, 2026</h4><h3>Next section</h3>",
         ] {
             let text = format!(
                 r#"<h3><a class="anchor" name="recent-changes"></a>Recent changes</h3><h4><a class="anchor" name="d"></a>{heading}"#
@@ -620,6 +649,60 @@ mod html {
                 "{errors:?}"
             );
         }
+    }
+
+    #[test]
+    fn leap_day_release() {
+        let text = r#"<h3><a class="anchor" name="recent-changes"></a>Recent changes</h3>
+<h4><a class="anchor" name="d"></a>February 29, 2028</h4><p><strong>Bot API 11.0</strong></p>"#;
+        let ir = parse(page(text), None, &BTreeMap::new()).unwrap();
+        assert_eq!(
+            (
+                ir.header.api_version.as_str(),
+                ir.header.api_date.as_deref()
+            ),
+            ("11.0", Some("2028-02-29"))
+        );
+        let text = text.replace("February 29, 2028", "January 31, 2027");
+        let ir = parse(page(&text), None, &BTreeMap::new()).unwrap();
+        assert_eq!(ir.header.api_date.as_deref(), Some("2027-01-31"));
+    }
+
+    #[test]
+    fn preview_row_errors_name_the_preview() {
+        let main = wrap(&entity(
+            "Foo",
+            "x",
+            &table("Field|Type|Description", &["a|String|d"]),
+        ));
+        let preview = entity("Foo", "x", &table("Field|Type|Description", &["b|Nope|d"]));
+        let preview = Page {
+            path: Path::new("preview.html"),
+            text: &preview,
+        };
+        let errors = parse(page(&main), Some(preview), &BTreeMap::new()).unwrap_err();
+        assert_eq!(
+            errors[0].to_string(),
+            r#"preview.html: Foo.b: unknown type "Nope" in "Nope""#
+        );
+    }
+
+    #[test]
+    fn duplicate_preview_entity_last_wins() {
+        let main = wrap("");
+        let gift = |rows: &[&str]| entity("Gift", "x", &table("Field|Type|Description", rows));
+        let preview = [
+            gift(&["id|String|d", "old|String|d"]),
+            gift(&["id|String|d", "name|String|d"]),
+        ]
+        .concat();
+        let preview = Page {
+            path: Path::new("preview.html"),
+            text: &preview,
+        };
+        let ir = parse(page(&main), Some(preview), &BTreeMap::new()).unwrap();
+        let fields: Vec<&str> = ir.types[0].fields.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!((ir.types.len(), fields), (1, vec!["id", "name"]));
     }
 
     #[test]

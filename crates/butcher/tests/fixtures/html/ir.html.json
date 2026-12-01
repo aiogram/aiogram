@@ -141,6 +141,28 @@
           }
         },
         {
+          "name": "latitude",
+          "doc": "<em>Optional</em>. Latitude, in older pages' spelling",
+          "type": {
+            "value": {
+              "prim": "float"
+            },
+            "by": {
+              "heuristic": "type.number"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
           "name": "has_main_web_app",
           "doc": "<em>Optional</em>. <em>True</em>, if the bot has a main Web App. Returned only in <a href=\"#getme\">getMe</a>.",
           "type": {
@@ -243,6 +265,61 @@
             },
             "by": {
               "heuristic": "type.array"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "album",
+          "doc": "<em>Optional</em>. Messages of the album, in the legacy plural spelling",
+          "type": {
+            "value": {
+              "array": {
+                "ref": "Message"
+              }
+            },
+            "by": {
+              "heuristic": "type.messages"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "history",
+          "doc": "<em>Optional</em>. A count, or the messages themselves",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "prim": "int"
+                },
+                {
+                  "array": {
+                    "ref": "Message"
+                  }
+                }
+              ]
+            },
+            "by": {
+              "heuristic": "type.messages"
             }
           },
           "request": {

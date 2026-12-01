@@ -7,6 +7,7 @@
 //! | rule | infers |
 //! |---|---|
 //! | `type.ref`, `type.array`, `type.union`, `type.list` | a type string (`Message`, `Array of X`, `X or Y`, `X, Y and Z`); the outermost rule is recorded |
+//! | `type.messages`, `type.number` | older pages' spellings: `Messages` is `Array of Message`, `Float number` is `Float` |
 //! | `returns.r01` ... `returns.r14` | a method's return type, the legacy regexes in their legacy order; first match wins |
 //! | `const.c01` ... `const.c03` | a field's constant (`..., must be photo`) |
 //! | `subtypes.list` | a union: a type without fields whose description lists only known types (` - X`) |
@@ -15,6 +16,10 @@
 //! A rule number belongs to its regex: a new regex takes the next free number wherever it is inserted.
 //! A one-word primitive type (`Integer`, `String`, `Float`, `Boolean`, `True`), the `Required` column and the
 //! `Optional` prefix of a type field's description are explicit.
+//!
+//! Deliberately stricter than legacy `parse_type`, so a new shape fails loudly instead of becoming a wrong type: an
+//! empty type cell is an error (legacy: `Any`), `True` must be spelt so (legacy: any case, and `False`, which the IR
+//! cannot express), and a ref is one ASCII-alphanumeric word starting with a capital (legacy: anything capitalised).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -223,15 +228,19 @@ fn normalize(text: &str) -> String {
     out
 }
 
-/// Python's `str.splitlines()`: every line boundary it knows, no trailing empty line. `\r` never gets here:
-/// the HTML tokenizer turns `\r\n` and `\r` into `\n`.
+/// Python's `str.splitlines()`: every line boundary it knows (`\r\n` is one), no trailing empty line. A raw CR
+/// byte is already `\n` after tokenizing, but `&#13;` still gives a `\r`.
 fn split_lines(text: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let mut line = String::new();
-    for c in text.chars() {
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
         match c {
-            '\n' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}' | '\u{2028}'
-            | '\u{2029}' => {
+            '\r' | '\n' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}'
+            | '\u{2028}' | '\u{2029}' => {
+                if c == '\r' {
+                    chars.next_if_eq(&'\n');
+                }
                 lines.push(std::mem::take(&mut line));
             }
             _ => line.push(c),
@@ -281,6 +290,8 @@ struct Row {
     /// The `Required` column of a method table; `None` for a type table.
     required: Option<bool>,
     doc: Doc,
+    /// The page the row comes from: a preview row merged into a main-page entity keeps its page.
+    path: PathBuf,
 }
 
 impl Entity {
@@ -379,16 +390,22 @@ fn release(
         [month, day, year] => MONTHS
             .iter()
             .position(|m| m == month)
-            .zip(day.parse::<u8>().ok())
-            .zip(year.parse::<u16>().ok())
+            .zip(day.parse::<u32>().ok())
+            .zip(year.parse::<u32>().ok())
+            .filter(|((m, d), y)| (1..=days_in_month(*m, *y)).contains(d))
             .map(|((m, d), y)| format!("{y:04}-{:02}-{d:02}", m + 1)),
         _ => None,
     };
+    // legacy took the last word of the next element; the element must say `Bot API <dotted number>`
     let version = heading
         .next_siblings()
         .find_map(ElementRef::wrap)
         .map(text_of)
-        .and_then(|t| t.rsplit(' ').next().map(str::to_owned));
+        .and_then(|t| t.trim().strip_prefix("Bot API ").map(str::to_owned))
+        .filter(|v| {
+            v.split('.')
+                .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        });
     match (date, version) {
         (Some(date), Some(version)) => Some((version, date)),
         _ => {
@@ -398,6 +415,17 @@ fn release(
             errors.push(error(path, "recent-changes", message));
             None
         }
+    }
+}
+
+/// `month` counts from 0.
+fn days_in_month(month: usize, year: u32) -> u32 {
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    match month {
+        1 if leap => 29,
+        1 => 28,
+        3 | 5 | 8 | 10 => 30,
+        _ => 31,
     }
 }
 
@@ -490,6 +518,7 @@ fn table(
             ty: text_of(*t),
             required,
             doc: d.inner_html(),
+            path: path.to_owned(),
         });
     }
 }
@@ -512,7 +541,15 @@ fn rebuild_patch(patch: &mut [Entity]) {
 /// Legacy `merge_docs`: an entity of both pages takes the preview's rows (changed rows replace, new rows are
 /// appended in preview order, a `-name` row removes `name`); an entity only in the preview is appended.
 fn merge_patch(entities: &mut Vec<Entity>, patch: Vec<Entity>) {
-    for mut new in patch {
+    // legacy keyed the patch by name: a later copy of an entity replaces an earlier one
+    let mut unique: Vec<Entity> = Vec::new();
+    for e in patch {
+        match unique.iter_mut().find(|u| u.name == e.name) {
+            Some(u) => *u = e,
+            None => unique.push(e),
+        }
+    }
+    for mut new in unique {
         match entities.iter_mut().find(|e| e.name == new.name) {
             Some(old) => {
                 for row in new.rows {
@@ -596,7 +633,7 @@ fn ty(e: &Entity, names: &BTreeSet<&str>, rules: &Rules, errors: &mut Vec<Error>
     let mut fields = Vec::new();
     for row in &e.rows {
         let at = format!("{}.{}", e.name, row.name);
-        let Some(ty) = type_fact(&e.path, &at, &row.ty, names, errors) else {
+        let Some(ty) = type_fact(&row.path, &at, &row.ty, names, errors) else {
             continue;
         };
         let text = plain(&row.doc);
@@ -645,7 +682,7 @@ fn method(
     let mut params = Vec::new();
     for row in &e.rows {
         let at = format!("{}.{}", e.name, row.name);
-        let Some(ty) = type_fact(&e.path, &at, &row.ty, names, errors) else {
+        let Some(ty) = type_fact(&row.path, &at, &row.ty, names, errors) else {
             continue;
         };
         params.push(Param {
@@ -762,7 +799,8 @@ fn unknown_ref<'a>(value: &'a TypeRef, names: &BTreeSet<&str>) -> Option<&'a str
     }
 }
 
-/// Legacy `parse_type` without its catch-alls: the type and its outermost rule, or the rule that rejected it.
+/// Legacy `parse_type`, in its rule order, without its catch-alls: the type and its outermost rule, or the rule that
+/// rejected it.
 fn parse_type(text: &str) -> Result<(TypeRef, &'static str), &'static str> {
     // any whitespace separates words (`&nbsp;`, a `<br>` newline); every split drops its separator word, so each
     // recursive call gets fewer words
@@ -778,6 +816,19 @@ fn parse_type(text: &str) -> Result<(TypeRef, &'static str), &'static str> {
         let (item, _) = parse_type(&item)?;
         return Ok((TypeRef::Array(Box::new(item)), "type.array"));
     }
+    if words.iter().any(|w| w.eq_ignore_ascii_case("messages")) {
+        let text: Vec<&str> = words
+            .iter()
+            .map(|w| {
+                if w.eq_ignore_ascii_case("messages") {
+                    "Array of Message"
+                } else {
+                    w
+                }
+            })
+            .collect();
+        return Ok((parse_type(&text.join(" "))?.0, "type.messages"));
+    }
     if words.contains(&"or") {
         let parts: Vec<String> = words.split(|w| *w == "or").map(|p| p.join(" ")).collect();
         return union(parts.iter().map(String::as_str), "type.union");
@@ -785,6 +836,14 @@ fn parse_type(text: &str) -> Result<(TypeRef, &'static str), &'static str> {
     if words.contains(&"and") {
         let parts: Vec<String> = words.split(|w| *w == "and").map(|p| p.join(" ")).collect();
         return union(parts.iter().flat_map(|p| p.split(',')), "type.list");
+    }
+    if words.iter().any(|w| w.eq_ignore_ascii_case("number")) {
+        let text: Vec<&str> = words
+            .iter()
+            .copied()
+            .filter(|w| !w.eq_ignore_ascii_case("number"))
+            .collect();
+        return Ok((parse_type(&text.join(" "))?.0, "type.number"));
     }
     let text = words.join(" ");
     let text = text.as_str();

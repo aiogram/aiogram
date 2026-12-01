@@ -33,7 +33,8 @@ tar = "0.4.46"
 flate2 = "1.1.11"
 regex = "1.12.2"
 # butcher HTML adapter (C-03): html5ever parse of the Bot API page
-scraper = "0.29.0"
+# no default features: `main` is the crate's CLI (getopts), `errors` keeps parse errors nobody reads
+scraper = { version = "0.29.0", default-features = false }
 
 [workspace.lints.clippy]
 # v4/research/13 B11: also enforced in generated code, `allow(clippy::all)` does not mask them

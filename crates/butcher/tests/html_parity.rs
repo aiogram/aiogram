@@ -110,12 +110,12 @@ fn field_plain(doc: &str) -> String {
 }
 
 fn page() -> PathBuf {
+    // cargo runs tests in the package directory: a relative path is relative to the repository root
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     if let Some(path) = std::env::var_os("BUTCHER_HTML") {
-        return PathBuf::from(path);
+        return root.join(path);
     }
-    let cache = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(DEFAULT_CACHE);
+    let cache = root.join(DEFAULT_CACHE);
     let fetched = Fetched::load(&cache).unwrap_or_else(|e| {
         panic!("{e}: run `cargo xtask butcher fetch` first, or set BUTCHER_HTML")
     });
