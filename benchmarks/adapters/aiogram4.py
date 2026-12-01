@@ -97,7 +97,7 @@ def _subclass_decoder() -> Callable[[bytes], Any]:
 
 def _register_unrelated() -> Callable[[], None]:
     """B-08: a registry entry for a type no corpus update decodes (``ReplyParameters``); returns
-    its undo (``benchmarks/cases/registry.py``)."""
+    its undo (``registry.access.first.update.realistic`` in ``benchmarks/cases/gate.py``)."""
 
     class _SubReplyParameters(_views.ReplyParameters):
         pass

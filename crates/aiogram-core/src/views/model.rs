@@ -15,7 +15,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicPtr, Ordering, fence};
 
 use jiter::{PythonParse, StringCacheMode};
-use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyTypeError, PyValueError};
+use pyo3::exceptions::{
+    PyAttributeError, PyNotImplementedError, PyRuntimeError, PyTypeError, PyValueError,
+};
 use pyo3::impl_::pyclass::PyClassBaseType;
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
@@ -256,7 +258,6 @@ pub(crate) fn instantiate<'py, C: PyClass>(
     model: &Model,
     ty: Option<&Bound<'py, PyType>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let own = C::type_object_raw(py);
     let target = match ty {
         Some(ty) => ty.as_type_ptr(),
         None => {
@@ -269,6 +270,7 @@ pub(crate) fn instantiate<'py, C: PyClass>(
             sub
         }
     };
+    let own = C::type_object_raw(py);
     if target == own {
         return Ok(Bound::new(py, init)?.into_any());
     }
@@ -685,15 +687,26 @@ fn copy_with<'py>(
         &cls,
     )?;
     let copy = py.import("copy")?;
-    let state = match memo {
-        Some(memo) => {
-            // a cycle back to `obj` inside the state resolves to the copy
-            memo.set_item(obj.as_ptr() as usize, &new)?;
-            copy.call_method1(intern!(py, "deepcopy"), (state, memo))?
-        }
-        None => state,
+    let deep = |value: Bound<'py, PyAny>| match memo {
+        Some(memo) => copy.call_method1(intern!(py, "deepcopy"), (value, memo)),
+        None => Ok(value),
     };
-    set_state(&new, state)?;
+    if let Some(memo) = memo {
+        // a cycle back to `obj` (in the state or a child) resolves to the copy
+        memo.set_item(obj.as_ptr() as usize, &new)?;
+    }
+    // the children built or passed so far, with their classes and state: the same objects for a
+    // copy, deep copies for a deepcopy (the new object has the same bytes, so the same slots)
+    if let Some(fresh) = (model.view)(&new) {
+        for id in 0..model.table.fields.len() {
+            let id = u16::try_from(id).map_err(value_error)?;
+            if let (Some(old), Some(slot)) = (view.slot(id).and_then(|s| s.get(py)), fresh.slot(id))
+            {
+                slot.publish(deep(old)?);
+            }
+        }
+    }
+    set_state(&new, deep(state)?)?;
     Ok(new)
 }
 
@@ -701,9 +714,13 @@ fn copy_with<'py>(
 /// part merged and the `__slots__` part set.
 fn set_state<'py>(obj: &Bound<'py, PyAny>, state: Bound<'py, PyAny>) -> PyResult<()> {
     let py = obj.py();
-    if let Ok(setstate) = obj.getattr(intern!(py, "__setstate__")) {
-        setstate.call1((state,))?;
-        return Ok(());
+    match obj.getattr(intern!(py, "__setstate__")) {
+        Ok(setstate) => {
+            setstate.call1((state,))?;
+            return Ok(());
+        }
+        Err(e) if !e.is_instance_of::<PyAttributeError>(py) => return Err(e),
+        Err(_) => {}
     }
     let (dict, slots) = match state.cast::<PyTuple>() {
         Ok(pair) if pair.len() == 2 => (pair.get_item(0)?, Some(pair.get_item(1)?)),

@@ -140,7 +140,8 @@ def setup_for(workload: dict[str, Any]) -> Callable[[Ctx], Any]:  # noqa: C901, 
             return lambda: message.answer(text="hi")
         if metric == "subclass":
             (subclass_decoder,) = hooks(ctx, "subclass_decoder")
-            decode, raw = subclass_decoder(), ctx.bytes(workload["inputs"][0]["id"])
+            raw = ctx.bytes(workload["inputs"][0]["id"])  # before the registration it pairs with
+            decode = subclass_decoder()
             reset = getattr(ctx.adapter, "GATE", {}).get("subclass_reset")
             if reset is not None:  # B-08: the native registry is process-wide
                 ctx.on_close(reset)

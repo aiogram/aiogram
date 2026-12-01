@@ -123,6 +123,8 @@ mod canon_paths {
             });
             assert!((MODEL.wrap)(py, doc, None, None).is_err());
             assert!((MODEL.class)(py).is(py.get_type::<pyo3::types::PyDict>()));
+            // a const fn only ever runs in `static` initialisers otherwise
+            assert!(Model::unregistered().into_inner().is_null());
             assert!((MODEL.view)(&py.None().into_bound(py)).is_none());
         });
     }

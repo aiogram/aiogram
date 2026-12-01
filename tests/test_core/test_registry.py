@@ -423,3 +423,39 @@ def test_copy_of_a_failed_update_subclass_is_itself():
     assert copy.copy(failed) is failed
     assert copy.deepcopy(failed) is failed
     assert repr(failed).endswith("MyUpdate(<failed>)")
+
+
+def test_copy_keeps_children_and_their_state():
+    class MyChat(views.Chat):
+        pass
+
+    chat = MyChat(**CHAT)
+    chat.note = "keep"
+    message = PlainMessage(message_id=1, date=1700000000, chat=chat, text="x")
+    assert message.chat is chat
+    message.tag = 1
+    shallow, deep = copy.copy(message), copy.deepcopy(message)
+    assert shallow.chat is chat
+    assert type(deep.chat) is MyChat
+    assert deep.chat is not chat
+    assert deep.chat.note == "keep"
+    assert deep.text == "x"
+
+
+def test_register_rejects_a_subclass_with_another_model():
+    class Forged(views.Message):
+        _aiogram_model = views.User._aiogram_model
+
+    with pytest.raises(TypeError, match="Forged overrides the model of Message"):
+        registry.register(views.Message, Forged)
+
+
+def test_copy_propagates_a_failing_setstate_lookup():
+    class Odd(views.Message):
+        def __getattr__(self, name):
+            raise LookupError(name)
+
+    odd = Odd.from_dict(message_json())
+    odd.tag = 1
+    with pytest.raises(LookupError, match="__setstate__"):
+        copy.copy(odd)

@@ -16,4 +16,7 @@ def register(base: type[_T], sub: type[_T]) -> None:
 
     ``base`` is a concrete type class, ``sub`` a non-abstract subclass of it (``TypeError``
     otherwise); its ``__new__`` / ``__init__`` never run for decoded objects. Replacing one
-    registered subclass with another warns (``RuntimeWarning``)."""
+    registered subclass with another warns (``RuntimeWarning``).
+
+    Type checkers solve ``_T`` to the common base of both arguments, so a ``sub`` of an unrelated
+    type passes them and fails here at runtime."""
