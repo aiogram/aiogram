@@ -184,3 +184,30 @@ def test_required_positional_does_not_evaluate_annotations():
     # Deferred annotations (PEP 649): the name exists only for a type checker
     exec("async def middleware(ctx: OnlyForTypeCheckers) -> None: ...", namespace)  # noqa: S102
     assert required_positional(namespace["middleware"]) == 1
+
+
+def test_object_anchor_is_identity():
+    """Two equal middlewares stay distinct anchors; only a bound method matches by equality."""
+
+    class Same(Recorder):
+        def __eq__(self, other: object) -> bool:
+            return isinstance(other, Same)
+
+        __hash__ = None  # type: ignore[assignment]
+
+    class Holder:
+        async def method(self, ctx):
+            return await ctx.next()
+
+    first, second = Same("t1"), Same("t2")
+    holder = Holder()
+    entries = Entries()
+    entries.register(first)
+    entries.register(second)
+    entries.register(Recorder("x"), before=second)
+    assert entries.names() == ["t1", "x", "t2"]
+
+    bound = Entries()
+    bound.entries.append(Entry(holder.method, holder.method, None, None))
+    bound.register(Recorder("y"), before=holder.method)
+    assert [entry.middleware for entry in resolve(bound.entries)][1] == holder.method
