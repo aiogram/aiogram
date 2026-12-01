@@ -158,7 +158,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [B-14](B-spike/B-14-unions-envelope-batch-decode.md) | Decode runtime: unions, depth guard, response envelope, `getUpdates` batch | `done` | no | M | B-03 |
 | [C-01](C-butcher/C-01-crate-xtask-ir-snapshot.md) | butcher crate, xtask entry point, IR model, snapshot format | `done` | no | M | A-01, B-01 |
 | [C-02](C-butcher/C-02-fetch-provenance.md) | `fetch`, source cache and manifest provenance | `done` | no | S | C-01 |
-| [C-03](C-butcher/C-03-html-adapter.md) | HTML adapter | `todo` | no | L | C-01 |
+| [C-03](C-butcher/C-03-html-adapter.md) | HTML adapter | `done` | no | L | C-01 |
 | [C-04](C-butcher/C-04-openapi-adapter.md) | OpenAPI 3.2 adapter | `todo` | no | L | C-01 |
 | [C-05](C-butcher/C-05-errors-json-adapter.md) | `errors.json` adapter | `done` | no | S | C-01 |
 | [C-06](C-butcher/C-06-overlay-schema-loader.md) | Overlay schema and loader | `done` | no | M | C-01 |

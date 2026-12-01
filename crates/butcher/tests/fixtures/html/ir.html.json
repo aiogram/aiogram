@@ -1,0 +1,1170 @@
+{
+  "header": {
+    "api_version": "10.5",
+    "api_date": "2026-11-22",
+    "sources": [
+      "html"
+    ],
+    "html_only": false,
+    "preview": true
+  },
+  "types": [
+    {
+      "name": "Update",
+      "section": "Getting updates",
+      "doc": "<p>This <a href=\"#available-types\">object</a> represents an incoming update.<br>At most <strong>one</strong> of the optional fields can be present.</p>",
+      "direction": {
+        "value": "response",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "update_id",
+          "doc": "The update's unique identifier. <a href=\"#setwebhook\">More info on webhooks »</a>",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "message",
+          "doc": "<em>Optional</em>. New incoming message of any kind - text, photo, sticker, etc.",
+          "type": {
+            "value": {
+              "ref": "Message"
+            },
+            "by": {
+              "heuristic": "type.ref"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "User",
+      "section": "Available types",
+      "doc": "<p>This object represents a Telegram user or bot.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "id",
+          "doc": "Unique identifier for this user or bot.",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "is_bot",
+          "doc": "<em>True</em>, if this user is a bot",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "first_name",
+          "doc": "User's or bot's first name",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "rating",
+          "doc": "<em>Optional</em>. Rating of the user",
+          "type": {
+            "value": {
+              "prim": "float"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "latitude",
+          "doc": "<em>Optional</em>. Latitude, in older pages' spelling",
+          "type": {
+            "value": {
+              "prim": "float"
+            },
+            "by": {
+              "heuristic": "type.number"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "has_main_web_app",
+          "doc": "<em>Optional</em>. <em>True</em>, if the bot has a main Web App. Returned only in <a href=\"#getme\">getMe</a>.",
+          "type": {
+            "value": {
+              "prim": "true"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Message",
+      "section": "Available types",
+      "doc": "<p>This object represents a message.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "message_id",
+          "doc": "Unique message identifier inside this chat",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "date",
+          "doc": "<em>Optional</em>. Date the message was sent or scheduled",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "from",
+          "doc": "<em>Optional</em>. Sender of the message",
+          "type": {
+            "value": {
+              "ref": "User"
+            },
+            "by": {
+              "heuristic": "type.ref"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "photo",
+          "doc": "<em>Optional</em>. Message is a photo, available sizes of the photo",
+          "type": {
+            "value": {
+              "array": {
+                "ref": "PhotoSize"
+              }
+            },
+            "by": {
+              "heuristic": "type.array"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "album",
+          "doc": "<em>Optional</em>. Messages of the album, in the legacy plural spelling",
+          "type": {
+            "value": {
+              "array": {
+                "ref": "Message"
+              }
+            },
+            "by": {
+              "heuristic": "type.messages"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "history",
+          "doc": "<em>Optional</em>. A count, or the messages themselves",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "prim": "int"
+                },
+                {
+                  "array": {
+                    "ref": "Message"
+                  }
+                }
+              ]
+            },
+            "by": {
+              "heuristic": "type.messages"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "origin",
+          "doc": "<em>Optional</em>. Information about the original message",
+          "type": {
+            "value": {
+              "ref": "MessageOrigin"
+            },
+            "by": {
+              "heuristic": "type.ref"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "story",
+          "doc": "<em>Optional</em>. Message is a forwarded story",
+          "type": {
+            "value": {
+              "ref": "Story"
+            },
+            "by": {
+              "heuristic": "type.ref"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "PhotoSize",
+      "section": "Available types",
+      "doc": "<p>This object represents one size of a photo.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "file_id",
+          "doc": "Identifier for this file",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MessageOriginUser",
+      "section": "Available types",
+      "doc": "<p>The message was originally sent by a known user.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "type",
+          "doc": "Type of the message origin, always “user”",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "user",
+              "by": {
+                "heuristic": "const.c03"
+              }
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "user",
+              "by": {
+                "heuristic": "const.c03"
+              }
+            }
+          }
+        },
+        {
+          "name": "kind",
+          "doc": "Kind of the origin, always 'user'",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "user",
+              "by": {
+                "heuristic": "const.c03"
+              }
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "user",
+              "by": {
+                "heuristic": "const.c03"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MessageOriginChannel",
+      "section": "Available types",
+      "doc": "<p>The message was originally sent to a channel chat.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "type",
+          "doc": "Type of the message origin, must be channel",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "channel",
+              "by": {
+                "heuristic": "const.c01"
+              }
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "channel",
+              "by": {
+                "heuristic": "const.c01"
+              }
+            }
+          }
+        },
+        {
+          "name": "scope",
+          "doc": "Scope type, must be 'chat_admins'",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "chat_admins",
+              "by": {
+                "heuristic": "const.c02"
+              }
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "chat_admins",
+              "by": {
+                "heuristic": "const.c02"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InputFile",
+      "section": "Available types",
+      "doc": "<p>This object represents the contents of a file to be uploaded. There are three ways to send files:</p>\n<ul>\n<li>Pass a file_id as String</li>\n<li>Post the file using multipart/form-data</li>\n</ul>",
+      "direction": {
+        "value": "request",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      }
+    },
+    {
+      "name": "InputMedia",
+      "section": "Available types",
+      "doc": "<p>This object represents the content of a media message to be sent.</p>",
+      "direction": {
+        "value": "request",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "media",
+          "doc": "File to send",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "ref": "InputFile"
+                },
+                {
+                  "prim": "string"
+                }
+              ]
+            },
+            "by": {
+              "heuristic": "type.union"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "targets",
+          "doc": "<em>Optional</em>. Objects the media is about",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "ref": "User"
+                },
+                {
+                  "ref": "PhotoSize"
+                },
+                {
+                  "ref": "Message"
+                }
+              ]
+            },
+            "by": {
+              "heuristic": "type.list"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Widget",
+      "section": "Available types",
+      "doc": "<p>Returned by a pinned method only.</p>",
+      "direction": {
+        "value": "response",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "title",
+          "doc": "Title",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sticker",
+      "section": "Available types",
+      "doc": "<p>A type no method reaches.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "emoji",
+          "doc": "Emoji",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Story",
+      "section": "Upcoming update",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "id",
+          "doc": "Unique identifier",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Album",
+      "section": "Upcoming update",
+      "doc": "<p>A description without a table keeps Story waiting for the next table.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      }
+    },
+    {
+      "name": "Gift",
+      "section": "Upcoming update",
+      "doc": "<p>Story and Gift share this table.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "id",
+          "doc": "Unique identifier",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "methods": [
+    {
+      "name": "getUpdates",
+      "section": "Getting updates",
+      "doc": "<p>Use this method to receive incoming updates. Returns an Array of <a href=\"#update\">Update</a> objects.</p>\n<blockquote>\n<p><strong>Notes</strong><br><strong>1.</strong> This method will not work if an outgoing webhook is set up.</p>\n</blockquote>",
+      "params": [
+        {
+          "name": "offset",
+          "doc": "Identifier of the first update to be returned.",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "required": {
+            "value": false
+          }
+        },
+        {
+          "name": "allowed_updates",
+          "doc": "A JSON-serialized list of the update types you want your bot to receive.",
+          "type": {
+            "value": {
+              "array": {
+                "prim": "string"
+              }
+            },
+            "by": {
+              "heuristic": "type.array"
+            }
+          },
+          "required": {
+            "value": false
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "array": {
+            "ref": "Update"
+          }
+        },
+        "by": {
+          "heuristic": "returns.r06"
+        }
+      }
+    },
+    {
+      "name": "sendMessage",
+      "section": "Available methods",
+      "doc": "<p>Use this method to send text messages. On success, the sent <a href=\"#message\">Message</a> is returned.</p>",
+      "params": [
+        {
+          "name": "chat_id",
+          "doc": "Unique identifier for the target chat",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "prim": "int"
+                },
+                {
+                  "prim": "string"
+                }
+              ]
+            },
+            "by": {
+              "heuristic": "type.union"
+            }
+          },
+          "required": {
+            "value": true
+          }
+        },
+        {
+          "name": "media",
+          "doc": "Media to attach",
+          "type": {
+            "value": {
+              "ref": "InputMedia"
+            },
+            "by": {
+              "heuristic": "type.ref"
+            }
+          },
+          "required": {
+            "value": false
+          }
+        },
+        {
+          "name": "sender",
+          "doc": "Sender, must be bot",
+          "type": {
+            "value": {
+              "ref": "User"
+            },
+            "by": {
+              "heuristic": "type.ref"
+            }
+          },
+          "required": {
+            "value": false
+          },
+          "constant": {
+            "value": "bot",
+            "by": {
+              "heuristic": "const.c01"
+            }
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "ref": "Message"
+        },
+        "by": {
+          "heuristic": "returns.r12"
+        }
+      }
+    },
+    {
+      "name": "editMessageText",
+      "section": "Available methods",
+      "doc": "<p>On success, if the edited message is not an inline message, the edited Message is returned, otherwise True is returned.</p>",
+      "returns": {
+        "value": {
+          "union": [
+            {
+              "ref": "Message"
+            },
+            {
+              "prim": "true"
+            }
+          ]
+        },
+        "by": {
+          "heuristic": "returns.r01"
+        }
+      }
+    },
+    {
+      "name": "editMessageCaption",
+      "section": "Available methods",
+      "doc": "<p>On success, returns the edited Message, otherwise returns True.</p>",
+      "returns": {
+        "value": {
+          "union": [
+            {
+              "ref": "Message"
+            },
+            {
+              "prim": "true"
+            }
+          ]
+        },
+        "by": {
+          "heuristic": "returns.r02"
+        }
+      }
+    },
+    {
+      "name": "stopPoll",
+      "section": "Available methods",
+      "doc": "<p>On success, the stopped Message with the final results is returned.</p>",
+      "returns": {
+        "value": {
+          "ref": "Message"
+        },
+        "by": {
+          "heuristic": "returns.r03"
+        }
+      }
+    },
+    {
+      "name": "sendMediaGroup",
+      "section": "Available methods",
+      "doc": "<p>On success, an array of Messages that were sent is returned.</p>",
+      "returns": {
+        "value": {
+          "array": {
+            "ref": "Message"
+          }
+        },
+        "by": {
+          "heuristic": "returns.r04"
+        }
+      }
+    },
+    {
+      "name": "copyMessage",
+      "section": "Available methods",
+      "doc": "<p>Returns the PhotoSize of the sent message on success.</p>",
+      "returns": {
+        "value": {
+          "ref": "PhotoSize"
+        },
+        "by": {
+          "heuristic": "returns.r05"
+        }
+      }
+    },
+    {
+      "name": "getUserList",
+      "section": "Available methods",
+      "doc": "<p>Returns an Array of User objects.</p>",
+      "returns": {
+        "value": {
+          "array": {
+            "ref": "User"
+          }
+        },
+        "by": {
+          "heuristic": "returns.r06"
+        }
+      }
+    },
+    {
+      "name": "getPhotos",
+      "section": "Available methods",
+      "doc": "<p>Returns Array of PhotoSize on success.</p>",
+      "returns": {
+        "value": {
+          "array": {
+            "ref": "PhotoSize"
+          }
+        },
+        "by": {
+          "heuristic": "returns.r07"
+        }
+      }
+    },
+    {
+      "name": "getMyCommands",
+      "section": "Available methods",
+      "doc": "<p>Returns an array of User.</p>",
+      "returns": {
+        "value": {
+          "array": {
+            "ref": "User"
+          }
+        },
+        "by": {
+          "heuristic": "returns.r08"
+        }
+      }
+    },
+    {
+      "name": "getMe",
+      "section": "Available methods",
+      "doc": "<p>Returns basic information about the bot in form of a <a href=\"#user\">User</a> object.</p>",
+      "returns": {
+        "value": {
+          "ref": "User"
+        },
+        "by": {
+          "heuristic": "returns.r09"
+        }
+      }
+    },
+    {
+      "name": "deleteWebhook",
+      "section": "Available methods",
+      "doc": "<p>Use this method to remove webhook integration. Returns <em>True</em> on success.</p>",
+      "returns": {
+        "value": {
+          "prim": "true"
+        },
+        "by": {
+          "heuristic": "returns.r10"
+        }
+      }
+    },
+    {
+      "name": "getChatMemberCount",
+      "section": "Available methods",
+      "doc": "<p>Use this method to get the number of members in a chat. Returns Int on success.</p>",
+      "returns": {
+        "value": {
+          "prim": "int"
+        },
+        "by": {
+          "heuristic": "returns.r10"
+        }
+      }
+    },
+    {
+      "name": "uploadStickerFile",
+      "section": "Available methods",
+      "doc": "<p>Returns the uploaded PhotoSize on success.</p>",
+      "returns": {
+        "value": {
+          "ref": "PhotoSize"
+        },
+        "by": {
+          "heuristic": "returns.r11"
+        }
+      }
+    },
+    {
+      "name": "forwardMessage",
+      "section": "Available methods",
+      "doc": "<p>On success, the sent Message is returned.</p>",
+      "returns": {
+        "value": {
+          "ref": "Message"
+        },
+        "by": {
+          "heuristic": "returns.r12"
+        }
+      }
+    },
+    {
+      "name": "revokeChatInviteLink",
+      "section": "Available methods",
+      "doc": "<p>Returns the revoked invite link as PhotoSize object.</p>",
+      "returns": {
+        "value": {
+          "ref": "PhotoSize"
+        },
+        "by": {
+          "heuristic": "returns.r13"
+        }
+      }
+    },
+    {
+      "name": "getGifts",
+      "section": "Available methods",
+      "doc": "<p>Returns Update.</p>",
+      "returns": {
+        "value": {
+          "ref": "Update"
+        },
+        "by": {
+          "heuristic": "returns.r14"
+        }
+      }
+    },
+    {
+      "name": "getChatMenuButton",
+      "section": "Available methods",
+      "doc": "<p>Use this method to get the current menu button. No regex knows this wording.</p>",
+      "returns": {
+        "value": {
+          "ref": "Widget"
+        },
+        "by": {
+          "overlay": {
+            "file": "heuristics.toml",
+            "key": "returns.getChatMenuButton"
+          }
+        }
+      }
+    },
+    {
+      "name": "getStory",
+      "section": "Upcoming update",
+      "doc": "<p>Returns a <a href=\"#story\">Story</a> object.</p>",
+      "params": [
+        {
+          "name": "story_id",
+          "doc": "Story identifier",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "required": {
+            "value": true
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "ref": "Story"
+        },
+        "by": {
+          "heuristic": "returns.r09"
+        }
+      }
+    }
+  ],
+  "unions": [
+    {
+      "name": "MessageOrigin",
+      "section": "Available types",
+      "doc": "<p>This object describes the origin of a message. It can be one of</p>\n<ul>\n<li><a href=\"#messageoriginuser\">MessageOriginUser</a></li>\n<li><a href=\"#messageoriginchannel\">MessageOriginChannel</a></li>\n</ul>",
+      "members": {
+        "value": [
+          "MessageOriginUser",
+          "MessageOriginChannel"
+        ],
+        "by": {
+          "heuristic": "subtypes.list"
+        }
+      }
+    }
+  ]
+}

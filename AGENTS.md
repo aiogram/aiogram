@@ -437,12 +437,18 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   `.butcher/` flow above is 3.x only. `butcher/` holds its committed data: `snapshots/<api_version>/` (current API
   version only, git history is the archive), `overlay/`, `ledger.toml`.
 - The IR (`crates/butcher/src/ir.rs`) is the contract of every C plan. It only grows by optional fields (`Option` /
-  `Vec`, omitted when empty), so older snapshots still load; a rename or removal regenerates the committed
+  `Vec`, omitted when empty; or a `bool` that defaults to and is omitted when `false`, as `Step.chain` and
+  `Header.preview`), so older snapshots still load; a rename or removal regenerates the committed
   snapshots in the same PR. Files under `butcher/` are compared byte for byte (`.gitattributes` keeps them LF).
 - `sources/errors.rs` (C-05) turns `errors.json` into `ir.errors.json`. Its templates overlap (`entity %s` matches the longer
   entity messages), so a lookup is the exact message first, then the matching template with the longest literal
   (`literal_len`). The live check is `BUTCHER_LIVE=1 cargo test -p butcher errors_counts -- --ignored`; it pins the
   message and template counts of the current file, so a routine Telegram addition fails it until the numbers are updated.
+- `sources/html.rs` (C-03) ports the legacy HTML parser; every rule id is listed in its module doc. Telegram edits the
+  live page between releases (wording that moves a return-type regex too), so the legacy parity test runs on the exact
+  page legacy parsed: a raw Web Archive copy (`web.archive.org/web/<timestamp>id_/<url>`) whose URL and sha256 are in
+  `tests/fixtures/html/legacy-10.5.json`. Fetch it with `cargo xtask butcher fetch --html <url>`, then
+  `BUTCHER_LIVE=1 cargo test -p butcher html_parity -- --ignored`. Mutation check: dropping any rule fails `--test html`.
 - `overlay/` (C-06): `Overlay::load` enforces the schema (`deny_unknown_fields`, no stray files), `Overlay::check` the
   references into the IR. Completeness rules (every method has `idempotent`, ...) are `butcher check`'s (C-23), not the
   loader's. Avoid `#[serde(untagged)]` in schemas loaded through `serde_path_to_error`: it replaces the inner
