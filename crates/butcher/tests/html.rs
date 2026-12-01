@@ -462,6 +462,83 @@ mod html {
     }
 
     #[test]
+    fn type_separators_are_words() {
+        // any whitespace separates (a `<br>`, `&nbsp;` or newline), and every split consumes its separator
+        let rows = [
+            "a|Integer\nor String|d",
+            "b|Integer\u{a0}or\u{a0}String|d",
+            "c|Array\u{a0}of  Integer|d",
+            "d|Integer, String\nand Float|d",
+        ];
+        let text = wrap(&entity(
+            "Spaced",
+            "x",
+            &table("Field|Type|Description", &rows),
+        ));
+        let ir = parse(page(&text), None, &BTreeMap::new()).unwrap();
+        let int_or_string =
+            TypeRef::Union(vec![TypeRef::Prim(Prim::Int), TypeRef::Prim(Prim::String)]);
+        let types: Vec<&TypeRef> = ir.types[0].fields.iter().map(|f| &f.ty.value).collect();
+        assert_eq!(types[0], &int_or_string);
+        assert_eq!(types[1], &int_or_string);
+        assert_eq!(types[2], &array(TypeRef::Prim(Prim::Int)));
+        let list = TypeRef::Union(vec![
+            TypeRef::Prim(Prim::Int),
+            TypeRef::Prim(Prim::String),
+            TypeRef::Prim(Prim::Float),
+        ]);
+        assert_eq!(types[3], &list);
+        let rows = [
+            "a|or String|d",
+            "b|String or|d",
+            "c|and Float|d",
+            "d|Integer,|d",
+        ];
+        let text = wrap(&entity(
+            "Edges",
+            "x",
+            &table("Field|Type|Description", &rows),
+        ));
+        assert_eq!(
+            errors(&text),
+            [
+                r#"page.html: Edges.a: unsupported type "or String" (rule type.ref)"#,
+                r#"page.html: Edges.b: unsupported type "String or" (rule type.ref)"#,
+                r#"page.html: Edges.c: unsupported type "and Float" (rule type.ref)"#,
+                r#"page.html: Edges.d: unsupported type "Integer," (rule type.ref)"#,
+            ]
+        );
+    }
+
+    #[test]
+    fn preview_removes_a_method_param() {
+        let main = wrap(&entity(
+            "getThing",
+            "Returns True on success.",
+            &table(
+                "Parameter|Type|Required|Description",
+                &["a|String|Yes|d", "b|String|Optional|d"],
+            ),
+        ));
+        let preview = entity(
+            "getThing",
+            "x",
+            &table("Parameter|Type|Required|Description", &["-b|||"]),
+        );
+        let preview = Page {
+            path: Path::new("preview.html"),
+            text: &preview,
+        };
+        let ir = parse(page(&main), Some(preview), &BTreeMap::new()).unwrap();
+        let params: Vec<&str> = ir.methods[0]
+            .params
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect();
+        assert_eq!(params, ["a"]);
+    }
+
+    #[test]
     fn table_errors() {
         let bad = [
             entity("NoColumns", "x", &table("Field|Description", &["a|b"])),

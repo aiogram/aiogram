@@ -477,7 +477,8 @@ fn table(
         let required = match required.map(|r| cell(r).map(|c| text_of(*c)).unwrap_or_default()) {
             Some(r) if r == "Yes" => Some(true),
             Some(r) if r == "Optional" => Some(false),
-            Some(r) if method => {
+            // a preview's `-name` row removes the param: it has no requiredness
+            Some(r) if method && !name.starts_with('-') => {
                 let message = format!("`Required` is {r:?}, expected `Yes` or `Optional`");
                 errors.push(error(path, format!("{}.{name}", entity.name), message));
                 continue;
@@ -763,28 +764,30 @@ fn unknown_ref<'a>(value: &'a TypeRef, names: &BTreeSet<&str>) -> Option<&'a str
 
 /// Legacy `parse_type` without its catch-alls: the type and its outermost rule, or the rule that rejected it.
 fn parse_type(text: &str) -> Result<(TypeRef, &'static str), &'static str> {
-    let text = text.trim();
-    let mut words = text.split_whitespace();
+    // any whitespace separates words (`&nbsp;`, a `<br>` newline); every split drops its separator word, so each
+    // recursive call gets fewer words
+    let words: Vec<&str> = text.split_whitespace().collect();
     if words
-        .next()
+        .first()
         .is_some_and(|w| w.eq_ignore_ascii_case("array"))
     {
-        let rest = words
-            .next()
-            .filter(|w| *w == "of")
-            .map(|_| text.splitn(3, char::is_whitespace).nth(2));
-        let Some(Some(item)) = rest else {
-            return Err("type.array");
+        let item = match words.as_slice() {
+            [_, "of", item @ ..] if !item.is_empty() => item.join(" "),
+            _ => return Err("type.array"),
         };
-        let (item, _) = parse_type(item)?;
+        let (item, _) = parse_type(&item)?;
         return Ok((TypeRef::Array(Box::new(item)), "type.array"));
     }
-    if text.split_whitespace().any(|w| w == "or") {
-        return union(text.split(" or "), "type.union");
+    if words.contains(&"or") {
+        let parts: Vec<String> = words.split(|w| *w == "or").map(|p| p.join(" ")).collect();
+        return union(parts.iter().map(String::as_str), "type.union");
     }
-    if text.split_whitespace().any(|w| w == "and") {
-        return union(text.replace(" and ", ", ").split(','), "type.list");
+    if words.contains(&"and") {
+        let parts: Vec<String> = words.split(|w| *w == "and").map(|p| p.join(" ")).collect();
+        return union(parts.iter().flat_map(|p| p.split(',')), "type.list");
     }
+    let text = words.join(" ");
+    let text = text.as_str();
     let prim = match text {
         "Integer" => Some(Prim::Int),
         "String" => Some(Prim::String),
