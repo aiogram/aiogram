@@ -274,8 +274,7 @@ class TestSimpleEventIsolationTable:
         assert isolation._locks == {}
 
     async def test_closed_waiter_loop_is_skipped(self, monkeypatch):
-        unraisable: list[object] = []
-        monkeypatch.setattr(sys, "unraisablehook", unraisable.append)
+        unraisable = self._capture_errors(monkeypatch)
         isolation = SimpleEventIsolation()
         holder = isolation.lock(key())
         await holder.__aenter__()
@@ -293,9 +292,68 @@ class TestSimpleEventIsolationTable:
             await local
         assert isolation._locks == {}
         del dead
-        gc.collect()  # finalizes the dead waiter's coroutine: GeneratorExit touches nothing
+        gc.collect()  # finalizes the dead waiter's coroutine, already skipped
+        await asyncio.sleep(0.05)  # the finalizer's helper thread
         assert unraisable == []
         assert isolation._locks == {}
+
+    async def test_failed_wake_rechecks_ownership(self):
+        """
+        The key is granted to a waiter whose loop closes before the wake-up is scheduled,
+        and that waiter was cancelled and passed the key on meanwhile: the releaser must not
+        release it a second time.
+        """
+        isolation = SimpleEventIsolation()
+        holder = isolation.lock(key())
+        await holder.__aenter__()
+        local = asyncio.create_task(self._enter(isolation, key()))
+        await turns()
+
+        class ClosingLoop:
+            def call_soon_threadsafe(self, *args):
+                isolation._abandon(entry, ghost)  # cancelled meanwhile: passes the key on
+                raise RuntimeError("Event loop is closed")
+
+        entry = isolation._locks[key()]
+        ghost = isolation.lock(key())
+        ghost._loop, ghost._future = ClosingLoop(), None
+        entry.waiters.appendleft(ghost)
+
+        await holder.__aexit__(None, None, None)
+        async with asyncio.timeout(5):
+            await local
+        assert isolation._locks == {}
+
+    async def test_finalized_holder_releases_off_thread(self, monkeypatch):
+        """
+        A task left inside the lock when its loop is closed releases the key when its
+        coroutine is finalized, even if the GC runs while this thread holds the mutex.
+        """
+        errors = self._capture_errors(monkeypatch)
+        isolation = SimpleEventIsolation()
+        dead = LoopThread()
+        held = threading.Event()
+
+        async def hold_forever() -> None:
+            async with isolation.lock(key()):
+                held.set()
+                await asyncio.Event().wait()
+
+        dead.submit(hold_forever())
+        assert held.wait(5)
+        waiter = asyncio.create_task(self._enter(isolation, key()))
+        await turns()
+        dead.stop()  # closed without cancelling the holder
+        del dead
+
+        collector = threading.Thread(target=self._collect_holding, args=(isolation,), daemon=True)
+        collector.start()
+        collector.join(5)
+        assert not collector.is_alive()  # the finalizer did not block on the mutex
+        async with asyncio.timeout(5):
+            await waiter
+        assert isolation._locks == {}
+        assert errors == []
 
     async def test_copy(self):
         isolation = SimpleEventIsolation()
@@ -312,10 +370,32 @@ class TestSimpleEventIsolationTable:
                 pass
         assert isolation._locks == {}
 
+    def test_deep_copy_keeps_subclass_attributes(self):
+        class Tuned(SimpleEventIsolation):
+            def __init__(self) -> None:
+                super().__init__()
+                self.tuned = True
+
+        clone = copy.deepcopy(Tuned())
+        assert clone.tuned is True
+        assert clone._locks == {}
+
     @staticmethod
     async def _enter(isolation: SimpleEventIsolation, storage_key: StorageKey) -> None:
         async with isolation.lock(storage_key):
             await asyncio.sleep(0)
+
+    @staticmethod
+    def _collect_holding(isolation: SimpleEventIsolation) -> None:
+        with isolation._mutex:
+            gc.collect()
+
+    @staticmethod
+    def _capture_errors(monkeypatch) -> list[object]:
+        errors: list[object] = []
+        monkeypatch.setattr(sys, "unraisablehook", errors.append)
+        monkeypatch.setattr(threading, "excepthook", errors.append)
+        return errors
 
 
 class TestSimpleEventIsolationThreads:
@@ -426,4 +506,14 @@ class TestDisabledEventIsolation:
         isolation = DisabledEventIsolation()
         assert isolation.lock(key()) is isolation.lock(key(1))
         async with isolation.lock(key()) as handle, isolation.lock(key()):
+            assert handle is None
+
+
+class TestBaseEventIsolation:
+    async def test_super_lock_is_a_null_context(self):
+        class Logged(DisabledEventIsolation):
+            def lock(self, key: StorageKey):
+                return BaseEventIsolation.lock(self, key)
+
+        async with Logged().lock(key()) as handle:
             assert handle is None

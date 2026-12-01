@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Final, Literal, overload
@@ -302,6 +302,7 @@ class BaseEventIsolation(ABC):
         :param key: storage key
         :return: an async context manager
         """
+        return nullcontext()  # 3.x's base yielded None: ``super().lock(key)`` keeps working
 
     @abstractmethod
     async def close(self) -> None:

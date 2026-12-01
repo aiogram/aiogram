@@ -131,7 +131,8 @@ longer race on :code:`state.update_data(...)`. Updates of different keys still r
 
 - The lock is in-process. It works across the threads and event loops of one process; with several
   processes (or hosts) serving one bot, use the storage's isolation, for example
-  :code:`events_isolation=storage.create_isolation()` with :class:`RedisStorage`. A dispatcher built with
+  :code:`events_isolation=storage.create_isolation()` with
+  :class:`~aiogram.fsm.storage.redis.RedisStorage`. A dispatcher built with
   such a storage and no :code:`events_isolation` logs a warning on the :code:`aiogram.fsm` logger.
 - A handler that waits for a *later* update of its own key ("ask and wait" helpers, a nested
   :code:`feed_update` of the same user and chat) waits forever, because that update queues behind it.

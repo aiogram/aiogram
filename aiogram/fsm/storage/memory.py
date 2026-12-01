@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
 from copy import copy
 from dataclasses import dataclass, field
-from threading import Lock
+from threading import Lock, Thread
 from types import TracebackType
 from typing import Any, overload
 
@@ -210,6 +210,12 @@ def _wake(future: "Future[None]") -> None:
         future.set_result(None)
 
 
+def _off_thread(release: Any, *args: Any) -> None:
+    # A finalized coroutine releases here: its GC may run inside a critical section of this
+    # thread, where taking the (non-reentrant) mutex would deadlock.
+    Thread(target=release, args=args, daemon=True).start()
+
+
 class _IsolationHandle:
     """
     One acquisition of a :class:`SimpleEventIsolation` key: the async context manager
@@ -246,10 +252,9 @@ class _IsolationHandle:
             entry.waiters.append(self)
         try:
             await future
-        except GeneratorExit:
-            # The coroutine of a closed loop is being finalized, maybe by a GC run inside a
-            # critical section of this thread, so the mutex is not taken here. A queued
-            # waiter is skipped by its releaser (its loop is closed); a granted one keeps the key.
+        except GeneratorExit:  # finalized (coroutine closed): leave the queue, or pass the key on
+            self._entry = None
+            _off_thread(isolation._abandon, entry, self)
             raise
         except BaseException:
             self._entry = None
@@ -265,7 +270,10 @@ class _IsolationHandle:
     ) -> None:
         entry = self._entry
         self._entry = None
-        self._isolation._release(entry, self)  # type: ignore[arg-type]  # entered => entry set
+        if exc_type is GeneratorExit:  # finalized inside the lock (its loop was closed)
+            _off_thread(self._isolation._release, entry, self)
+        else:
+            self._isolation._release(entry, self)  # type: ignore[arg-type]  # entered => entry set
 
 
 class SimpleEventIsolation(BaseEventIsolation):
@@ -284,8 +292,10 @@ class SimpleEventIsolation(BaseEventIsolation):
     Isolation and the atomicity it gives :meth:`BaseStorage.update_data` hold within one
     process: deployments with several processes use the storage's isolation
     (:meth:`~aiogram.fsm.storage.redis.RedisStorage.create_isolation`).
-    A waiter whose event loop is closed is skipped; a task left inside the lock when its
-    loop is closed without cancelling it keeps the key.
+    A waiter whose event loop is closed is skipped. A task left inside the lock when its
+    loop is closed without cancelling it releases the key when its coroutine is finalized.
+    A waiter granted the key just before its loop closed, or whose loop is stopped but not
+    closed, keeps the key.
     """
 
     def __init__(self) -> None:
@@ -304,10 +314,14 @@ class SimpleEventIsolation(BaseEventIsolation):
     def __getstate__(self) -> dict[str, Any]:
         # copy.deepcopy() and pickle: the copy starts empty; holders of the original
         # do not hold in it
-        return {}
+        state = self.__dict__.copy()
+        del state["_locks"], state["_mutex"]
+        return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
-        SimpleEventIsolation.__init__(self)
+        self.__dict__.update(state)
+        self._locks = {}
+        self._mutex = Lock()
 
     def lock(self, key: StorageKey) -> _IsolationHandle:
         return _IsolationHandle(self, key)
@@ -316,7 +330,9 @@ class SimpleEventIsolation(BaseEventIsolation):
         """A waiter left (cancelled): out of the queue, or, if already granted, pass it on."""
         with self._mutex:
             if entry.holder is not handle:
-                entry.waiters.remove(handle)  # type: ignore[union-attr]  # queued => waiters exist
+                # still queued, unless a releaser already skipped it (its loop is closed)
+                if handle in entry.waiters:  # type: ignore[operator]  # queued => waiters exist
+                    entry.waiters.remove(handle)  # type: ignore[union-attr]
                 return
         self._release(entry, handle)
 
@@ -324,12 +340,15 @@ class SimpleEventIsolation(BaseEventIsolation):
         """
         Hand the key from ``owner`` to the first waiter, or drop the entry.
 
-        Only the holder calls it (or a releaser for a waiter whose loop is closed). The next
-        holder is set under the mutex before it is woken: ownership moves at that moment, so
-        a waiter cancelled after it releases the key itself, and no one else does.
+        The next holder is set under the mutex before it is woken: ownership moves at that
+        moment, so a waiter cancelled after it releases the key itself. A releaser whose
+        wake-up fails (the waiter's loop is closed) releases on the waiter's behalf, unless
+        the waiter passed the key on meanwhile: only the current holder releases.
         """
         while True:
             with self._mutex:
+                if entry.holder is not owner:
+                    return
                 if not entry.waiters:
                     entry.holder = None
                     del self._locks[owner._key]
@@ -337,7 +356,11 @@ class SimpleEventIsolation(BaseEventIsolation):
                 owner = entry.holder = entry.waiters.popleft()
                 entry.held_since = time.monotonic()
             loop, future = owner._loop, owner._future
-            if loop is get_running_loop():
+            try:
+                same_loop = loop is get_running_loop()
+            except RuntimeError:  # a finalized handle releases from a thread without a loop
+                same_loop = False
+            if same_loop:
                 _wake(future)
                 return
             try:
