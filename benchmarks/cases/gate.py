@@ -21,7 +21,8 @@ Hooks per metric:
 | remount      | ``decode_bound(raw)``, ``remount(update) -> new bound view``        |
 | serialise    | ``decode_update``; ``to_json`` / ``to_dict`` / ``pickle_round_trip`` |
 | shortcut     | ``decode_bound(raw)`` (bound to a bot); ``message.answer(text=)``   |
-| subclass     | ``subclass_decoder() -> decode(raw)``                              |
+| subclass     | ``subclass_decoder() -> decode(raw)``; native ``subclass_reset()``   |
+|              | undoes the registration when the case closes                       |
 | dispatch     | ``dispatch`` (B-12)                                                |
 """
 
@@ -141,7 +142,11 @@ def setup_for(workload: dict[str, Any]) -> Callable[[Ctx], Any]:  # noqa: C901, 
             return lambda: message.answer(text="hi")
         if metric == "subclass":
             (subclass_decoder,) = hooks(ctx, "subclass_decoder")
-            decode, raw = subclass_decoder(), ctx.bytes(workload["inputs"][0]["id"])
+            raw = ctx.bytes(workload["inputs"][0]["id"])  # before the registration it pairs with
+            decode = subclass_decoder()
+            reset = getattr(ctx.adapter, "GATE", {}).get("subclass_reset")
+            if reset is not None:  # B-08: the native registry is process-wide
+                ctx.on_close(reset)
             return lambda: decode(raw)
         hooks(ctx, "dispatch")  # B-12 registers it; until then `missing`
         msg = f"{wid}: the dispatch hook is B-12's"
@@ -225,3 +230,24 @@ def selfcheck_bytes(ctx: Ctx) -> Any:
 
 
 GATE_IDS = [w["id"] for w in SPEC["workload"]]
+
+
+# B-08: the default decode path with a populated registry (plan acceptance: first access with an
+# unrelated entry within 2% of the empty registry). Not a gate.toml workload (the spec is frozen):
+# the reads of `access.first.update.realistic`, with variants `empty`, `unrelated` (an entry for
+# `ReplyParameters`, which no corpus update decodes) and `empty-control` (an A/A run beside them,
+# to read the noise). Native only: the adapter's `register_unrelated` hook.
+REGISTRY_WORKLOAD = next(w for w in SPEC["workload"] if w["id"] == "access.first.update.realistic")
+
+
+@REGISTRY.case(
+    "registry.access.first.update.realistic",
+    uses=[i["id"] for i in REGISTRY_WORKLOAD["inputs"]],
+    variants={"registry": ["empty", "unrelated", "empty-control"]},
+    kind="fresh",
+)
+def first_access_with_registry(ctx: Ctx) -> Any:
+    (register_unrelated,) = hooks(ctx, "register_unrelated")
+    if ctx.variant["registry"] == "unrelated":
+        ctx.on_close(register_unrelated())
+    return _decoder(ctx, REGISTRY_WORKLOAD), readers(REGISTRY_WORKLOAD["access"])

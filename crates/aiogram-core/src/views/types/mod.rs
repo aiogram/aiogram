@@ -24,18 +24,19 @@ mod user_ext;
 
 pub(crate) use callback_query::PyCallbackQuery;
 pub(crate) use chat::{PyChat, chat_type};
-pub(crate) use inaccessible_message::PyInaccessibleMessage;
+pub(crate) use inaccessible_message::{PyInaccessibleMessage, PyMaybeInaccessibleMessage};
 pub(crate) use inline_keyboard::{PyInlineKeyboardButton, PyInlineKeyboardMarkup};
 pub(crate) use link_preview_options::PyLinkPreviewOptions;
 pub(crate) use message::PyMessage;
 pub(crate) use message_entity::PyMessageEntity;
 pub(crate) use message_origin::{
-    PyMessageOriginChannel, PyMessageOriginChat, PyMessageOriginHiddenUser, PyMessageOriginUser,
+    PyMessageOrigin, PyMessageOriginChannel, PyMessageOriginChat, PyMessageOriginHiddenUser,
+    PyMessageOriginUser,
 };
 pub(crate) use photo_size::PyPhotoSize;
 pub(crate) use reply_parameters::PyReplyParameters;
 pub(crate) use text_quote::PyTextQuote;
-pub(crate) use update::PyUpdate;
+pub(crate) use update::{PyUpdate, UPDATE_MODEL};
 pub(crate) use user::PyUser;
 
 /// Every view class's model, for the pickle loader (`_load`).
@@ -66,10 +67,22 @@ pub(crate) static MODELS: &[&crate::views::model::Model] = &[
 /// its `Object` / `Array` fields, `consts` its fixed values), the keyword-only constructor with
 /// its `text_signature` (`...` for a `Default(...)` default, 19 §8), the shared members (GC,
 /// `.raw`, `.raw_json`) plus the getters in `{ ... }`. The shared surface is on the base,
-/// `TelegramObject`.
+/// `TelegramObject`; `extends = <base>` puts a Bot API base (`MessageOrigin`, ...) between them.
+/// Every class is `subclass` (B-08: user subclasses, `_core.registry`).
 macro_rules! view {
     (
         $class:ident($data:ty, $table:path, $words:literal), $name:literal,
+        model = $model:ident, kids = [$($kids:tt)*], consts = [$($consts:tt)*], sig = $sig:literal,
+        { $($getters:tt)* }
+    ) => {
+        $crate::views::types::view!(
+            $class($data, $table, $words), $name, extends = $crate::views::model::TelegramObject,
+            model = $model, kids = [$($kids)*], consts = [$($consts)*], sig = $sig,
+            { $($getters)* }
+        );
+    };
+    (
+        $class:ident($data:ty, $table:path, $words:literal), $name:literal, extends = $base:path,
         model = $model:ident, kids = [$($kids:tt)*], consts = [$($consts:tt)*], sig = $sig:literal,
         { $($getters:tt)* }
     ) => {
@@ -92,11 +105,14 @@ macro_rules! view {
             wrap: <$class as $crate::views::model::ViewClass>::wrap_root,
             rebind: <$class as $crate::views::model::ViewClass>::rebind,
             view: <$class as $crate::views::model::ViewClass>::erased,
+            class: <$class as pyo3::PyTypeInfo>::type_object,
+            sub: $crate::views::model::Model::unregistered(),
         };
 
         #[pyo3::pyclass(
+            subclass,
             frozen,
-            extends = $crate::views::model::TelegramObject,
+            extends = $base,
             module = "aiogram.types",
             name = $name
         )]
@@ -109,6 +125,9 @@ macro_rules! view {
             }
             fn view(&self) -> &$crate::views::cache::View<$data> {
                 &self.0
+            }
+            fn model() -> &'static $crate::views::model::Model {
+                &$model
             }
         }
 

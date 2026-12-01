@@ -416,6 +416,14 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   (`ViewClass::rebind`, hand-written for `Update`): same `Node`, empty cache, the new bot; the object itself when
   `bot is obj.bot`. A path that builds an instance of a view class (B-08's subclass instantiation) covers `rebind`
   too, or `as_` drops the class. The R02 gate test name is pinned in `gate.toml`.
+- Subclassing (B-08): every view class is `subclass`; a Bot API base is a zero-size pyclass between
+  `TelegramObject` and the type (`extends = <base>` in `view!`, `impl Parent`), a secondary base an ABC that
+  `register`s the type (D83). Every object goes through `model::instantiate`, the one `unsafe` call of pyo3's
+  `tp_new_impl` (a Python subclass without its `__new__` / `__init__`): never `Bound::new` a view directly, or
+  `_core.registry` and the subclass of `from_json` / `replace` / pickle / copy are skipped.
+  - The registry is process-wide (one `AtomicPtr` slot per `Model`): a test that registers restores it with
+    `register(cls, cls)` in a fixture (`tests/test_core/test_registry.py`), a bench case with `ctx.on_close`.
+  - A subclassable pyclass needs `@disjoint_base` in the stub instead of `@final`, or stubtest fails.
 - Type helpers (D11, B-10): `views/types/<type>_ext.rs`, one `#[pymethods] impl Py<Type>` block each
   (pyo3 `multiple-pymethods`), with a sibling `<type>_ext.pyi` class stub whose body is copied verbatim into
   `aiogram/_core/views.pyi` (`tests/test_core/test_views_ext.py` checks it; C-14 automates the merge). A helper

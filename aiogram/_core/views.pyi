@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, NoReturn, Self, final
 
+from typing_extensions import disjoint_base
+
 from .decode import UpdateDecodeError
 
 __all__ = [
@@ -18,8 +20,10 @@ __all__ = [
     "InlineKeyboardButton",
     "InlineKeyboardMarkup",
     "LinkPreviewOptions",
+    "MaybeInaccessibleMessage",
     "Message",
     "MessageEntity",
+    "MessageOrigin",
     "MessageOriginChannel",
     "MessageOriginChat",
     "MessageOriginHiddenUser",
@@ -57,18 +61,27 @@ class TelegramObject:
         (D103). The object itself when ``bot`` is already its bot."""
     def __replace__(self, **changes: Any) -> Self: ...
     def __copy__(self) -> Self:
-        """Values are immutable: a copy is the object itself, bot included."""
+        """Values are immutable: a copy is the object itself, bot included. A subclass instance
+        with state (``__getstate__()``) is copied into a new object with the same data and bot."""
     def __deepcopy__(self, memo: Any, /) -> Self: ...
     def __eq__(self, other: object, /) -> bool:
         """Same class and equal data; the bot binding is ignored (D108)."""
     def __hash__(self) -> int:
         """``TypeError`` when an extra holds a list or an object (D108)."""
-    def __reduce__(self) -> tuple[Any, tuple[str, bytes]]: ...
+    def __reduce__(self) -> tuple[Any, ...]:
+        """``(_load, (name, raw_json))``; a subclass adds its class and ``__getstate__()``."""
 
-def _load(name: str, data: bytes) -> TelegramObject:
-    """The pickle loader (``__reduce__``): ``name``'s ``from_json`` (unbound)."""
+def _load(name: str, data: bytes, cls: type[TelegramObject] | None = None) -> TelegramObject:
+    """The pickle loader (``__reduce__``): ``name``'s ``from_json`` (unbound), as ``cls`` (a
+    subclass of ``name``'s class) when given; the subclass's ``__init__`` does not run."""
 
-@final
+class MaybeInaccessibleMessage(TelegramObject):
+    """The base of ``Message`` and ``InaccessibleMessage`` (D83); abstract."""
+
+class MessageOrigin(TelegramObject):
+    """The base of the four ``MessageOrigin*`` types (D83); abstract."""
+
+@disjoint_base
 class Update(TelegramObject):
     def __new__(
         cls,
@@ -176,7 +189,7 @@ class Update(TelegramObject):
     def routing_keys(self) -> RoutingKeys:
         """The routing keys of this update, built once per view (13 B14)."""
 
-@final
+@disjoint_base
 class CallbackQuery(TelegramObject):
     def __new__(
         cls,
@@ -211,7 +224,7 @@ class CallbackQuery(TelegramObject):
     @property
     def game_short_name(self) -> str | None: ...
 
-@final
+@disjoint_base
 class Chat(TelegramObject):
     def __new__(
         cls,
@@ -249,8 +262,8 @@ class Chat(TelegramObject):
     @property
     def is_direct_messages(self) -> bool | None: ...
 
-@final
-class InaccessibleMessage(TelegramObject):
+@disjoint_base
+class InaccessibleMessage(MaybeInaccessibleMessage):
     def __new__(
         cls, *, chat: Chat | dict[str, Any], message_id: int, date: int = 0, **extras: Any
     ) -> Self: ...
@@ -267,7 +280,7 @@ class InaccessibleMessage(TelegramObject):
     @property
     def date(self) -> int: ...
 
-@final
+@disjoint_base
 class InlineKeyboardMarkup(TelegramObject):
     def __new__(
         cls,
@@ -287,7 +300,7 @@ class InlineKeyboardMarkup(TelegramObject):
     @property
     def force_reply(self) -> bool | None: ...
 
-@final
+@disjoint_base
 class InlineKeyboardButton(TelegramObject):
     def __new__(
         cls,
@@ -343,7 +356,7 @@ class InlineKeyboardButton(TelegramObject):
     @property
     def disabled(self) -> NoReturn: ...
 
-@final
+@disjoint_base
 class LinkPreviewOptions(TelegramObject):
     def __new__(
         cls,
@@ -372,8 +385,8 @@ class LinkPreviewOptions(TelegramObject):
     @property
     def show_above_text(self) -> bool | None: ...
 
-@final
-class Message(TelegramObject):
+@disjoint_base
+class Message(MaybeInaccessibleMessage):
     def __new__(
         cls,
         *,
@@ -767,7 +780,7 @@ class Message(TelegramObject):
         """The text (else the caption) with its entities as Telegram HTML, as 3.x
         ``html_decoration`` renders it; ``ValueError`` for a malformed entity."""
 
-@final
+@disjoint_base
 class MessageEntity(TelegramObject):
     def __new__(
         cls,
@@ -808,8 +821,8 @@ class MessageEntity(TelegramObject):
     @property
     def date_time_format(self) -> str | None: ...
 
-@final
-class MessageOriginUser(TelegramObject):
+@disjoint_base
+class MessageOriginUser(MessageOrigin):
     def __new__(
         cls,
         *,
@@ -831,8 +844,8 @@ class MessageOriginUser(TelegramObject):
     @property
     def sender_user(self) -> User: ...
 
-@final
-class MessageOriginHiddenUser(TelegramObject):
+@disjoint_base
+class MessageOriginHiddenUser(MessageOrigin):
     def __new__(
         cls,
         *,
@@ -854,8 +867,8 @@ class MessageOriginHiddenUser(TelegramObject):
     @property
     def sender_user_name(self) -> str: ...
 
-@final
-class MessageOriginChat(TelegramObject):
+@disjoint_base
+class MessageOriginChat(MessageOrigin):
     def __new__(
         cls,
         *,
@@ -880,8 +893,8 @@ class MessageOriginChat(TelegramObject):
     @property
     def author_signature(self) -> str | None: ...
 
-@final
-class MessageOriginChannel(TelegramObject):
+@disjoint_base
+class MessageOriginChannel(MessageOrigin):
     def __new__(
         cls,
         *,
@@ -909,7 +922,7 @@ class MessageOriginChannel(TelegramObject):
     @property
     def author_signature(self) -> str | None: ...
 
-@final
+@disjoint_base
 class PhotoSize(TelegramObject):
     def __new__(
         cls,
@@ -938,7 +951,7 @@ class PhotoSize(TelegramObject):
     @property
     def file_size(self) -> int | None: ...
 
-@final
+@disjoint_base
 class ReplyParameters(TelegramObject):
     def __new__(
         cls,
@@ -985,7 +998,7 @@ class ReplyParameters(TelegramObject):
     @property
     def quote_rich_texts(self) -> NoReturn: ...
 
-@final
+@disjoint_base
 class TextQuote(TelegramObject):
     def __new__(
         cls,
@@ -1014,7 +1027,7 @@ class TextQuote(TelegramObject):
     @property
     def rich_texts(self) -> NoReturn: ...
 
-@final
+@disjoint_base
 class User(TelegramObject):
     def __new__(
         cls,
