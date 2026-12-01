@@ -351,8 +351,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     `maturin build -i <python>` and the wheel's `_core*.so`: a plain `cargo build` cdylib segfaults at import.
   - The JSON `load` is strict: it rejects a `datetime`, `Decimal` or model *object* where it expects the JSON
     form. Typed FSM data (F-09, `aiogram/fsm/data/`) therefore has two adapter modes: `"json"` and `"python"`
-    (MemoryStorage, `BaseStorage.stores_objects`: values kept as objects, deep-copied, checked by the
-    constructor). A new adapter or storage implements both; the storage parity tests are in
+    (MemoryStorage, `BaseStorage.stores_objects`: values kept as objects; a read turns them into the JSON
+    form with `dump_fields` and runs the JSON `load`, so `init=False` / `__post_init__` behave as on
+    Redis). A new adapter or storage implements both; the storage parity tests are in
     `tests/test_fsm/test_data.py` (dict-backed Redis / Mongo fakes). `aiogram/fsm/context.py` imports
     `aiogram.fsm.data` only inside methods: it is on the `import aiogram` path.
 - Decode core of the Telegram types (B-03): `crates/aiogram-core/src/decode/`, pure Rust with no Python surface.

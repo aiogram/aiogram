@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 from unittest.mock import MagicMock
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -320,6 +321,35 @@ class TestStoredShape:
         with pytest.raises(FSMDataError) as info:
             await state.get_data(Point)
         assert info.value.errors[0].loc == ("x",)
+
+
+class TestReviewRound:
+    """Codex review of the first commit: the python-mode load follows the JSON load."""
+
+    async def test_init_false_value_kept(self, state: FSMContext):
+        class Tracked(FSMData):
+            a: int
+            id: UUID = field(default_factory=uuid4, init=False)
+
+        form = Tracked(a=1)
+        await state.set_data(form)
+        assert (await state.get_data(Tracked)).id == form.id
+
+    async def test_dataclass_checked_before_post_init(self, state: FSMContext):
+        @dataclasses.dataclass
+        class Next:
+            count: int
+            following: int = dataclasses.field(init=False)
+
+            def __post_init__(self) -> None:
+                self.following = self.count + 1
+
+        await state.set_data({"count": "bad"})
+        with pytest.raises(FSMDataError) as info:
+            await state.get_data(Next)
+        assert info.value.errors[0].loc == ("count",)
+        await state.set_data({"count": 1})
+        assert (await state.get_data(Next)).following == 2
 
 
 class TestRedisRaw:

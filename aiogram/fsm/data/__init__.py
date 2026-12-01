@@ -15,8 +15,8 @@ from copy import deepcopy
 from typing import Any, Literal, Protocol, Self, TypeVar, dataclass_transform
 
 from aiogram._core.conv import JsonSchema
-from aiogram.utils._converters import ModelBase, _all_declarations, fields_set, json_schema
-from aiogram.utils.converters import MISSING, ConversionError, ErrorDetail, field
+from aiogram.utils._converters import ModelBase, fields_set, json_schema
+from aiogram.utils.converters import ConversionError, ErrorDetail, field
 
 __all__ = ["DataAdapter", "DataMode", "FSMData", "FSMDataError"]
 
@@ -97,21 +97,6 @@ class DataAdapter(Protocol):
         out. An unknown name is a ``TypeError``."""
 
 
-def _init_fields(tp: type) -> dict[str, bool]:
-    """Constructor fields of ``tp``: name -> required."""
-    if issubclass(tp, ModelBase):
-        return {
-            decl.name: decl.default is MISSING and decl.factory is MISSING
-            for decl in _all_declarations(tp)
-            if decl.init
-        }
-    return {
-        f.name: f.default is MISSING and f.default_factory is MISSING
-        for f in dataclasses.fields(tp)  # type: ignore[arg-type]  # a dataclass here
-        if f.init
-    }
-
-
 class _ConverterAdapter:
     """The built-in adapter: :class:`FSMData` subclasses and stdlib dataclasses, through the
     F-08 JSON schema."""
@@ -123,30 +108,21 @@ class _ConverterAdapter:
         schema = json_schema(tp)
         if mode == "json":
             return schema.load(data)
-        # python mode: the stored values are objects, which the JSON load rejects; the strict
-        # constructor checks them instead
-        keys = schema.keys
-        kwargs: dict[str, Any] = {}
-        errors: list[ErrorDetail] = []
-        for name, required in _init_fields(tp).items():
-            key, fallbacks = keys[name]
+        # python mode: the stored values are objects, which the JSON load rejects. They go to
+        # the JSON form field by field (checked there), then through the JSON load, so init=False
+        # fields, __post_init__ and the errors are the JSON path's, and nothing is shared with
+        # the stored data. ponytail: two conversions per read; MemoryStorage is not production.
+        values: dict[str, Any] = {}
+        for name, (key, fallbacks) in schema.keys.items():
             for stored in (key, *fallbacks):
                 if stored in data:
-                    kwargs[name] = data[stored]
+                    values[name] = data[stored]
                     break
-            else:
-                if required:
-                    errors.append(ErrorDetail((key,), "field required"))
-        if errors:
-            raise ConversionError(f"loading {tp.__qualname__}", errors)
-        # deep copies: a frozen model must not share a list with the stored data
-        obj = tp(**deepcopy(kwargs))
-        if not issubclass(tp, ModelBase):  # a dataclass constructor checks nothing
-            try:
-                schema.dump(obj)
-            except ConversionError as error:
-                raise ConversionError(f"loading {tp.__qualname__}", error.errors) from None
-        return obj
+        try:
+            dumped = schema.dump_fields(values)
+        except ConversionError as error:
+            raise ConversionError(f"loading {tp.__qualname__}", error.errors) from None
+        return schema.load(dumped)
 
     def dump(
         self, obj: Any, *, exclude_unset: bool = False, mode: DataMode = "json"
