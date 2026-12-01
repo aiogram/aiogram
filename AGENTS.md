@@ -427,6 +427,11 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   entity messages), so a lookup is the exact message first, then the matching template with the longest literal
   (`literal_len`). The live check is `BUTCHER_LIVE=1 cargo test -p butcher errors_counts -- --ignored`; it pins the
   message and template counts of the current file, so a routine Telegram addition fails it until the numbers are updated.
+- `sources/html.rs` (C-03) ports the legacy HTML parser; every rule id is listed in its module doc. Telegram edits the
+  live page between releases (wording that moves a return-type regex too), so the legacy parity test runs on the exact
+  page legacy parsed: a raw Web Archive copy (`web.archive.org/web/<timestamp>id_/<url>`) whose URL and sha256 are in
+  `tests/fixtures/html/legacy-10.5.json`. Fetch it with `cargo xtask butcher fetch --html <url>`, then
+  `BUTCHER_LIVE=1 cargo test -p butcher html_parity -- --ignored`. Mutation check: dropping any rule fails `--test html`.
 - `overlay/` (C-06): `Overlay::load` enforces the schema (`deny_unknown_fields`, no stray files), `Overlay::check` the
   references into the IR. Completeness rules (every method has `idempotent`, ...) are `butcher check`'s (C-23), not the
   loader's. Avoid `#[serde(untagged)]` in schemas loaded through `serde_path_to_error`: it replaces the inner

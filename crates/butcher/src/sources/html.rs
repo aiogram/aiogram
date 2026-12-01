@@ -223,19 +223,13 @@ fn normalize(text: &str) -> String {
     out
 }
 
-/// Python's `str.splitlines()`: every line boundary it knows, no trailing empty line.
+/// Python's `str.splitlines()`: every line boundary it knows, no trailing empty line. `\r` never gets here:
+/// the HTML tokenizer turns `\r\n` and `\r` into `\n`.
 fn split_lines(text: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let mut line = String::new();
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
+    for c in text.chars() {
         match c {
-            '\r' => {
-                if chars.peek() == Some(&'\n') {
-                    chars.next();
-                }
-                lines.push(std::mem::take(&mut line));
-            }
             '\n' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}' | '\u{2028}'
             | '\u{2029}' => {
                 lines.push(std::mem::take(&mut line));
@@ -320,10 +314,11 @@ fn scan(page: Page<'_>, preview: bool, errors: &mut Vec<Error>) -> Scanned {
         if a.value().name() != "a" || a.value().attr("class") != Some("anchor") {
             continue;
         }
-        let Some(anchor) = a.value().attr("name") else {
-            continue;
-        };
-        let Some(heading) = a.parent().and_then(ElementRef::wrap) else {
+        // an element's parent is always an element once the document is parsed
+        let (Some(anchor), Some(heading)) = (
+            a.value().attr("name"),
+            a.parent().and_then(ElementRef::wrap),
+        ) else {
             continue;
         };
         let title = a
@@ -897,9 +892,10 @@ mod tests {
 
     #[test]
     fn bad_pattern_is_an_encode_error() {
-        let Err(Error::Encode(message)) = compile(&["("]) else {
-            unreachable!()
-        };
-        assert!(message.starts_with("regex `(`"), "{message}");
+        let result = compile(&["("]);
+        assert!(
+            matches!(&result, Err(Error::Encode(m)) if m.starts_with("regex `(`")),
+            "{result:?}"
+        );
     }
 }
