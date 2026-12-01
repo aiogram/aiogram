@@ -1183,3 +1183,19 @@ suppress = "aiogram: ignore[AG4069]"
 gate = false
 generated = false
 warn_3x = { site = "none", target = "", since = "" }
+
+[[entry]]
+id = "AG4070"
+kind = "removal-4.0"
+title = "Dispatcher(fsm_data_adapters=...) sets the typed FSM data adapters instead of a 'fsm_data_adapters' workflow_data key"
+decisions = ["D30"]
+area = "dispatcher"
+change = "signature"
+replacement = "another name for the workflow_data key, e.g. Dispatcher(app_fsm_data_adapters=...); fsm_data_adapters= now takes DataAdapter objects"
+detection = "definite"
+confidence = "high"
+codemod = "partial"
+suppress = "aiogram: ignore[AG4070]"
+gate = false
+generated = false
+warn_3x = { site = "none", target = "", since = "" }

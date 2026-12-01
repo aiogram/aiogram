@@ -1,5 +1,5 @@
-from collections.abc import Awaitable, Callable
-from typing import Any, cast
+from collections.abc import Awaitable, Callable, Sequence
+from typing import TYPE_CHECKING, Any, cast
 
 from aiogram import Bot
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
@@ -15,6 +15,9 @@ from aiogram.fsm.storage.base import (
 from aiogram.fsm.strategy import FSMStrategy, apply_strategy
 from aiogram.types import TelegramObject
 
+if TYPE_CHECKING:
+    from aiogram.fsm.data import DataAdapter
+
 
 class FSMContextMiddleware(BaseMiddleware):
     def __init__(
@@ -23,6 +26,7 @@ class FSMContextMiddleware(BaseMiddleware):
         events_isolation: BaseEventIsolation,
         strategy: FSMStrategy = FSMStrategy.USER_IN_CHAT,
         key_on_sender_chat: bool = False,
+        data_adapters: Sequence["DataAdapter"] = (),
     ) -> None:
         """
         :param storage: FSM storage
@@ -32,11 +36,14 @@ class FSMContextMiddleware(BaseMiddleware):
             (anonymous group administrators, users posting as a channel)
             use :code:`sender_chat.id` instead of the placeholder sender user id
             as the user id of the FSM key
+        :param data_adapters: typed-data adapters every created :class:`FSMContext` tries
+            before the built-in ones
         """
         self.storage = storage
         self.strategy = strategy
         self.events_isolation = events_isolation
         self.key_on_sender_chat = key_on_sender_chat
+        self.data_adapters = tuple(data_adapters)
         self._bot_id: tuple[Bot, int] | None = None
 
     async def __call__(
@@ -191,6 +198,7 @@ class FSMContextMiddleware(BaseMiddleware):
                 destiny=destiny,
                 is_guest=is_guest,
             ),
+            adapters=self.data_adapters,
         )
 
     async def close(self) -> None:

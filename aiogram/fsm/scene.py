@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import inspect
 import warnings
+import weakref
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import Enum, auto
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Self, overload
 
 from aiogram import loggers
@@ -13,6 +15,7 @@ from aiogram.dispatcher.dispatcher import Dispatcher
 from aiogram.dispatcher.event.handler import CallableObject, CallbackType
 from aiogram.dispatcher.flags import extract_flags_from_object
 from aiogram.dispatcher.router import Router
+from aiogram.dispatcher.snapshot import register_snapshot_capture, touch
 from aiogram.exceptions import SceneException
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
@@ -26,6 +29,7 @@ from aiogram.utils.class_attrs_resolver import (
 
 if TYPE_CHECKING:
     from aiogram.dispatcher.event.bases import NextMiddlewareType
+    from aiogram.dispatcher.table import DispatchTable
 
 
 class HistoryManager:
@@ -759,6 +763,7 @@ class SceneRegistry:
 
         self._scenes: dict[str | None, type[Scene]] = {}
         self._setup_middleware(router)
+        _registries.add(self)
 
     def _setup_middleware(self, router: Router) -> None:
         if isinstance(router, Dispatcher):
@@ -840,6 +845,7 @@ class SceneRegistry:
                 raise SceneException(msg)
 
             self._scenes[scene.__scene_config__.state] = scene
+            touch(self.router)
 
             if router:
                 router.include_router(scene.as_router())
@@ -884,6 +890,29 @@ class SceneRegistry:
         except KeyError:
             msg = f"Scene {scene!r} is not registered"
             raise SceneException(msg) from None
+
+
+_registries: weakref.WeakSet[SceneRegistry] = weakref.WeakSet()
+
+
+def _capture_scenes(
+    dispatcher: Dispatcher, table: DispatchTable
+) -> Mapping[SceneRegistry, Mapping[str | None, type[Scene]]]:
+    """
+    The routing snapshot's copy of each registry in its graph (D114): ``captures["scenes"]``.
+
+    A copy, not a view, so a scene added later is absent until the snapshot is recompiled.
+    """
+    return MappingProxyType(
+        {
+            registry: MappingProxyType(dict(registry._scenes))
+            for registry in list(_registries)
+            if registry.router in table.routers
+        }
+    )
+
+
+register_snapshot_capture("scenes", _capture_scenes)
 
 
 @dataclass
