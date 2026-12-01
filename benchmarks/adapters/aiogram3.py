@@ -117,12 +117,13 @@ def _handler(handler_id: str) -> Callable[..., Awaitable[str]]:
 
 
 def build_dispatch(
-    topology: dict[str, Any], updates: dict[str, Any], fsm: bool
+    topology: dict[str, Any], updates: dict[str, Any], fsm: bool, middleware: Any = _pass
 ) -> tuple[Callable[[], Awaitable[None]], Callable[[], Awaitable[None]]]:
     """A dispatcher for a ``routing/*.toml`` topology.
 
     Returns ``(feed_all, verify)``: ``feed_all`` feeds every ``[[event]]`` once, ``verify``
     checks each lands on its ``expect`` handler. ``updates`` maps wire ids to payloads.
+    ``middleware`` is what a ``pass`` middleware registers (the 4.x adapter passes its own).
     """
     bot = Bot(TOKEN)
     routers: dict[str, Router] = {}
@@ -136,9 +137,9 @@ def build_dispatch(
             routers[spec["parent"]].include_router(router)
         routers[spec["name"]] = router
         for mw in spec.get("outer_middlewares", []):
-            router.observers[mw["event"]].outer_middleware(_pass)
+            router.observers[mw["event"]].outer_middleware(middleware)
         for mw in spec.get("inner_middlewares", []):
-            router.observers[mw["event"]].middleware(_pass)
+            router.observers[mw["event"]].middleware(middleware)
         for handler in spec.get("handler", []):
             router.observers[handler["event"]].register(
                 _handler(handler["id"]), *_EXTRA_SYNC, *map(_filter, handler.get("filters", []))

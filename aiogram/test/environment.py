@@ -25,6 +25,7 @@ from typing import (
 from aiogram.client.bot import Bot
 from aiogram.dispatcher.dispatcher import Dispatcher
 from aiogram.dispatcher.event.bases import UNHANDLED, SkipHandler
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -321,12 +322,8 @@ class _RouteMiddleware:
     def __init__(self, environment: BotTestEnvironment) -> None:
         self.environment = environment
 
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
+    async def __call__(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        event = ctx.event
         update = event if isinstance(event, Update) else None
         record = RouteRecord(
             update_id=update.update_id if update is not None else 0,
@@ -334,7 +331,7 @@ class _RouteMiddleware:
         )
         token = self.environment._open_route(record)
         try:
-            result = await handler(event, data)
+            result = await ctx.next()
         except BaseException as error:
             record.exception = error
             raise
@@ -350,14 +347,12 @@ class _HandlerMiddleware:
     Inner middleware that names the handler that won, on every event observer at once.
 
     The winning handler is only knowable from inside the observer: ``handler`` and
-    ``event_router`` are put into the data dict by
-    :meth:`~aiogram.dispatcher.event.telegram.TelegramEventObserver.trigger` and
-    :meth:`~aiogram.dispatcher.router.Router.propagate_event`, and each level of the chain
-    re-expands that dict into keyword arguments, so nothing an *outer* middleware holds
+    ``event_router`` are put into data scopes below the update scope (the router and
+    trigger scopes of :mod:`aiogram.dispatcher.table`), so nothing an *outer* middleware holds
     ever sees them. An inner middleware registered on the **root** router's observer is
-    resolved for handlers in every sub-router too — see
-    ``TelegramEventObserver._resolve_middlewares``, which walks the handler's router chain
-    up to the root — so one registration per event type covers the whole tree.
+    inherited by handlers in every sub-router too (the compiled inner chain runs the inner
+    middlewares of every router on the handler's path, root first), so one registration per
+    event type covers the whole tree.
 
     Inner middlewares run only once filters have passed, which is the property that makes
     this the right place: if it ran, that handler is the one that claimed the update.
@@ -366,12 +361,8 @@ class _HandlerMiddleware:
     def __init__(self, environment: BotTestEnvironment) -> None:
         self.environment = environment
 
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
+    async def __call__(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        data = ctx.data
         record = self.environment._current_route()
         if record is not None:
             callback = getattr(data.get("handler"), "callback", None)
@@ -379,7 +370,7 @@ class _HandlerMiddleware:
             record.handler_module = getattr(callback, "__module__", None)
             record.router = getattr(data.get("event_router"), "name", None)
         try:
-            return await handler(event, data)
+            return await ctx.next()
         except SkipHandler:
             # Control flow, not a failure: a skipping handler did not
             # claim the update, so it is not the handler that ran.

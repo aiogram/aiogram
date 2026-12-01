@@ -2,8 +2,10 @@
 Compiled routing table and its executor (internal).
 
 :func:`compile_table` turns a dispatcher's router tree into an immutable :class:`DispatchTable`;
-:func:`execute` runs one update through it. The middleware chains are built at compile, so running
-a compiled table builds no ``functools.partial`` chain and no closure per router (until the routing
+:func:`execute` runs one update through it. The middleware chains are built at compile (a tuple per
+chain, anchors resolved, E-06), so running a compiled table creates one
+:class:`~aiogram.dispatcher.middlewares.base.MiddlewareContext` per chain run and no
+``functools.partial`` chain or closure per router (until the routing
 snapshot cache lands, ``Dispatcher.feed_update`` compiles a table per update).
 
 Semantics are 3.x's (03 §3, R09), with one documented break (D111 / PD-19, breaking change 24): a
@@ -37,6 +39,7 @@ from aiogram.filters.execution import SyncFilterMode
 from aiogram.types.update import UpdateTypeLookupError
 
 from .event.bases import UNHANDLED, SkipHandler
+from .middlewares.base import MiddlewareContext
 
 if TYPE_CHECKING:
     from aiogram.client.bot import Bot
@@ -44,8 +47,8 @@ if TYPE_CHECKING:
     from aiogram.types import TelegramObject, Update
 
     from .dispatcher import Dispatcher
-    from .event.bases import MiddlewareType
     from .event.handler import FilterObject, HandlerObject
+    from .middlewares.manager import MiddlewareCall
     from .router import Router
 
 __all__ = (
@@ -57,6 +60,7 @@ __all__ = (
     "RoutingKeys",
     "Step",
     "check_graph",
+    "check_middlewares",
     "compile_filter",
     "compile_plan",
     "compile_table",
@@ -107,7 +111,8 @@ class Candidate:
     """``data["handler"]``: a copy of the registered handler, flags merged along this path."""
     filters: tuple[Step, ...]
     call: Chain
-    """The inner chain (inherited inner middlewares, root first) ending in the handler."""
+    """The inner chain (inherited inner middlewares root first, then the handler's own) ending in
+    the handler."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,19 +260,28 @@ def routing_keys(update: Update) -> RoutingKeys:
 # ------------------------------------------------------------------------------------------------
 
 
-def _chain(middlewares: Iterable[MiddlewareType[Any]], terminal: Chain) -> Chain:
-    for middleware in reversed(tuple(middlewares)):
-        terminal = functools.partial(middleware, terminal)
-    return terminal
+def _run_chain(
+    chain: tuple[MiddlewareCall, ...], terminal: Chain, event: Any, data: dict[str, Any]
+) -> Any:
+    # Not async: returns next()'s coroutine, one frame less per chain run
+    return MiddlewareContext(event, data, terminal, chain).next()
 
 
-def _inner_middlewares(path: tuple[Router, ...], event_type: str) -> list[MiddlewareType[Any]]:
+def _chain(middlewares: Iterable[MiddlewareCall], terminal: Chain) -> Chain:
+    """``terminal`` behind ``middlewares``: one context per run over a prebuilt tuple."""
+    chain = tuple(middlewares)
+    if not chain:
+        return terminal
+    return functools.partial(_run_chain, chain, terminal)
+
+
+def _inner_middlewares(path: tuple[Router, ...], event_type: str) -> list[MiddlewareCall]:
     """Inner middlewares a handler at the end of ``path`` (root first) inherits, root first."""
-    middlewares: list[MiddlewareType[Any]] = []
+    middlewares: list[MiddlewareCall] = []
     for item in path:
         observer = item.observers.get(event_type)
         if observer:
-            middlewares.extend(observer.middleware)
+            middlewares.extend(observer.middleware.chain)
     return middlewares
 
 
@@ -315,6 +329,14 @@ def check_graph(root: Router) -> None:
     walk(root, ())
 
 
+def check_middlewares(root: Router) -> None:
+    """Resolve the middleware anchors of every observer under ``root``, as compiling would."""
+    for router in root.chain_tail:
+        for observer in router.observers.values():
+            observer.outer_middleware.chain  # noqa: B018 - resolving is the check
+            observer.middleware.chain  # noqa: B018
+
+
 def _terminal(handler: HandlerObject, hook: HandlerResultHook | None) -> Chain:
     if hook is None:
         return handler.call_event
@@ -348,7 +370,7 @@ def _frame(
                     router=router,
                     handler=handler,
                     filters=tuple(compile_filter(f, sync_filters) for f in handler.filters or ()),
-                    call=_chain(inner, terminals(handler)),
+                    call=_chain((*inner, *handler.middlewares), terminals(handler)),
                 )
             )
     frame = RouterFrame(
@@ -363,7 +385,7 @@ def _frame(
         span=range(start, len(candidates)),
     )
     body = functools.partial(_frame_body, frame)
-    outer = observer.outer_middleware if observer is not None else ()
+    outer = observer.outer_middleware.chain if observer is not None else ()
     # The outer chain's terminal copies the data, as 3.x does; without outer middlewares no
     # one else holds the router scope, so the copy is skipped
     object.__setattr__(  # noqa: PLC2801 - frozen dataclass, set once while compiling

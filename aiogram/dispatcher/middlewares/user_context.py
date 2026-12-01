@@ -1,8 +1,7 @@
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from aiogram.dispatcher.middlewares.base import BaseMiddleware
+from aiogram.dispatcher.middlewares.base import BaseMiddleware, MiddlewareContext
 from aiogram.types import (
     Chat,
     ChatBoostSourcePremium,
@@ -33,18 +32,14 @@ class EventContext:
         return self.chat.id if self.chat else None
 
 
-class UserContextMiddleware(BaseMiddleware):
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
+class UserContextMiddleware(BaseMiddleware[TelegramObject, dict[str, Any]]):
+    async def __call__(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        event = ctx.event
         if not isinstance(event, Update):
             msg = "UserContextMiddleware got an unexpected event type!"
             raise RuntimeError(msg)
-        data[EVENT_CONTEXT_KEY] = self.resolve_event_context(event=event)
-        return await handler(event, data)
+        ctx.data[EVENT_CONTEXT_KEY] = self.resolve_event_context(event=event)
+        return await ctx.next()
 
     @classmethod
     def resolve_event_context(cls, event: Update) -> EventContext:

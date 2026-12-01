@@ -142,6 +142,8 @@ class FilterObject(CallableObject):
 class HandlerObject(CallableObject):
     filters: list[FilterObject] | None = None
     flags: dict[str, Any] = field(default_factory=dict)
+    middlewares: tuple[Callable[[Any], Any], ...] = ()
+    """Per-handler middlewares (D40), adapted to ``(ctx)``: the innermost part of the chain."""
 
     def __post_init__(self) -> None:
         super().__post_init__()

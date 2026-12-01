@@ -502,7 +502,9 @@ class TestBuilder:
 @pytest.mark.parametrize("topology_id", sorted(TOPOLOGIES))
 def test_bench_builds_every_topology_not_marked_bench_false(topology_id):
     """The A-05 bench builds every routing topology without `bench = false`."""
-    from benchmarks.adapters.aiogram3 import build_dispatch
+    from benchmarks.adapters import load
+
+    build_dispatch = load().build_dispatch
 
     topology = TOPOLOGIES[topology_id]
     if topology.get("bench", True) is False:

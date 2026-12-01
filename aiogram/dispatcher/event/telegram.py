@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
-from aiogram.dispatcher.middlewares.manager import MiddlewareManager
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
+from aiogram.dispatcher.middlewares.manager import (
+    MiddlewareCall,
+    MiddlewareManager,
+    adapt_middlewares,
+)
 from aiogram.filters.base import Filter
 from aiogram.filters.execution import _Marked
 
-from .bases import UNHANDLED, MiddlewareType, SkipHandler
+from .bases import UNHANDLED, SkipHandler
 from .handler import CallbackType, FilterObject, HandlerObject
 
 if TYPE_CHECKING:
@@ -29,8 +34,9 @@ class TelegramEventObserver:
 
         self.handlers: list[HandlerObject] = []
 
-        self.middleware = MiddlewareManager()
-        self.outer_middleware = MiddlewareManager()
+        where = f"{router.name}.{event_name}"
+        self.middleware = MiddlewareManager(router, label=f"{where} inner")
+        self.outer_middleware = MiddlewareManager(router, label=f"{where} outer")
 
         # Re-used filters check method from already implemented handler object
         # with dummy callback which never will be used
@@ -46,12 +52,12 @@ class TelegramEventObserver:
             self._handler.filters = []
         self._handler.filters.extend([FilterObject(filter_) for filter_ in filters])
 
-    def _resolve_middlewares(self) -> list[MiddlewareType[TelegramObject]]:
-        middlewares: list[MiddlewareType[TelegramObject]] = []
+    def _resolve_middlewares(self) -> list[MiddlewareCall]:
+        middlewares: list[MiddlewareCall] = []
         for router in reversed(tuple(self.router.chain_head)):
             observer = router.observers.get(self.event_name)
             if observer:
-                middlewares.extend(observer.middleware)
+                middlewares.extend(observer.middleware.chain)
 
         return middlewares
 
@@ -60,11 +66,25 @@ class TelegramEventObserver:
         callback: CallbackType,
         *filters: CallbackType,
         flags: dict[str, Any] | None = None,
+        middlewares: Iterable[Any] | None = None,
         **kwargs: Any,
     ) -> CallbackType:
         """
         Register event handler
+
+        :param middlewares: per-handler middlewares (D40): they run inside the inner middlewares,
+            in list order, only when the handler's filters pass
         """
+        return self._register(callback, filters, flags, adapt_middlewares(middlewares), kwargs)
+
+    def _register(
+        self,
+        callback: CallbackType,
+        filters: tuple[CallbackType, ...],
+        flags: dict[str, Any] | None,
+        middlewares: tuple[MiddlewareCall, ...],
+        kwargs: dict[str, Any],
+    ) -> CallbackType:
         if kwargs:
             msg = (
                 "Passing any additional keyword arguments to the registrar method "
@@ -89,6 +109,7 @@ class TelegramEventObserver:
                 callback=callback,
                 filters=[FilterObject(filter_) for filter_ in filters],
                 flags=flags,
+                middlewares=middlewares,
             ),
         )
 
@@ -100,11 +121,12 @@ class TelegramEventObserver:
         event: TelegramObject,
         data: dict[str, Any],
     ) -> Any:
-        wrapped_outer = self.middleware.wrap_middlewares(
-            self.outer_middleware,
-            callback,
-        )
-        return wrapped_outer(event, data)
+        """Run the outer middlewares of this observer, then ``callback(event, **data)``."""
+
+        async def terminal(event: Any, data: dict[str, Any]) -> Any:
+            return await callback(event, **data)
+
+        return MiddlewareContext(event, data, terminal, self.outer_middleware.chain).next()
 
     def check_root_filters(self, event: TelegramObject, **kwargs: Any) -> Any:
         return self._handler.check(event, **kwargs)
@@ -119,12 +141,9 @@ class TelegramEventObserver:
             result, data = await handler.check(event, **kwargs)
             if result:
                 kwargs.update(data)
+                chain = (*self._resolve_middlewares(), *handler.middlewares)
                 try:
-                    wrapped_inner = self.outer_middleware.wrap_middlewares(
-                        self._resolve_middlewares(),
-                        handler.call,
-                    )
-                    return await wrapped_inner(event, kwargs)
+                    return await MiddlewareContext(event, kwargs, handler.call_event, chain).next()
                 except SkipHandler:
                     continue
 
@@ -134,14 +153,17 @@ class TelegramEventObserver:
         self,
         *filters: CallbackType,
         flags: dict[str, Any] | None = None,
+        middlewares: Iterable[Any] | None = None,
         **kwargs: Any,
     ) -> Callable[[CallbackType], CallbackType]:
         """
         Decorator for registering event handlers
         """
+        # Adapted here, so a deprecation warning points at the decorator line
+        adapted = adapt_middlewares(middlewares)
 
         def wrapper(callback: CallbackType) -> CallbackType:
-            self.register(callback, *filters, flags=flags, **kwargs)
+            self._register(callback, filters, flags, adapted, kwargs)
             return callback
 
         return wrapper

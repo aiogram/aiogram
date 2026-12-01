@@ -13,17 +13,16 @@ except ImportError:  # pragma: no cover
 
 
 from aiogram import BaseMiddleware, Router
+from aiogram.types import TelegramObject
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
+    from aiogram.dispatcher.middlewares.base import MiddlewareContext
     from aiogram.dispatcher.middlewares.user_context import EventContext
     from aiogram.fsm.context import FSMContext
-    from aiogram.types import TelegramObject
     from aiogram.utils.i18n.core import I18n
 
 
-class I18nMiddleware(BaseMiddleware, ABC):
+class I18nMiddleware(BaseMiddleware[TelegramObject, dict[str, Any]], ABC):
     """
     Abstract I18n middleware.
     """
@@ -46,10 +45,10 @@ class I18nMiddleware(BaseMiddleware, ABC):
         self.middleware_key = middleware_key
 
     def setup(
-        self: BaseMiddleware,
+        self: BaseMiddleware[Any, Any],
         router: Router,
         exclude: set[str] | None = None,
-    ) -> BaseMiddleware:
+    ) -> BaseMiddleware[Any, Any]:
         """
         Register middleware for all events in the Router
 
@@ -66,12 +65,8 @@ class I18nMiddleware(BaseMiddleware, ABC):
             observer.outer_middleware(self)
         return self
 
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
+    async def __call__(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        event, data = ctx.event, ctx.data
         current_locale = await self.get_locale(event=event, data=data) or self.i18n.default_locale
 
         if self.i18n_key:
@@ -80,7 +75,7 @@ class I18nMiddleware(BaseMiddleware, ABC):
             data[self.middleware_key] = self
 
         with self.i18n.context(), self.i18n.use_locale(current_locale):
-            return await handler(event, data)
+            return await ctx.next()
 
     @abstractmethod
     async def get_locale(self, event: TelegramObject, data: dict[str, Any]) -> str:

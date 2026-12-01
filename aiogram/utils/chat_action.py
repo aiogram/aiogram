@@ -1,13 +1,13 @@
 import asyncio
 import time
 from asyncio import Event, Lock
-from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from types import TracebackType
 from typing import Any
 
 from aiogram import BaseMiddleware, Bot, loggers
 from aiogram.dispatcher.flags import get_flag
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.types import Message, TelegramObject
 
 logger = loggers.client
@@ -370,22 +370,18 @@ class ChatActionSender:
         )
 
 
-class ChatActionMiddleware(BaseMiddleware):
+class ChatActionMiddleware(BaseMiddleware[TelegramObject, dict[str, Any]]):
     """
     Helps to automatically use chat action sender for all message handlers
     """
 
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
+    async def __call__(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        event = ctx.event
         if not isinstance(event, Message):
-            return await handler(event, data)
-        bot = data["bot"]
+            return await ctx.next()
+        bot = ctx.data["bot"]
 
-        chat_action = get_flag(data, "chat_action") or "typing"
+        chat_action = get_flag(ctx.data, "chat_action") or "typing"
         kwargs = {}
         if isinstance(chat_action, dict):
             if initial_sleep := chat_action.get("initial_sleep"):
@@ -405,4 +401,4 @@ class ChatActionMiddleware(BaseMiddleware):
         )
         kwargs["business_connection_id"] = event.business_connection_id
         async with ChatActionSender(bot=bot, chat_id=event.chat.id, **kwargs):
-            return await handler(event, data)
+            return await ctx.next()
