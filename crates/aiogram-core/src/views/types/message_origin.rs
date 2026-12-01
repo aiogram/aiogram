@@ -2,7 +2,7 @@
 
 use super::chat::CHAT_MODEL;
 use super::user::USER_MODEL;
-use crate::views::model::{Kid, UnionModel};
+use crate::views::model::{Kid, Parent, TelegramObject, UnionModel};
 use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -29,6 +29,17 @@ pub(crate) static MESSAGE_ORIGIN: UnionModel = UnionModel {
     ],
     other: None,
 };
+
+/// The `MessageOrigin` base (D83: the primary Bot API base is the real pyclass parent). Abstract: no
+/// constructor and no model, so `from_json` / `register` on it raise `TypeError`.
+#[pyclass(subclass, frozen, extends = TelegramObject, module = "aiogram.types", name = "MessageOrigin")]
+pub(crate) struct PyMessageOrigin;
+
+impl Parent for PyMessageOrigin {
+    fn initializer() -> PyClassInitializer<Self> {
+        TelegramObject::initializer().add_subclass(Self)
+    }
+}
 
 /// The view of a `MessageOrigin` member, from a parent view `parent`.
 pub(crate) fn message_origin<'py, T: Viewed>(
@@ -67,6 +78,7 @@ pub(crate) fn message_origin<'py, T: Viewed>(
 view!(
     PyMessageOriginUser(MessageOriginUser, MESSAGE_ORIGIN_USER, 1),
     "MessageOriginUser",
+    extends = PyMessageOrigin,
     model = MESSAGE_ORIGIN_USER_MODEL,
     kids = [(2, Kid::Obj(&USER_MODEL)),],
     consts = [(0, "\"user\""),],
@@ -92,6 +104,7 @@ view!(
 view!(
     PyMessageOriginHiddenUser(MessageOriginHiddenUser, MESSAGE_ORIGIN_HIDDEN_USER, 1),
     "MessageOriginHiddenUser",
+    extends = PyMessageOrigin,
     model = MESSAGE_ORIGIN_HIDDEN_USER_MODEL,
     kids = [],
     consts = [(0, "\"hidden_user\""),],
@@ -117,6 +130,7 @@ view!(
 view!(
     PyMessageOriginChat(MessageOriginChat, MESSAGE_ORIGIN_CHAT, 1),
     "MessageOriginChat",
+    extends = PyMessageOrigin,
     model = MESSAGE_ORIGIN_CHAT_MODEL,
     kids = [(2, Kid::Obj(&CHAT_MODEL)),],
     consts = [(0, "\"chat\""),],
@@ -147,6 +161,7 @@ view!(
 view!(
     PyMessageOriginChannel(MessageOriginChannel, MESSAGE_ORIGIN_CHANNEL, 1),
     "MessageOriginChannel",
+    extends = PyMessageOrigin,
     model = MESSAGE_ORIGIN_CHANNEL_MODEL,
     kids = [(2, Kid::Obj(&CHAT_MODEL)),],
     consts = [(0, "\"channel\""),],

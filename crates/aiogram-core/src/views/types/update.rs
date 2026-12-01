@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyCapsule, PyDict};
-use pyo3::{PyClass, PyTraverseError, PyVisit};
+use pyo3::types::{PyBytes, PyCapsule, PyDict, PyType};
+use pyo3::{PyTraverseError, PyVisit};
 
 use super::callback_query::CALLBACK_QUERY_MODEL;
 use super::message::MESSAGE_MODEL;
@@ -15,7 +15,9 @@ use crate::views::cache::{PySlot, View, Viewed, cached_mask};
 use crate::views::convert;
 use crate::views::encode::{self, Built};
 use crate::views::error::UpdateDecodeError;
-use crate::views::model::{self, AnyView, Kid, Model, TelegramObject, init};
+use crate::views::model::{
+    self, AnyView, Kid, Model, TelegramObject, ViewClass, init, instantiate,
+};
 use crate::views::node::{Doc, Node, Root};
 use crate::views::routing;
 
@@ -62,6 +64,8 @@ pub(crate) static UPDATE_MODEL: Model = Model {
     decode: decode_root,
     wrap: wrap_root,
     view: erased,
+    class: <PyUpdate as pyo3::PyTypeInfo>::type_object,
+    sub: Model::unregistered(),
 };
 
 fn decode_root(data: &[u8]) -> DecodeResult<Root> {
@@ -72,8 +76,9 @@ fn wrap_root<'py>(
     py: Python<'py>,
     doc: Arc<Doc>,
     bot: Option<Bound<'py, PyAny>>,
+    ty: Option<&Bound<'py, PyType>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    Ok(Bound::new(py, init(PyUpdate::from_doc(doc, bot)))?.into_any())
+    instantiate(py, init(PyUpdate::from_doc(doc, bot)), &UPDATE_MODEL, ty)
 }
 
 fn erased<'a>(obj: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
@@ -111,7 +116,7 @@ impl AnyView for PyUpdate {
     }
 }
 
-#[pyclass(frozen, extends = TelegramObject, module = "aiogram.types", name = "Update")]
+#[pyclass(subclass, frozen, extends = TelegramObject, module = "aiogram.types", name = "Update")]
 pub(crate) struct PyUpdate {
     inner: Inner,
     /// `routing_keys()`, built on the first call
@@ -152,7 +157,7 @@ impl PyUpdate {
         }
     }
 
-    fn event<'py, U: Viewed, K: PyClass<BaseType = TelegramObject>>(
+    fn event<'py, U: Viewed, K: ViewClass<Data = U>>(
         &self,
         py: Python<'py>,
         id: u16,

@@ -25,10 +25,12 @@ if not CORPUS.exists():
 REALISTIC = (CORPUS / "update.realistic.json").read_bytes().strip()
 NOW = datetime(2024, 1, 1, tzinfo=UTC)
 
+# the abstract Bot API bases (B-08) have no constructor and no data
+ABSTRACT = {"TelegramObject", "MaybeInaccessibleMessage", "MessageOrigin"}
 CLASSES = [
     getattr(views, name)
     for name in sorted(views.__all__)
-    if name not in {"RoutingKeys", "TelegramObject", "_load"}
+    if name not in {*ABSTRACT, "RoutingKeys", "_load"}
 ]
 
 

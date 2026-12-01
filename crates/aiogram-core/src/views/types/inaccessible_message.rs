@@ -2,7 +2,7 @@
 
 use super::chat::CHAT_MODEL;
 use super::message::MESSAGE_MODEL;
-use crate::views::model::{Kid, UnionModel};
+use crate::views::model::{Kid, Parent, TelegramObject, UnionModel};
 use pyo3::prelude::*;
 
 use super::{PyChat, PyMessage, view};
@@ -20,6 +20,17 @@ pub(crate) static MAYBE_INACCESSIBLE_MESSAGE: UnionModel = UnionModel {
     arms: &[(b"0", &INACCESSIBLE_MESSAGE_MODEL)],
     other: Some(&MESSAGE_MODEL),
 };
+
+/// The `MaybeInaccessibleMessage` base (D83: the primary Bot API base is the real pyclass parent). Abstract: no
+/// constructor and no model, so `from_json` / `register` on it raise `TypeError`.
+#[pyclass(subclass, frozen, extends = TelegramObject, module = "aiogram.types", name = "MaybeInaccessibleMessage")]
+pub(crate) struct PyMaybeInaccessibleMessage;
+
+impl Parent for PyMaybeInaccessibleMessage {
+    fn initializer() -> PyClassInitializer<Self> {
+        TelegramObject::initializer().add_subclass(Self)
+    }
+}
 
 /// The view of a `MaybeInaccessibleMessage` member, from a parent view `parent`.
 pub(crate) fn maybe_inaccessible<'py, T: Viewed>(
@@ -46,6 +57,7 @@ pub(crate) fn maybe_inaccessible<'py, T: Viewed>(
 view!(
     PyInaccessibleMessage(InaccessibleMessage, INACCESSIBLE_MESSAGE, 1),
     "InaccessibleMessage",
+    extends = PyMaybeInaccessibleMessage,
     model = INACCESSIBLE_MESSAGE_MODEL,
     kids = [(0, Kid::Obj(&CHAT_MODEL)),],
     consts = [(2, "0"),],

@@ -809,3 +809,51 @@ def test_report_warns_about_a_debug_core():
     out = io.StringIO()
     report([{**run_doc, "env": _env()}], out)
     assert "warning" not in out.getvalue()
+
+
+B08_CASES = [
+    ("subclass.instantiate", {}),
+    *(
+        ("registry.access.first.update.realistic", {"registry": v})
+        for v in ("empty", "unrelated", "empty-control")
+    ),
+]
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+@pytest.mark.parametrize(("case", "variant"), B08_CASES)
+def test_b08_cases_run_and_leave_the_registry_empty(case, variant):
+    import warnings
+
+    from aiogram._core import registry, views
+
+    raw = (ROOT / "benchmarks/corpus/wire/update.realistic.json").read_bytes()
+    side = local("aiogram4")
+    try:
+        assert side.call("prepare", case=case, variant=variant)["status"] == "ok"
+        if case == "subclass.instantiate":
+            assert type(aiogram4.GATE["decode_update"](raw)).__name__ == "_SubUpdate"
+        assert side.call("sample") > 0
+        side.call("finish")
+    finally:
+        side.close()
+    assert type(aiogram4.GATE["decode_update"](raw)) is views.Update
+
+    class Probe(views.ReplyParameters):
+        pass
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # an entry left behind would warn on replacement
+        registry.register(views.ReplyParameters, Probe)
+        registry.register(views.ReplyParameters, views.ReplyParameters)
+
+
+def test_registry_case_is_native_only():
+    side = local("aiogram3")
+    try:
+        prep = side.call(
+            "prepare", case="registry.access.first.update.realistic", variant={"registry": "empty"}
+        )
+    finally:
+        side.close()
+    assert prep["status"] == "missing"

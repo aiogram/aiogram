@@ -26,6 +26,10 @@ try:
     _views: Any = importlib.import_module("aiogram._core.views")
 except ImportError:  # a tree without the spike: every gate workload stays `missing`
     _native = _views = None
+try:  # B-08
+    _registry: Any = importlib.import_module("aiogram._core.registry")
+except ImportError:
+    _registry = None
 
 
 def _decode_update(raw: bytes) -> Any:
@@ -80,6 +84,28 @@ def _materialise(view: Any) -> Any:
     return view
 
 
+def _subclass_decoder() -> Callable[[bytes], Any]:
+    """B-08 (``subclass.instantiate``): the decoder builds a registered ``Update`` subclass, the
+    counterpart of 3.x's ``_SubUpdate.model_validate_json``. ``subclass_reset`` undoes it."""
+
+    class _SubUpdate(_views.Update):
+        pass
+
+    _registry.register(_views.Update, _SubUpdate)
+    return _native.decode_update  # type: ignore[no-any-return]
+
+
+def _register_unrelated() -> Callable[[], None]:
+    """B-08: a registry entry for a type no corpus update decodes (``ReplyParameters``); returns
+    its undo (``benchmarks/cases/registry.py``)."""
+
+    class _SubReplyParameters(_views.ReplyParameters):
+        pass
+
+    _registry.register(_views.ReplyParameters, _SubReplyParameters)
+    return lambda: _registry.register(_views.ReplyParameters, _views.ReplyParameters)
+
+
 GATE: dict[str, Callable[..., Any]] = {}
 GATE |= (
     {}
@@ -98,5 +124,15 @@ GATE |= (
         "pickle_round_trip": lambda update: pickle.loads(pickle.dumps(update)),  # noqa: S301
         # B-06: keyword construction from a wire-shaped tree (no gate.toml workload yet)
         "construct": lambda data: _views.Update(**data),
+    }
+)
+GATE |= (
+    {}
+    if _registry is None
+    else {
+        "subclass_decoder": _subclass_decoder,
+        # native only: the registry is process-wide, so the case undoes its entry on close
+        "subclass_reset": lambda: _registry.register(_views.Update, _views.Update),
+        "register_unrelated": _register_unrelated,
     }
 )

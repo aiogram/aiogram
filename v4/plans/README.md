@@ -149,7 +149,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [B-05](B-spike/B-05-views-cache-gc-routing-keys.md) | Python views, wrapper cache, GC, `routing_keys()` | `done` | no | L | B-04 |
 | [B-06](B-spike/B-06-value-semantics-native-api.md) | Value semantics + native serialization API | `done` | no | M | B-05 |
 | [B-07](B-spike/B-07-bound-views.md) | Bound views (D103) | `todo` | no | S | B-05, B-06 |
-| [B-08](B-spike/B-08-subclassing-register.md) | Subclassing + `register` | `todo` | no | M | B-05, B-06 |
+| [B-08](B-spike/B-08-subclassing-register.md) | Subclassing + `register` | `done` | no | M | B-05, B-06 |
 | [B-09](B-spike/B-09-sendmessage-encoder-response.md) | `SendMessage` + encoder + response path | `todo` | no | L | B-01, B-04, B-05, B-06, B-07, B-14 |
 | [B-10](B-spike/B-10-ext-helpers-stub-workflow.md) | `*_ext.rs` helpers + stub workflow | `done` | no | M | B-01, B-05 |
 | [B-11](B-spike/B-11-cache-gc-teardown-ft-tests.md) | Cache / GC / teardown / free-threading tests | `todo` | no | M | B-01, B-05, B-06, B-07, B-08, B-09 |

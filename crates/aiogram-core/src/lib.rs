@@ -42,6 +42,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // one line per native group; its stub is `aiogram/_core/<name>.pyi` (AGENTS.md)
     register_submodule(m, "conv", conv::register)?;
     register_submodule(m, "decode", views::decode::register)?;
+    register_submodule(m, "registry", views::registry::register_module)?;
     register_submodule(m, "views", views::register)
 }
 
