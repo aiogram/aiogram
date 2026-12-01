@@ -153,7 +153,7 @@ class DispatchTable:
     """``dp.param_resolvers`` at compile (G-01)."""
     dependency_overrides: Mapping[Any, Any]
     """``dp.dependency_overrides`` at compile (G-02)."""
-    captures: Mapping[str, Any] = MappingProxyType({})
+    captures: Mapping[str, Any]
     """Results of :func:`~aiogram.dispatcher.snapshot.register_snapshot_capture` hooks by name."""
 
     @property
@@ -487,6 +487,7 @@ def compile_table(
         tracers=tuple(dispatcher.tracers),
         param_resolvers=tuple(dispatcher.param_resolvers),
         dependency_overrides=MappingProxyType(dict(dispatcher.dependency_overrides)),
+        captures=MappingProxyType({}),
     )
     captures = snapshot._run_captures(dispatcher, table)
     if not captures:
