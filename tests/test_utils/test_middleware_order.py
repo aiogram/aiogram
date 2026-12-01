@@ -173,7 +173,8 @@ def test_stdlib_only():
         if isinstance(node, ast.Import)
         for alias in node.names
     } | {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert imported <= sys.stdlib_module_names | {"__future__"}, imported
+    # annotationlib: imported on 3.14+ only, not in stdlib_module_names before that
+    assert imported <= sys.stdlib_module_names | {"__future__", "annotationlib"}, imported
 
 
 @pytest.mark.skipif(
