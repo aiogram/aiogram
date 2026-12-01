@@ -61,6 +61,7 @@ pub(crate) static UPDATE_MODEL: Model = Model {
     consts: &[],
     decode: decode_root,
     wrap: wrap_root,
+    rebind,
     view: erased,
 };
 
@@ -74,6 +75,15 @@ fn wrap_root<'py>(
     bot: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     Ok(Bound::new(py, init(PyUpdate::from_doc(doc, bot)))?.into_any())
+}
+
+/// A new view of the same document (a failed update stays failed) with `bot`.
+fn rebind<'py>(
+    obj: &Bound<'py, PyAny>,
+    bot: Option<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let doc = Arc::clone(obj.cast::<PyUpdate>()?.get().doc());
+    wrap_root(obj.py(), doc, bot)
 }
 
 fn erased<'a>(obj: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
