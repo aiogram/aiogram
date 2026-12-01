@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator, Mapping
-from contextlib import asynccontextmanager
+from collections.abc import Mapping
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Final, Literal, overload
@@ -289,16 +289,19 @@ class BaseStorage(ABC):
 
 class BaseEventIsolation(ABC):
     @abstractmethod
-    @asynccontextmanager
-    async def lock(self, key: StorageKey) -> AsyncGenerator[None, None]:
+    def lock(self, key: StorageKey) -> AbstractAsyncContextManager[Any]:
         """
-        Isolate events with lock.
-        Will be used as context manager
+        Isolate the events of one key: the returned async context manager is held while
+        one event of that key is processed.
+
+        An :code:`@asynccontextmanager` method that yields :code:`None` implements it. What
+        the context manager yields is the isolation's handle: :code:`None` for such an
+        isolation, an object with extra controls for
+        :class:`~aiogram.fsm.storage.memory.SimpleEventIsolation`.
 
         :param key: storage key
-        :return: An async generator
+        :return: an async context manager
         """
-        yield None
 
     @abstractmethod
     async def close(self) -> None:

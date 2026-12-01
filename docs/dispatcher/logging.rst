@@ -30,7 +30,8 @@ Logger names and record context
     * - :code:`aiogram.client`
       - the bot client: session, requests, retries, rate limits, chat actions
     * - :code:`aiogram.fsm`
-      - reserved for FSM storages and event isolation (no records yet)
+      - FSM storages and event isolation (a dispatcher whose storage offers a multi-process
+        isolation it does not use)
     * - :code:`aiogram.scene`
       - scenes
     * - :code:`aiogram.i18n`

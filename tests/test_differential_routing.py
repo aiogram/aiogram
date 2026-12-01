@@ -19,6 +19,9 @@ if not (ROOT / "differential").is_dir():  # sdist: differential/ is not shipped
 from differential import runner, trace  # noqa: E402
 from differential.runner import Mismatch  # noqa: E402
 
+from aiogram import Dispatcher  # noqa: E402
+from aiogram.fsm.storage.memory import SimpleEventIsolation  # noqa: E402
+
 Record = dict[str, Any]
 CORPUS = ROOT / "benchmarks" / "corpus"
 SIDE = ROOT / "differential" / "sides" / "aiogram3" / "routing.py"
@@ -82,6 +85,10 @@ COMPILED = importlib.util.find_spec("aiogram.dispatcher.table") is not None
 
 # E-07 runs sync filters inline (D34), so this checkout's record is no longer 3.x's on `threads`
 SYNC_FILTERS_INLINE = importlib.util.find_spec("aiogram.filters.execution") is not None
+
+
+# F-02 turns event isolation on by default (D28), so this checkout already serialises one key
+ISOLATION_ON = isinstance(Dispatcher().fsm.events_isolation, SimpleEventIsolation)
 
 
 def require_live_graph() -> None:
@@ -362,6 +369,10 @@ class TestComparators:
 
     def test_d28_isolation_serialises_one_key(self, records):
         left = records["routing.isolation.same-key.polling.fsm-on.pair/trace"]
+        if ISOLATION_ON:
+            assert [e["update"] for e in left["value"]] == [0, 0, 1]
+            assert judge(left, left) is None
+            return
         assert [e["update"] for e in left["value"]] == [0, 1, 0]
         serial = sorted(left["value"], key=lambda e: e["update"])
         assert judge(left, {**left, "value": serial}) is None

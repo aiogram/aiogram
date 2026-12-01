@@ -15,7 +15,7 @@ import pytest
 from aiogram import BaseMiddleware, Dispatcher, F, Router
 from aiogram.filters import Command
 from aiogram.test import BotTestEnvironment
-from aiogram.types import CallbackQuery, Update
+from aiogram.types import CallbackQuery, Update, User
 
 
 class TestLastRoute:
@@ -336,7 +336,9 @@ class TestConcurrentFeedsDoNotCrossAttribute:
                     update_id=9001,
                     callback_query=CallbackQuery(
                         id="q-1",
-                        from_user=message.from_user,
+                        # another FSM key: a nested feed of the outer update's key would wait
+                        # for the outer update to finish (isolation is on by default, D28)
+                        from_user=User(id=message.from_user.id + 1, is_bot=False, first_name="B"),
                         chat_instance="ci",
                         data="inner",
                     ),
@@ -388,7 +390,9 @@ class TestTheErrorObserverIsNotRecorded:
                     update_id=9002,
                     callback_query=CallbackQuery(
                         id="q-2",
-                        from_user=message.from_user,
+                        # another FSM key: a nested feed of the outer update's key would wait
+                        # for the outer update to finish (isolation is on by default, D28)
+                        from_user=User(id=message.from_user.id + 1, is_bot=False, first_name="B"),
                         chat_instance="ci",
                         data="boom",
                     ),

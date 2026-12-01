@@ -20,6 +20,8 @@ from aiogram import Bot
 from aiogram.dispatcher.dispatcher import Dispatcher
 from aiogram.dispatcher.event.bases import UNHANDLED, SkipHandler
 from aiogram.dispatcher.router import Router
+from aiogram.fsm.storage.memory import DisabledEventIsolation, MemoryStorage, SimpleEventIsolation
+from aiogram.fsm.storage.redis import RedisStorage
 from aiogram.methods import GetMe, GetUpdates, SendMessage, TelegramMethod
 from aiogram.types import (
     BotSubscriptionUpdated,
@@ -144,6 +146,34 @@ class TestDispatcher:
             Dispatcher(bot)
         with pytest.raises(TypeError):
             Dispatcher(storage=bot)
+
+    def test_isolation_on_by_default(self):
+        assert isinstance(Dispatcher().fsm.events_isolation, SimpleEventIsolation)
+        disabled = DisabledEventIsolation()
+        assert Dispatcher(events_isolation=disabled).fsm.events_isolation is disabled
+
+    @pytest.mark.parametrize(
+        ("kwargs", "warns"),
+        [
+            ({"storage": RedisStorage(redis=object())}, True),
+            ({"storage": RedisStorage(redis=object()), "disable_fsm": True}, False),
+            (
+                {
+                    "storage": RedisStorage(redis=object()),
+                    "events_isolation": SimpleEventIsolation(),
+                },
+                False,
+            ),
+            ({"storage": MemoryStorage()}, False),
+        ],
+    )
+    def test_in_process_isolation_warning(self, caplog, kwargs: dict[str, Any], warns: bool):
+        caplog.set_level(logging.WARNING, logger="aiogram.fsm")
+        Dispatcher(**kwargs)
+        records = [r for r in caplog.records if r.name == "aiogram.fsm"]
+        assert len(records) == warns
+        if warns:
+            assert "RedisStorage provides create_isolation()" in records[0].getMessage()
 
     def test_data_bind(self):
         dp = Dispatcher(foo=1)

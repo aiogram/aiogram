@@ -1,10 +1,12 @@
-import asyncio
-from collections import defaultdict
-from collections.abc import AsyncGenerator, Hashable, Mapping
-from contextlib import asynccontextmanager
+import time
+from asyncio import AbstractEventLoop, Future, get_running_loop
+from collections import deque
+from collections.abc import Mapping
+from contextlib import AbstractAsyncContextManager, nullcontext
 from copy import copy
 from dataclasses import dataclass, field
 from threading import Lock
+from types import TracebackType
 from typing import Any, overload
 
 from aiogram.exceptions import DataNotDictLikeError
@@ -178,25 +180,173 @@ class MemoryStorage(BaseStorage):
         return copy(value)
 
 
+_NULL_LOCK: nullcontext[None] = nullcontext()
+
+
 class DisabledEventIsolation(BaseEventIsolation):
-    @asynccontextmanager
-    async def lock(self, key: StorageKey) -> AsyncGenerator[None, None]:
-        yield
+    """No isolation: updates of one key may run concurrently (the 3.x default)."""
+
+    def lock(self, key: StorageKey) -> AbstractAsyncContextManager[None]:
+        return _NULL_LOCK
 
     async def close(self) -> None:
         pass
 
 
-class SimpleEventIsolation(BaseEventIsolation):
-    def __init__(self) -> None:
-        # TODO: Unused locks cleaner is needed
-        self._locks: defaultdict[Hashable, asyncio.Lock] = defaultdict(asyncio.Lock)
+class _Entry:
+    """A held key of :class:`SimpleEventIsolation`: in the table only while the key is held."""
 
-    @asynccontextmanager
-    async def lock(self, key: StorageKey) -> AsyncGenerator[None, None]:
-        lock = self._locks[key]
-        async with lock:
-            yield
+    __slots__ = ("held_since", "holder", "waiters")
+
+    def __init__(self, holder: "_IsolationHandle") -> None:
+        self.holder: _IsolationHandle | None = holder
+        self.held_since = time.monotonic()
+        self.waiters: deque[_IsolationHandle] | None = None  # created on the first contention
+
+
+def _wake(future: "Future[None]") -> None:
+    # Cancelled meanwhile: the waiter already owns the lock and passes it on itself.
+    if not future.done():
+        future.set_result(None)
+
+
+class _IsolationHandle:
+    """
+    One acquisition of a :class:`SimpleEventIsolation` key: the async context manager
+    :meth:`SimpleEventIsolation.lock` returns, the handle it yields, and, while it waits
+    for the key, the queued waiter.
+    """
+
+    __slots__ = ("_entry", "_future", "_isolation", "_key", "_loop")
+
+    # Set only when the handle queues as a waiter.
+    _loop: AbstractEventLoop
+    _future: "Future[None]"
+
+    def __init__(self, isolation: "SimpleEventIsolation", key: StorageKey) -> None:
+        self._isolation = isolation
+        self._key = key
+        self._entry: _Entry | None = None
+
+    async def __aenter__(self) -> "_IsolationHandle":
+        if self._entry is not None:
+            msg = "isolation lock already entered"
+            raise RuntimeError(msg)
+        isolation = self._isolation
+        new = _Entry(self)
+        with isolation._mutex:
+            entry = self._entry = isolation._locks.setdefault(self._key, new)
+            if entry is new:  # uncontended: held, no future, no timer
+                return self
+            # Queue behind the holder even if it is about to leave: strict FIFO, no barging.
+            self._loop = loop = get_running_loop()
+            future = self._future = loop.create_future()
+            if entry.waiters is None:
+                entry.waiters = deque()
+            entry.waiters.append(self)
+        try:
+            await future
+        except GeneratorExit:
+            # The coroutine of a closed loop is being finalized, maybe by a GC run inside a
+            # critical section of this thread, so the mutex is not taken here. A queued
+            # waiter is skipped by its releaser (its loop is closed); a granted one keeps the key.
+            raise
+        except BaseException:
+            self._entry = None
+            isolation._abandon(entry, self)
+            raise
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        entry = self._entry
+        self._entry = None
+        self._isolation._release(entry, self)  # type: ignore[arg-type]  # entered => entry set
+
+
+class SimpleEventIsolation(BaseEventIsolation):
+    """
+    In-process event isolation, the dispatcher's default: updates of one FSM key run one
+    after another.
+
+    One instance can be shared by several threads, each running its own event loop.
+    Waiters get the key in arrival order. A key's entry exists only while the key is held,
+    so the table is empty whenever no update runs.
+
+    :meth:`lock` returns an async context manager that yields a handle of the
+    acquisition (:code:`async with isolation.lock(key) as handle:`). The handle is for
+    aiogram itself; entering one handle twice raises :class:`RuntimeError`.
+
+    Isolation and the atomicity it gives :meth:`BaseStorage.update_data` hold within one
+    process: deployments with several processes use the storage's isolation
+    (:meth:`~aiogram.fsm.storage.redis.RedisStorage.create_isolation`).
+    A waiter whose event loop is closed is skipped; a task left inside the lock when its
+    loop is closed without cancelling it keeps the key.
+    """
+
+    def __init__(self) -> None:
+        self._locks: dict[StorageKey, _Entry] = {}
+        # ponytail: one table lock (PD-21). It caps a free-threaded process at ~0.6 M
+        # acquires/s from 4 threads up (F-02, 3.14t); shard the table once the key hash is
+        # cached (a shard index costs another StorageKey hash per acquire today).
+        self._mutex = Lock()
+
+    def __copy__(self) -> "SimpleEventIsolation":
+        # a shallow copy shares the table, so it must share the lock that guards it too
+        clone = object.__new__(type(self))
+        clone.__dict__.update(self.__dict__)
+        return clone
+
+    def __getstate__(self) -> dict[str, Any]:
+        # copy.deepcopy() and pickle: the copy starts empty; holders of the original
+        # do not hold in it
+        return {}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        SimpleEventIsolation.__init__(self)
+
+    def lock(self, key: StorageKey) -> _IsolationHandle:
+        return _IsolationHandle(self, key)
+
+    def _abandon(self, entry: _Entry, handle: _IsolationHandle) -> None:
+        """A waiter left (cancelled): out of the queue, or, if already granted, pass it on."""
+        with self._mutex:
+            if entry.holder is not handle:
+                entry.waiters.remove(handle)  # type: ignore[union-attr]  # queued => waiters exist
+                return
+        self._release(entry, handle)
+
+    def _release(self, entry: _Entry, owner: _IsolationHandle) -> None:
+        """
+        Hand the key from ``owner`` to the first waiter, or drop the entry.
+
+        Only the holder calls it (or a releaser for a waiter whose loop is closed). The next
+        holder is set under the mutex before it is woken: ownership moves at that moment, so
+        a waiter cancelled after it releases the key itself, and no one else does.
+        """
+        while True:
+            with self._mutex:
+                if not entry.waiters:
+                    entry.holder = None
+                    del self._locks[owner._key]
+                    return
+                owner = entry.holder = entry.waiters.popleft()
+                entry.held_since = time.monotonic()
+            loop, future = owner._loop, owner._future
+            if loop is get_running_loop():
+                _wake(future)
+                return
+            try:
+                loop.call_soon_threadsafe(_wake, future)
+            except RuntimeError:  # the waiter's loop is closed: release on its behalf
+                continue
+            return
 
     async def close(self) -> None:
-        self._locks.clear()
+        # The table empties itself; clearing it under live holders would admit a second
+        # holder of their keys.
+        pass
