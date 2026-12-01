@@ -1,0 +1,515 @@
+# Uzbek translations for aiogram.
+# Copyright (C) 2026, aiogram Team
+# This file is distributed under the same license as the aiogram package.
+# Abdirimov Zokir, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: aiogram \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-29 03:14+0500\n"
+"PO-Revision-Date: 2026-11-29 21:20+0500\n"
+"Last-Translator: Abdirimov Zokir\n"
+"Language: uz\n"
+"Language-Team: Uzbek\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../contributing.rst:3
+msgid "Contributing"
+msgstr "Hissa qoʻshish"
+
+#: ../../contributing.rst:5
+msgid "You're welcome to contribute to aiogram!"
+msgstr "aiogram rivojiga hissa qoʻshishingizdan xursandmiz!"
+
+#: ../../contributing.rst:7
+msgid ""
+"*aiogram* is an open-source project, and anyone can contribute to it in "
+"any possible way"
+msgstr ""
+"*aiogram* — ochiq manbali loyiha va har kim unga istalgan usulda hissa "
+"qoʻshishi mumkin"
+
+#: ../../contributing.rst:11
+msgid "Developing"
+msgstr "Ishlab chiqish"
+
+#: ../../contributing.rst:13
+msgid ""
+"Before making any changes in the framework code, it is necessary to fork "
+"the project and clone the project to your PC and know how to do a pull-"
+"request."
+msgstr ""
+"Freymvork kodiga oʻzgartirish kiritishdan oldin loyihani fork qilish, uni"
+" kompyuteringizga klonlash va pull-request yaratishni bilish kerak."
+
+#: ../../contributing.rst:16
+msgid ""
+"How to work with pull-request you can read in the `GitHub docs "
+"<https://docs.github.com/en/pull-requests/collaborating-with-pull-"
+"requests/proposing-changes-to-your-work-with-pull-requests/creating-a"
+"-pull-request>`_"
+msgstr ""
+"Pull-request bilan qanday ishlashni `GitHub hujjatlarida "
+"<https://docs.github.com/en/pull-requests/collaborating-with-pull-"
+"requests/proposing-changes-to-your-work-with-pull-requests/creating-a"
+"-pull-request>`_ oʻqishingiz mumkin"
+
+#: ../../contributing.rst:18
+msgid ""
+"Also in due to this project is written in Python, you will need Python to"
+" be installed (is recommended to use latest Python versions, but any "
+"version starting from 3.8 can be used)"
+msgstr ""
+"Shuningdek, loyiha Python tilida yozilgani sababli sizga Python "
+"oʻrnatilgan boʻlishi kerak (Pythonning eng soʻnggi versiyalaridan "
+"foydalanish tavsiya etiladi, lekin 3.8 dan boshlab istalgan versiyani "
+"ishlatish mumkin)"
+
+#: ../../contributing.rst:23
+msgid "Use virtualenv"
+msgstr "virtualenvʼdan foydalaning"
+
+#: ../../contributing.rst:25
+msgid ""
+"You can create a virtual environment in a directory using :code:`venv` "
+"module (it should be pre-installed by default):"
+msgstr ""
+":code:`venv` moduli yordamida katalogda virtual muhit yaratishingiz "
+"mumkin (u odatda oldindan oʻrnatilgan boʻladi):"
+
+#: ../../contributing.rst:31
+msgid ""
+"This action will create a :code:`.venv` directory with the Python "
+"binaries and then you will be able to install packages into that isolated"
+" environment."
+msgstr ""
+"Bu buyruq Python fayllari bilan :code:`.venv` katalogini yaratadi, "
+"shundan soʻng paketlarni ana shu izolyatsiyalangan muhitga oʻrnatishingiz"
+" mumkin boʻladi."
+
+#: ../../contributing.rst:36
+msgid "Activate the environment"
+msgstr "Muhitni faollashtiring"
+
+#: ../../contributing.rst:38 ../../contributing.rst:77
+#: ../../contributing.rst:106
+msgid "Linux / macOS:"
+msgstr "Linux / macOS:"
+
+#: ../../contributing.rst:44
+msgid "Windows cmd"
+msgstr "Windows cmd"
+
+#: ../../contributing.rst:50
+msgid "Windows PowerShell"
+msgstr "Windows PowerShell"
+
+#: ../../contributing.rst:56
+msgid ""
+"To check it worked, use described command, it should show the :code:`pip`"
+" version and location inside the isolated environment"
+msgstr ""
+"Hammasi ishlaganini tekshirish uchun quyidagi buyruqdan foydalaning, u "
+":code:`pip` versiyasini va uning izolyatsiyalangan muhit ichidagi "
+"joylashuvini koʻrsatishi kerak"
+
+#: ../../contributing.rst:64
+msgid ""
+"Also make sure you have the latest pip version in your virtual "
+"environment to avoid errors on next steps:"
+msgstr ""
+"Keyingi bosqichlarda xatoliklar boʻlmasligi uchun virtual muhitingizda "
+"pipʼning eng soʻnggi versiyasi oʻrnatilganiga ham ishonch hosil qiling:"
+
+#: ../../contributing.rst:73
+msgid "Setup project"
+msgstr "Loyihani sozlash"
+
+#: ../../contributing.rst:75
+msgid ""
+"After activating the environment install `aiogram` from sources and their"
+" dependencies."
+msgstr ""
+"Muhitni faollashtirgandan soʻng `aiogram`\\ ʼni manba kodidan uning "
+"bogʻliqliklari bilan birga oʻrnating."
+
+#: ../../contributing.rst:83 ../../contributing.rst:112
+msgid "Windows:"
+msgstr "Windows:"
+
+#: ../../contributing.rst:89
+msgid ""
+"It will install :code:`aiogram` in editable mode into your virtual "
+"environment and all dependencies."
+msgstr ""
+"Bu :code:`aiogram`\\ ʼni barcha bogʻliqliklari bilan birga virtual "
+"muhitingizga tahrirlanadigan (editable) rejimda oʻrnatadi."
+
+#: ../../contributing.rst:92
+msgid "Alternative: Using uv (Modern Approach)"
+msgstr "Muqobil yoʻl: uvʼdan foydalanish (zamonaviy yondashuv)"
+
+#: ../../contributing.rst:94
+msgid ""
+"As an alternative to the traditional :code:`pip` and :code:`venv` "
+"workflow, you can use `uv <https://github.com/astral-sh/uv>`_ - a modern,"
+" fast Python package manager that handles virtual environments, "
+"dependency resolution, and package installation."
+msgstr ""
+"Anʼanaviy :code:`pip` va :code:`venv` oʻrniga `uv <https://github.com"
+"/astral-sh/uv>`_\\ ʼdan foydalanishingiz mumkin — bu virtual muhitlarni "
+"boshqaradigan, bogʻliqliklarni hal qiladigan va paketlarni oʻrnatadigan "
+"zamonaviy va tezkor Python paket menejeri."
+
+#: ../../contributing.rst:97
+msgid "**Benefits of using uv:**"
+msgstr "**uvʼdan foydalanishning afzalliklari:**"
+
+#: ../../contributing.rst:99
+msgid "10-100x faster dependency resolution than pip"
+msgstr "Bogʻliqliklarni pipʼga qaraganda 10–100 baravar tezroq hal qiladi"
+
+#: ../../contributing.rst:100
+msgid "Automatic virtual environment management"
+msgstr "Virtual muhitni avtomatik boshqaradi"
+
+#: ../../contributing.rst:101
+msgid "Reproducible builds with lockfile"
+msgstr "lockfile yordamida takrorlanuvchan yigʻishlar"
+
+#: ../../contributing.rst:102
+msgid "Single tool for all package management needs"
+msgstr "Paketlarni boshqarishning barcha ehtiyojlari uchun yagona vosita"
+
+#: ../../contributing.rst:104
+msgid "**Installing uv:**"
+msgstr "**uvʼni oʻrnatish:**"
+
+#: ../../contributing.rst:118
+msgid "Or using pip:"
+msgstr "Yoki pip orqali:"
+
+#: ../../contributing.rst:124
+msgid "**Setup project with uv:**"
+msgstr "**Loyihani uv bilan sozlash:**"
+
+#: ../../contributing.rst:126
+msgid ""
+"Instead of manually creating and activating a virtual environment, "
+":code:`uv` handles this automatically:"
+msgstr ""
+"Virtual muhitni qoʻlda yaratish va faollashtirish oʻrniga :code:`uv` buni"
+" avtomatik bajaradi:"
+
+#: ../../contributing.rst:140
+msgid ""
+"That's it! The :code:`uv sync` command creates a virtual environment in "
+":code:`.venv/`, installs all dependencies including optional extras and "
+"development tools, and generates a :code:`uv.lock` file for reproducible "
+"builds."
+msgstr ""
+"Tamom! :code:`uv sync` buyrugʻi :code:`.venv/`\\ ʼda virtual muhit "
+"yaratadi, barcha bogʻliqliklarni, jumladan qoʻshimcha paketlar va ishlab "
+"chiqish vositalarini oʻrnatadi hamda takrorlanuvchan yigʻishlar uchun "
+":code:`uv.lock` faylini yaratadi."
+
+#: ../../contributing.rst:144
+msgid "**Running commands with uv:**"
+msgstr "**Buyruqlarni uv bilan ishga tushirish:**"
+
+#: ../../contributing.rst:146
+msgid ""
+"When using :code:`uv`, prefix commands with :code:`uv run` to execute "
+"them in the managed environment:"
+msgstr ""
+":code:`uv`\\ ʼdan foydalanganda buyruqlarni boshqariladigan muhitda "
+"bajarish uchun ularning oldiga :code:`uv run` qoʻshing:"
+
+#: ../../contributing.rst:164
+msgid "Or use the Makefile commands which now support :code:`uv`:"
+msgstr ""
+"Yoki endi :code:`uv`\\ ʼni qoʻllab-quvvatlaydigan Makefile buyruqlaridan "
+"foydalaning:"
+
+#: ../../contributing.rst:174
+msgid "Making changes in code"
+msgstr "Kodga oʻzgartirish kiritish"
+
+#: ../../contributing.rst:176
+msgid ""
+"At this point you can make any changes in the code that you want, it can "
+"be any fixes, implementing new features or experimenting."
+msgstr ""
+"Endi kodga istalgan oʻzgartirishlarni kiritishingiz mumkin: bu "
+"xatoliklarni tuzatish, yangi imkoniyatlarni qoʻshish yoki tajriba "
+"oʻtkazish boʻlishi mumkin."
+
+#: ../../contributing.rst:181
+msgid "Format the code (code-style)"
+msgstr "Kodni formatlash (kod uslubi)"
+
+#: ../../contributing.rst:183
+msgid ""
+"Note that this project uses Ruff for formatting and linting, so you "
+"should follow that code-style. To be sure you're correctly doing this, "
+"let's reformat the code automatically:"
+msgstr ""
+"Eʼtibor bering, ushbu loyihada formatlash va linting uchun Ruff "
+"ishlatiladi, shuning uchun shu kod uslubiga rioya qilishingiz kerak. "
+"Hammasini toʻgʻri qilayotganingizga ishonch hosil qilish uchun kodni "
+"avtomatik qayta formatlaymiz:"
+
+#: ../../contributing.rst:186 ../../contributing.rst:212
+#: ../../contributing.rst:233 ../../contributing.rst:251
+#: ../../contributing.rst:279 ../../contributing.rst:307
+msgid "Using traditional approach:"
+msgstr "Anʼanaviy usulda:"
+
+#: ../../contributing.rst:193 ../../contributing.rst:218
+#: ../../contributing.rst:239 ../../contributing.rst:257
+#: ../../contributing.rst:287 ../../contributing.rst:313
+msgid "Or with uv:"
+msgstr "Yoki uv bilan:"
+
+#: ../../contributing.rst:200
+msgid "Or simply use Makefile:"
+msgstr "Yoki shunchaki Makefileʼdan foydalaning:"
+
+#: ../../contributing.rst:208
+msgid "Run tests"
+msgstr "Testlarni ishga tushirish"
+
+#: ../../contributing.rst:210
+msgid "All changes should be tested:"
+msgstr "Barcha oʻzgartirishlar testdan oʻtkazilishi kerak:"
+
+#: ../../contributing.rst:224 ../../contributing.rst:263
+#: ../../contributing.rst:294
+msgid "Or use Makefile:"
+msgstr "Yoki Makefileʼdan foydalaning:"
+
+#: ../../contributing.rst:230
+msgid ""
+"Also if you are doing something with Redis-storage or/and MongoDB-"
+"storage, you will need to test everything works with Redis or/and "
+"MongoDB:"
+msgstr ""
+"Shuningdek, agar Redis-storage va/yoki MongoDB-storage bilan ishlayotgan "
+"boʻlsangiz, hammasi Redis va/yoki MongoDB bilan ishlashini "
+"tekshirishingiz kerak:"
+
+#: ../../contributing.rst:246
+msgid "Docs"
+msgstr "Hujjatlar"
+
+#: ../../contributing.rst:248
+msgid ""
+"We are using `Sphinx` to render docs in different languages, all sources "
+"located in `docs` directory, you can change the sources and to test it "
+"you can start live-preview server and look what you are doing:"
+msgstr ""
+"Hujjatlarni turli tillarda yaratish uchun `Sphinx`\\ ʼdan foydalanamiz, "
+"barcha manbalar `docs` katalogida joylashgan. Manbalarni "
+"oʻzgartirishingiz, ularni tekshirish uchun esa jonli koʻrish serverini "
+"ishga tushirib, nima qilayotganingizni kuzatishingiz mumkin:"
+
+#: ../../contributing.rst:271
+msgid "Docs translations"
+msgstr "Hujjatlarni tarjima qilish"
+
+#: ../../contributing.rst:273
+msgid ""
+"Translation of the documentation is very necessary and cannot be done "
+"without the help of the community from all over the world, so you are "
+"welcome to translate the documentation into different languages."
+msgstr ""
+"Hujjatlarni tarjima qilish juda zarur va buni butun dunyodagi hamjamiyat "
+"yordamisiz amalga oshirib boʻlmaydi, shuning uchun hujjatlarni turli "
+"tillarga tarjima qilishingizni mamnuniyat bilan kutamiz."
+
+#: ../../contributing.rst:277
+msgid "Before start, let's up to date all texts:"
+msgstr "Boshlashdan oldin barcha matnlarni yangilab olaylik:"
+
+#: ../../contributing.rst:300
+msgid ""
+"Change the :code:`<language_code>` in example below to the target "
+"language code, after that you can modify texts inside "
+":code:`docs/locale/<language_code>/LC_MESSAGES` as :code:`*.po` files by "
+"using any text-editor or specialized utilites for GNU Gettext, for "
+"example via `poedit <https://poedit.net/>`_."
+msgstr ""
+"Quyidagi misoldagi :code:`<language_code>`\\ ʼni kerakli til kodiga "
+"almashtiring, shundan soʻng "
+":code:`docs/locale/<language_code>/LC_MESSAGES` ichidagi :code:`*.po` "
+"fayllaridagi matnlarni istalgan matn muharriri yoki GNU Gettext uchun "
+"maxsus vositalar, masalan, `poedit <https://poedit.net/>`_ yordamida "
+"tahrirlashingiz mumkin."
+
+#: ../../contributing.rst:305
+msgid "To view results:"
+msgstr "Natijalarni koʻrish uchun:"
+
+#: ../../contributing.rst:321
+msgid "Describe changes"
+msgstr "Oʻzgartirishlarni tavsiflash"
+
+#: ../../contributing.rst:323
+msgid ""
+"Describe your changes in one or more sentences so that bot developers "
+"know what's changed in their favorite framework - create "
+"`<code>.<category>.rst` file and write the description."
+msgstr ""
+"Bot dasturchilari sevimli freymvorklarida nima oʻzgarganini bilishlari "
+"uchun oʻzgartirishlaringizni bir yoki bir nechta gapda tavsiflang — "
+"`<code>.<category>.rst` faylini yarating va unga tavsifni yozing."
+
+#: ../../contributing.rst:326
+msgid ""
+":code:`<code>` is Issue or Pull-request number, after release link to "
+"this issue will be published to the *Changelog* page."
+msgstr ""
+":code:`<code>` — Issue yoki Pull-request raqami, reliz chiqqandan soʻng "
+"ushbu issueʼga havola *Changelog* sahifasida eʼlon qilinadi."
+
+#: ../../contributing.rst:329
+msgid ":code:`<category>` is a changes category marker, it can be one of:"
+msgstr ""
+":code:`<category>` — oʻzgartirishlar toifasi belgisi, u quyidagilardan "
+"biri boʻlishi mumkin:"
+
+#: ../../contributing.rst:331
+msgid ":code:`feature` - when you are implementing new feature"
+msgstr ":code:`feature` — yangi imkoniyat qoʻshayotganingizda"
+
+#: ../../contributing.rst:332
+msgid ":code:`bugfix` - when you fix a bug"
+msgstr ":code:`bugfix` — xatolikni tuzatayotganingizda"
+
+#: ../../contributing.rst:333
+msgid ":code:`doc` - when you improve the docs"
+msgstr ":code:`doc` — hujjatlarni yaxshilayotganingizda"
+
+#: ../../contributing.rst:334
+msgid ":code:`removal` - when you remove something from the framework"
+msgstr ":code:`removal` — freymvorkdan biror narsani olib tashlayotganingizda"
+
+#: ../../contributing.rst:335
+msgid ""
+":code:`misc` - when changed something inside the Core or project "
+"configuration"
+msgstr ""
+":code:`misc` — yadro (Core) ichida yoki loyiha konfiguratsiyasida biror "
+"narsani oʻzgartirganingizda"
+
+#: ../../contributing.rst:337
+msgid ""
+"If you have troubles with changing category feel free to ask Core-"
+"contributors to help with choosing it."
+msgstr ""
+"Agar toifani tanlashda qiynalsangiz, Core-contributorlardan yordam "
+"soʻrashdan tortinmang."
+
+#: ../../contributing.rst:340
+msgid "Complete"
+msgstr "Yakunlash"
+
+#: ../../contributing.rst:342
+msgid ""
+"After you have made all your changes, publish them to the repository and "
+"create a pull request as mentioned at the beginning of the article and "
+"wait for a review of these changes."
+msgstr ""
+"Barcha oʻzgartirishlarni kiritgach, ularni repozitoriyga joylang va "
+"maqola boshida aytilganidek pull request yarating, soʻngra "
+"oʻzgartirishlaringiz koʻrib chiqilishini kuting."
+
+#: ../../contributing.rst:347
+msgid "Star on GitHub"
+msgstr "GitHubʼda yulduzcha qoʻying"
+
+#: ../../contributing.rst:349
+msgid ""
+"You can \"star\" repository on GitHub - "
+"https://github.com/aiogram/aiogram (click the star button at the top "
+"right)"
+msgstr ""
+"GitHubʼdagi repozitoriyga \"yulduzcha\" qoʻyishingiz mumkin — "
+"https://github.com/aiogram/aiogram (yuqori oʻng burchakdagi yulduzcha "
+"tugmasini bosing)"
+
+#: ../../contributing.rst:351
+msgid ""
+"Adding stars makes it easier for other people to find this project and "
+"understand how useful it is."
+msgstr ""
+"Yulduzchalar boshqa odamlarga ushbu loyihani topishni va uning qanchalik "
+"foydali ekanini tushunishni osonlashtiradi."
+
+#: ../../contributing.rst:354
+msgid "Guides"
+msgstr "Qoʻllanmalar"
+
+#: ../../contributing.rst:356
+msgid ""
+"You can write guides how to develop Bots on top of aiogram and publish it"
+" into YouTube, Medium, GitHub Books, any Courses platform or any other "
+"platform that you know."
+msgstr ""
+"aiogram asosida bot yaratish boʻyicha qoʻllanmalar yozib, ularni YouTube,"
+" Medium, GitHub Books, istalgan kurslar platformasi yoki oʻzingiz "
+"biladigan boshqa platformada eʼlon qilishingiz mumkin."
+
+#: ../../contributing.rst:359
+msgid ""
+"This will help more people learn about the framework and learn how to use"
+" it"
+msgstr ""
+"Bu koʻproq odamlarga freymvork haqida bilish va undan foydalanishni "
+"oʻrganishga yordam beradi"
+
+#: ../../contributing.rst:363
+msgid "Take answers"
+msgstr "Savollarga javob bering"
+
+#: ../../contributing.rst:365
+msgid ""
+"The developers is always asks for any question in our chats or any other "
+"platforms like GitHub Discussions, StackOverflow and others, feel free to"
+" answer to this questions."
+msgstr ""
+"Dasturchilar chatlarimizda yoki GitHub Discussions, StackOverflow kabi "
+"boshqa platformalarda doimo savollar berishadi, bu savollarga bemalol "
+"javob beravering."
+
+#: ../../contributing.rst:369
+msgid "Funding"
+msgstr "Moliyalashtirish"
+
+#: ../../contributing.rst:371
+msgid ""
+"The development of the project is free and not financed by commercial "
+"organizations, it is my personal initiative (`@JRootJunior "
+"<https://t.me/JRootJunior>`_) and I am engaged in the development of the "
+"project in my free time."
+msgstr ""
+"Loyihani ishlab chiqish bepul va tijorat tashkilotlari tomonidan "
+"moliyalashtirilmaydi, bu mening shaxsiy tashabbusim (`@JRootJunior "
+"<https://t.me/JRootJunior>`_) va men loyiha bilan boʻsh vaqtimda "
+"shugʻullanaman."
+
+#: ../../contributing.rst:375
+msgid ""
+"So, if you want to financially support the project, or, for example, give"
+" me a pizza or a beer, you can do it on `OpenCollective "
+"<https://opencollective.com/aiogram>`_."
+msgstr ""
+"Shunday qilib, agar loyihani moliyaviy qoʻllab-quvvatlamoqchi boʻlsangiz "
+"yoki, masalan, menga pitsa yoki pivo olib bermoqchi boʻlsangiz, buni "
+"`OpenCollective <https://opencollective.com/aiogram>`_ orqali qilishingiz"
+" mumkin."
