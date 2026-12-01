@@ -264,6 +264,29 @@ class TestLegacy:
         assert seen == ["GetMe", "GetMe"]
         assert request.await_count == 2
 
+    async def test_make_request_after_the_middleware_returned(self, bot: MockedBot):
+        """A make_request awaited in a task after the middleware returns continues downstream."""
+        seen: list[str] = []
+        tasks: list[asyncio.Task[object]] = []
+
+        async def background(make_request, bot, method):
+            seen.append("background")
+            tasks.append(asyncio.create_task(make_request(bot, method)))
+            return ME
+
+        async def inner(ctx):
+            seen.append("inner")
+            return await ctx.next()
+
+        with pytest.warns(DeprecationWarning, match="AG4062"):
+            bot.session.middleware(background)
+        bot.session.middleware(inner)
+        with patch.object(bot.session, "make_request", AsyncMock(return_value=ME)) as request:
+            await bot.get_me()
+            await asyncio.gather(*tasks)
+        assert seen == ["background", "inner"]
+        assert request.await_count == 1
+
     async def test_rewrite_does_not_stack_on_retry(self, bot: MockedBot):
         sent: list[str] = []
 

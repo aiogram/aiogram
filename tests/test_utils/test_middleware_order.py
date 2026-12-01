@@ -174,3 +174,13 @@ def test_stdlib_only():
         for alias in node.names
     } | {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     assert imported <= sys.stdlib_module_names | {"__future__"}, imported
+
+
+@pytest.mark.skipif(
+    sys.version_info < (3, 14), reason="annotations are evaluated at def before 3.14"
+)
+def test_required_positional_does_not_evaluate_annotations():
+    namespace: dict[str, object] = {}
+    # Deferred annotations (PEP 649): the name exists only for a type checker
+    exec("async def middleware(ctx: OnlyForTypeCheckers) -> None: ...", namespace)  # noqa: S102
+    assert required_positional(namespace["middleware"]) == 1

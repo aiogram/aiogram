@@ -28,9 +28,12 @@ class _LegacyMiddleware:
 
     async def __call__(self, ctx: RequestContext[Any]) -> Any:
         # Each call gets its own context, as each 3.x partial was its own call: concurrent
-        # calls each run the inner chain, and a rewrite does not outlive its call.
+        # calls each run the inner chain, and a rewrite does not outlive its call. The position
+        # is taken now: a make_request awaited after this returns still continues past it.
+        index = ctx._index
+
         async def make_request(bot: Bot, method: TelegramMethod[Any]) -> Any:
-            return await ctx._fork(bot, method).next()
+            return await ctx._fork(index, bot, method).next()
 
         return await self.middleware(make_request, ctx.bot, ctx.method)
 

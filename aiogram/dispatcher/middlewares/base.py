@@ -51,14 +51,14 @@ class MiddlewareContext(Generic[EventT, DataT]):
         self._chain = chain
         self._index = 0
 
-    def _fork(self, event: Any, data: Any) -> MiddlewareContext[Any, Any]:
-        """A copy at the same chain position, for one call of a 3.x ``handler``."""
+    def _fork(self, index: int, event: Any, data: Any) -> MiddlewareContext[Any, Any]:
+        """A copy at chain position ``index``, for one call of a 3.x ``handler``."""
         fork: MiddlewareContext[Any, Any] = object.__new__(MiddlewareContext)
         fork.event = event
         fork.data = data
         fork._terminal = self._terminal
         fork._chain = self._chain
-        fork._index = self._index
+        fork._index = index
         return fork
 
     async def next(self) -> Any:

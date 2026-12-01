@@ -506,3 +506,27 @@ class TestLegacy:
             raise AssertionError
 
         assert await dp.feed_update(bot, message_update()) is None
+
+
+class TestLegacyBackground:
+    async def test_handler_called_after_the_middleware_returned(self, bot: MockedBot):
+        """A 3.x handler(...) awaited in a task after the middleware returns continues downstream."""
+        log: list[str] = []
+        tasks: list[asyncio.Task[Any]] = []
+        dp = Dispatcher()
+
+        async def background(handler, event, data):
+            log.append("background")
+            tasks.append(asyncio.create_task(handler(event, data)))
+
+        with pytest.warns(DeprecationWarning):
+            dp.message.outer_middleware(background)
+        dp.message.middleware(Log(log, "inner"))
+
+        @dp.message()
+        async def handler(message: Message) -> None:
+            log.append("handler")
+
+        await dp.feed_update(bot, message_update())
+        await asyncio.gather(*tasks)
+        assert log == ["background", "inner", "handler"]

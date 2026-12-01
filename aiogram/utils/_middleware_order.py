@@ -7,6 +7,7 @@ Stdlib only: the session manager imports it, so it must not import the dispatche
 from __future__ import annotations
 
 import inspect
+import sys
 from typing import Any, NamedTuple
 
 #: A middleware to place next to: a class (its first registered instance) or a registered object
@@ -35,8 +36,14 @@ def required_positional(middleware: Any) -> int | None:
     ``None`` when the signature is unknown or takes ``*args`` (a wrapper without
     ``functools.wraps``).
     """
+    kwargs: dict[str, Any] = {}
+    if sys.version_info >= (3, 14):
+        import annotationlib  # noqa: PLC0415
+
+        # Only the parameter kinds are read: never evaluate deferred annotations (PEP 649)
+        kwargs["annotation_format"] = annotationlib.Format.FORWARDREF
     try:
-        parameters = inspect.signature(middleware).parameters.values()
+        parameters = inspect.signature(middleware, **kwargs).parameters.values()
     except (TypeError, ValueError):
         return None
     if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in parameters):

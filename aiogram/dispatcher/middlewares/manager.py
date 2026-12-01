@@ -38,12 +38,14 @@ class _LegacyMiddleware:
     async def __call__(self, ctx: MiddlewareContext[Any, Any]) -> Any:
         # Each handler call runs on its own fork of the context, as each 3.x partial was its own
         # call: concurrent calls each run the rest of the chain, and a replaced event or data does
-        # not outlive its call.
-        return await self.middleware(functools.partial(_fork_next, ctx), ctx.event, ctx.data)
+        # not outlive its call. The position is taken now: next() resets it when this returns, and
+        # a handler awaited later (in a task) still continues past this middleware.
+        handler = functools.partial(_fork_next, ctx, ctx._index)
+        return await self.middleware(handler, ctx.event, ctx.data)
 
 
-async def _fork_next(ctx: MiddlewareContext[Any, Any], event: Any, data: Any) -> Any:
-    return await ctx._fork(event, data).next()
+async def _fork_next(ctx: MiddlewareContext[Any, Any], index: int, event: Any, data: Any) -> Any:
+    return await ctx._fork(index, event, data).next()
 
 
 def adapt_middleware(middleware: Any, stacklevel: int) -> MiddlewareCall:

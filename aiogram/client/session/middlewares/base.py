@@ -41,9 +41,9 @@ class RequestContext(Generic[TelegramType]):
         self._index = 0
 
     def _fork(
-        self, bot: Bot, method: TelegramMethod[TelegramType]
+        self, index: int, bot: Bot, method: TelegramMethod[TelegramType]
     ) -> RequestContext[TelegramType]:
-        """A copy at the same chain position, for one call of a 3.x ``make_request``."""
+        """A copy at chain position ``index``, for one call of a 3.x ``make_request``."""
         fork = object.__new__(RequestContext)
         fork.bot = bot
         fork.method = method
@@ -51,7 +51,7 @@ class RequestContext(Generic[TelegramType]):
         fork.attempt = self.attempt
         fork._session = self._session
         fork._chain = self._chain
-        fork._index = self._index
+        fork._index = index
         return fork
 
     async def next(self) -> TelegramType:
