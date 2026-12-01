@@ -250,10 +250,15 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   inline or thread from `Dispatcher.sync_filters` and the `inline()` / `blocking()` marker (`aiogram/filters/execution.py`).
   Only filters registered on a handler or observer are compiled: a sync filter nested in `and_f` / `or_f` / `invert_f`
   still goes through `FilterObject.call` (a thread unless marked `inline()`). The D36 overwrite warning dedupes on the
-  `FilterObject` (`warned_keys`), not on the `Step`, because the table is rebuilt per update until E-03.
-- Dispatch on dev-4.x: `Dispatcher.feed_update` compiles a `DispatchTable` per call (E-03 caches it). A router's
-  outer middlewares for an event type run only if its subtree has a handler for that type (D111): a test that puts
-  an outer middleware on a router also registers a handler there.
+  `FilterObject` (`warned_keys`), not on the `Step`, because every recompile builds new `Step`s.
+- Routing snapshot (E-03, `aiogram/dispatcher/snapshot.py`): `feed_update` reuses the `DispatchTable` cached in
+  `dp._snapshot` until the process-wide topology epoch moves. A new routing-relevant mutable attribute on a router or
+  dispatcher is an `EpochList` / `EpochDict` or calls `touch(owner)` after it changes, or the cache goes stale
+  silently; add it to `mutations()` in `tests/test_dispatcher/test_snapshot.py`. A test that builds a
+  `SnapshotHolder` closes it (the `holders` fixture), or later mutations in the same process warn.
+  Another plan's per-snapshot data goes through `register_snapshot_capture(name, fn(dp, table))` (`captures[name]`).
+- Dispatch on dev-4.x: a router's outer middlewares for an event type run only if its subtree has a handler for that
+  type (D111): a test that puts an outer middleware on a router also registers a handler there.
 - Router graph on dev-4.x (E-04): a router may have several parents, so code that walks up the tree reads the
   compiled path (`RouterFrame.parent`), never `parent_router` / `chain_head`, which raise for a shared router.
   `data["handler"]` is a per-path copy of the registered `HandlerObject` (router flags merged): compare
