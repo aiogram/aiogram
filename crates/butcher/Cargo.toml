@@ -17,10 +17,9 @@ ureq.workspace = true
 sha2.workspace = true
 tar.workspace = true
 flate2.workspace = true
-
-[dev-dependencies]
-# tests only: the adapter emits regex strings and never compiles them
+# the HTML adapter (C-03); the errors adapter only emits regex strings
 regex.workspace = true
+scraper.workspace = true
 
 [lints]
 workspace = true
