@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from aiogram.dispatcher.middlewares.manager import MiddlewareManager
@@ -28,7 +28,7 @@ class TelegramEventObserver:
         self.router: Router = router
         self.event_name: str = event_name
 
-        self.handlers: list[HandlerObject] = EpochList(router)
+        self._handlers: list[HandlerObject] = EpochList(router)
 
         self.middleware = MiddlewareManager(router)
         self.outer_middleware = MiddlewareManager(router)
@@ -36,6 +36,16 @@ class TelegramEventObserver:
         # Re-used filters check method from already implemented handler object
         # with dummy callback which never will be used
         self._handler = HandlerObject(callback=lambda: True, filters=[])
+
+    @property
+    def handlers(self) -> list[HandlerObject]:
+        """Registered handlers; a change applies to the next compiled routing snapshot."""
+        return self._handlers
+
+    @handlers.setter
+    def handlers(self, value: Iterable[HandlerObject]) -> None:
+        self._handlers = EpochList(self.router, value)
+        touch(self.router)
 
     def filter(self, *filters: CallbackType) -> None:
         """

@@ -45,7 +45,7 @@ class Router:
 
         # Weak: a parent owns its children, so a router never keeps a retired dispatcher alive
         self._parent_routers: tuple[weakref.ref[Router], ...] = ()
-        self.sub_routers: list[Router] = EpochList(self)
+        self._sub_routers: list[Router] = EpochList(self)
 
         # Observers
         self.message = TelegramEventObserver(router=self, event_name="message")
@@ -148,6 +148,16 @@ class Router:
             "shared_widget_query": self.shared_widget_query,
             "error": self.errors,
         }
+
+    @property
+    def sub_routers(self) -> list[Router]:
+        """Included routers, in inclusion order (use :meth:`include_router` to add one)."""
+        return self._sub_routers
+
+    @sub_routers.setter
+    def sub_routers(self, value: Iterable[Router]) -> None:
+        self._sub_routers = EpochList(self, value)
+        touch(self)
 
     @property
     def flags(self) -> dict[str, Any]:

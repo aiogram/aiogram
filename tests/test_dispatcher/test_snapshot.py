@@ -378,11 +378,6 @@ class TestCaptures:
         assert table.captures["test"] == "value"
         assert seen == [(dp, frozenset({dp}))]
 
-    def test_duplicate_name_raises(self, captures: dict[str, Any]):
-        register_snapshot_capture("test", lambda dp, table: None)
-        with pytest.raises(ValueError, match="'test' is already registered"):
-            register_snapshot_capture("test", lambda dp, table: None)
-
     def test_raising_capture_fails_the_compile(self, captures: dict[str, Any]):
         def capture(dp: Dispatcher, table: Any) -> None:
             raise LookupError("boom")
@@ -427,3 +422,94 @@ class TestScenes:
         registry = SceneRegistry(dp)
 
         assert list(dp._compiled().captures["scenes"]) == [registry]
+
+
+class TestReviewFixes:
+    async def test_world_deepcopy_after_feed(self, bot: MockedBot):
+        dp = Dispatcher()
+        dp.message.register(recorder([], "h"))
+        await dp.feed_update(bot, update())
+
+        clone = copy.deepcopy(dp)
+
+        assert clone._snapshot is None
+        assert dp._snapshot is not None
+        assert await clone.feed_update(bot, update()) == "h"
+
+    async def test_replaced_handlers_keep_tracking(self, bot: MockedBot):
+        dp = Dispatcher()
+        dp.message.register(recorder([], "old"))
+        assert await dp.feed_update(bot, update()) == "old"
+
+        dp.message.handlers = []
+        assert isinstance(dp.message.handlers, EpochList)
+        assert await dp.feed_update(bot, update()) is UNHANDLED
+
+        dp.message.register(recorder([], "new"))
+        assert await dp.feed_update(bot, update()) == "new"
+
+    async def test_replaced_sub_routers_keep_tracking(self, bot: MockedBot):
+        dp, old, new = Dispatcher(), Router(), Router()
+        old.message.register(recorder([], "old"))
+        new.message.register(recorder([], "new"))
+        dp.include_router(old)
+        assert await dp.feed_update(bot, update()) == "old"
+
+        dp.sub_routers = []
+        assert isinstance(dp.sub_routers, EpochList)
+        assert await dp.feed_update(bot, update()) is UNHANDLED
+
+        dp.include_router(new)
+        assert await dp.feed_update(bot, update()) == "new"
+
+    def test_no_op_dict_calls_do_not_bump(self):
+        dp = Dispatcher(x=1)
+        before = snapshot.epoch()
+        dp.workflow_data.setdefault("x", 2)
+        dp.workflow_data.pop("missing", None)
+        assert snapshot.epoch() == before
+        dp.workflow_data.setdefault("y", 2)
+        dp.workflow_data.pop("y")
+        assert snapshot.epoch() == before + 2
+
+    def test_reregistering_the_same_capture_replaces_it(self, captures: dict[str, Any]):
+        # A module imported twice (reload, --cov of one module) registers a new function object
+        def make(value: str) -> Callable[[Dispatcher, Any], str]:
+            def capture(dp: Dispatcher, table: Any) -> str:
+                return value
+
+            return capture
+
+        register_snapshot_capture("test", make("old"))
+        register_snapshot_capture("test", make("new"))
+
+        assert Dispatcher()._compiled().captures["test"] == "new"
+
+    def test_reregistering_another_capture_under_a_taken_name_raises(
+        self, captures: dict[str, Any]
+    ):
+        def first(dp: Dispatcher, table: Any) -> None: ...
+
+        register_snapshot_capture("test", first)
+        register_snapshot_capture("test", first)
+        with pytest.raises(ValueError, match="already registered"):
+            register_snapshot_capture("test", lambda dp, table: None)
+
+    def test_refresh_recompiles_when_a_mutation_raced_it(
+        self, holders: list[SnapshotHolder], monkeypatch: pytest.MonkeyPatch
+    ):
+        dp = Dispatcher()
+        stale = dp._compiled()
+        compiled = dp._compiled
+
+        def racing() -> Any:
+            table = compiled()
+            if table is stale:  # a mutation lands after the compile, before registration
+                dp.message.register(recorder([], "late"))
+            return table
+
+        monkeypatch.setattr(dp, "_compiled", racing)
+        holder = hold(holders, dp)
+
+        assert holder.current is not stale
+        assert "message" in holder.current.by_event

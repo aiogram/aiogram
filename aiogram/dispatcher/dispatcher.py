@@ -179,6 +179,7 @@ class Dispatcher(Router):
 
     @workflow_data.setter
     def workflow_data(self, value: Mapping[str, Any]) -> None:
+        # A copy: later changes to ``value`` itself are not seen (they could not bump the epoch)
         self._workflow_data = EpochDict(self, value)
         touch(self)
 
@@ -224,6 +225,13 @@ class Dispatcher(Router):
                 self, on_handler_result=self._handler_result_hook
             )
         return table
+
+    def __getstate__(self) -> dict[str, Any]:
+        # The cached snapshot is derived (and holds mapping proxies, which do not copy): a copy
+        # compiles its own (aiogram.test deep-copies worlds)
+        state = self.__dict__.copy()
+        state["_snapshot"] = None
+        return state
 
     def __getitem__(self, item: str) -> Any:
         return self.workflow_data[item]

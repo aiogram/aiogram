@@ -83,13 +83,20 @@ def register_snapshot_capture(name: str, capture: Capture) -> None:
     Run ``capture(dispatcher, table)`` at every snapshot compile; the result is ``captures[name]``.
 
     ``table`` is the compiled routing part (its ``captures`` still empty). An exception from
-    ``capture`` fails the compile. Raises :class:`ValueError` when ``name`` is taken.
+    ``capture`` fails the compile. Raises :class:`ValueError` when ``name`` is taken by another
+    function; the same function (module and qualified name) replaces it, so a module imported
+    twice can register again.
     """
     with _lock:
-        if name in _captures:
+        taken = _captures.get(name)
+        if taken is not None and _function_key(taken) != _function_key(capture):
             msg = f"Snapshot capture {name!r} is already registered"
             raise ValueError(msg)
         _captures[name] = capture
+
+
+def _function_key(function: Callable[..., Any]) -> tuple[str, str]:
+    return getattr(function, "__module__", ""), getattr(function, "__qualname__", repr(function))
 
 
 def _run_captures(dispatcher: Dispatcher, table: DispatchTable) -> dict[str, Any]:
@@ -129,6 +136,22 @@ def _bumping(method: Callable[..., Any]) -> Callable[..., Any]:
     return wrapper
 
 
+def _dict_setdefault(self: EpochDict[Any, Any], key: Any, default: Any = None) -> Any:
+    if key in self:
+        return self[key]
+    result = dict.setdefault(self, key, default)
+    touch(self._owner)
+    return result
+
+
+def _dict_pop(self: EpochDict[Any, Any], key: Any, *default: Any) -> Any:
+    if default and key not in self:
+        return default[0]  # no change: no bump, so a per-update pop(key, None) never recompiles
+    result = dict.pop(self, key, *default)
+    touch(self._owner)
+    return result
+
+
 # Set after the class body, so the types stay list's / dict's for mypy
 for _cls, _names in (
     (
@@ -141,13 +164,14 @@ for _cls, _names in (
     (
         EpochDict,
         (
-            "__setitem__", "__delitem__", "pop", "popitem", "clear", "update", "setdefault",
-            "__ior__",
+            "__setitem__", "__delitem__", "popitem", "clear", "update", "__ior__",
         ),
     ),
 ):  # fmt: skip
     for _name in _names:
         setattr(_cls, _name, _bumping(getattr(_cls.__mro__[1], _name)))
+EpochDict.setdefault = _dict_setdefault  # type: ignore[method-assign,assignment]
+EpochDict.pop = _dict_pop  # type: ignore[method-assign,assignment]
 
 
 class SnapshotHolder:
@@ -171,6 +195,11 @@ class SnapshotHolder:
             self.current = snapshot
             self._warned = set()
             _holders.add(self)
+            raced = snapshot.epoch != _epoch
+        if raced:
+            # A mutation landed before this holder was registered, so it could not warn: compile
+            # once more; any later mutation finds the holder registered and warns
+            snapshot = self.current = self.dispatcher._compiled()
         return snapshot
 
     def close(self) -> None:
