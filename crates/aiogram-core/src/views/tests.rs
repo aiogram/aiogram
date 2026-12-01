@@ -128,6 +128,7 @@ mod canon_paths {
             });
             assert!((MODEL.wrap)(py, doc, None).is_err());
             assert!((MODEL.view)(&py.None().into_bound(py)).is_none());
+            assert!((MODEL.rebind)(&py.None().into_bound(py), None).is_err());
         });
     }
 }

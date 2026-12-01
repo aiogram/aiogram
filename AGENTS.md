@@ -394,6 +394,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     generated once from the tables and are maintained by hand; `make stubtest` compares the two.
   - The classes claim `aiogram.types` (PD-03), where 3.x pydantic classes still live, so pickling a class by
     reference fails: `__reduce__` goes through `aiogram._core.views._load` until C-18 / I-17 wire them.
+- Bound views (B-07, D103): `TelegramObject.as_(bot)` builds a new view through the `Model.rebind` vtable entry
+  (`ViewClass::rebind`, hand-written for `Update`): same `Node`, empty cache, the new bot; the object itself when
+  `bot is obj.bot`. A path that builds an instance of a view class (B-08's subclass instantiation) covers `rebind`
+  too, or `as_` drops the class. The R02 gate test name is pinned in `gate.toml`.
 - Type helpers (D11, B-10): `views/types/<type>_ext.rs`, one `#[pymethods] impl Py<Type>` block each
   (pyo3 `multiple-pymethods`), with a sibling `<type>_ext.pyi` class stub whose body is copied verbatim into
   `aiogram/_core/views.pyi` (`tests/test_core/test_views_ext.py` checks it; C-14 automates the merge). A helper
