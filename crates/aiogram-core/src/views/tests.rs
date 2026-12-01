@@ -75,6 +75,13 @@ mod canon_paths {
         Err(PyRuntimeError::new_err("test model"))
     }
 
+    fn rebind<'py>(
+        _: &Bound<'py, PyAny>,
+        _: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        Err(PyRuntimeError::new_err("test model"))
+    }
+
     fn view<'a>(_: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
         None
     }
@@ -86,6 +93,7 @@ mod canon_paths {
         consts: &[],
         decode,
         wrap,
+        rebind,
         view,
     };
 
