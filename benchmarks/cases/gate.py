@@ -137,6 +137,8 @@ def setup_for(workload: dict[str, Any]) -> Callable[[Ctx], Any]:  # noqa: C901, 
         if metric == "shortcut":
             (decode,) = hooks(ctx, "decode_bound")
             message = decode(ctx.bytes(workload["inputs"][-1]["id"])).message
+            if not hasattr(message, "answer"):  # B-07 brings `decode_bound`, B-09 the shortcut
+                raise Missing("shortcut: message.answer is B-09")
             return lambda: message.answer(text="hi")
         if metric == "subclass":
             (subclass_decoder,) = hooks(ctx, "subclass_decoder")

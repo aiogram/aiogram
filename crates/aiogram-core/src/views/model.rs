@@ -43,6 +43,8 @@ pub(crate) struct Model {
     pub(crate) consts: &'static [(u16, &'static str)],
     pub(crate) decode: fn(&[u8]) -> DecodeResult<Root>,
     pub(crate) wrap: Wrap,
+    /// a new view of the same object with another bot (B-07, D103)
+    pub(crate) rebind: Rebind,
     pub(crate) view: for<'a, 'py> fn(&'a Bound<'py, PyAny>) -> Option<&'a dyn AnyView>,
     /// the view class itself
     pub(crate) class: for<'py> fn(Python<'py>) -> Bound<'py, PyType>,
@@ -57,6 +59,10 @@ pub(crate) type Wrap = for<'py> fn(
     Option<Bound<'py, PyAny>>,
     Option<&Bound<'py, PyType>>,
 ) -> PyResult<Bound<'py, PyAny>>;
+
+/// Builds a new view of `obj`'s data with a bot: same class, same node, an empty cache.
+pub(crate) type Rebind =
+    for<'py> fn(&Bound<'py, PyAny>, Option<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>>;
 
 /// What an `Object` / `Array` field holds.
 pub(crate) enum Kid {
@@ -206,6 +212,20 @@ pub(crate) trait ViewClass:
     ) -> PyResult<Bound<'py, PyAny>> {
         let view = Self::root_view(doc, bot)?;
         instantiate(py, init(Self::make(view)), Self::model(), ty)
+    }
+
+    fn rebind<'py>(
+        obj: &Bound<'py, PyAny>,
+        bot: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let node = obj.cast::<Self>()?.get().view().node.clone();
+        // the receiver's class, a subclass included (B-08)
+        instantiate(
+            obj.py(),
+            init(Self::make(View::new(node, bot))),
+            Self::model(),
+            Some(&obj.get_type()),
+        )
     }
 
     fn erased<'a>(obj: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
@@ -527,6 +547,30 @@ impl TelegramObject {
             seed(py, model, new, &doc, bot.as_ref(), seeds)?;
         }
         Ok(obj)
+    }
+
+    /// The bot this view is bound to, else `None`; its children carry the same one (D103).
+    #[getter]
+    fn bot<'py>(slf: &Bound<'py, Self>) -> PyResult<Option<Bound<'py, PyAny>>> {
+        Ok(state_or_err(slf.as_any())?.1.bot(slf.py()))
+    }
+
+    /// A view of the same data bound to `bot` (`None`: unbound), with its own cache (D103):
+    /// O(1), and neither view redirects the other. The object itself when `bot` is its bot.
+    fn as_<'py>(
+        slf: &Bound<'py, Self>,
+        bot: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let (model, view) = state_or_err(slf.as_any())?;
+        let same = match (view.bot(slf.py()), &bot) {
+            (None, None) => true,
+            (Some(own), Some(bot)) => own.is(bot),
+            _ => false,
+        };
+        if same {
+            return Ok(slf.clone().into_any());
+        }
+        (model.rebind)(slf.as_any(), bot)
     }
 
     /// Values are immutable: a copy is the object itself, bot included (`__reduce__` would

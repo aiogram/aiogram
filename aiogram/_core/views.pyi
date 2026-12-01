@@ -53,6 +53,12 @@ class TelegramObject:
         """Validates a wire-shaped ``dict`` (``from`` or ``from_user``)."""
     def replace(self, **changes: Any) -> Self:
         """A validated copy with ``changes``; ``None`` unsets a field; same bot (D108)."""
+    @property
+    def bot(self) -> Any:
+        """The bot this view is bound to, else ``None``; its children carry the same one."""
+    def as_(self, bot: Any) -> Self:
+        """A view of the same data bound to ``bot`` (``None``: unbound), with its own cache
+        (D103). The object itself when ``bot`` is already its bot."""
     def __replace__(self, **changes: Any) -> Self: ...
     def __copy__(self) -> Self:
         """Values are immutable: a copy is the object itself, bot included. A subclass instance

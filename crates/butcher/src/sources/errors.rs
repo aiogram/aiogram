@@ -96,6 +96,7 @@ pub fn from_str(text: &str, path: &Path) -> Result<Parsed, Error> {
         api_date: None,
         sources: vec![Source::Errors],
         html_only: false,
+        preview: false,
     };
     let ir = Ir {
         header,

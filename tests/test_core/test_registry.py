@@ -459,3 +459,18 @@ def test_copy_propagates_a_failing_setstate_lookup():
     odd.tag = 1
     with pytest.raises(LookupError, match="__setstate__"):
         copy.copy(odd)
+
+
+def test_as_keeps_the_subclass():
+    class MyUpdate(views.Update):
+        pass
+
+    registry.register(views.Update, MyUpdate)
+    registry.register(views.Message, PlainMessage)
+    bot = Bot()
+    update = decode_update(REALISTIC)
+    bound = update.as_(bot)
+    assert type(bound) is MyUpdate
+    assert type(bound.message) is PlainMessage
+    assert type(bound.message.as_(None)) is PlainMessage
+    assert type(MyMessage.from_dict(message_json()).as_(bot)) is MyMessage

@@ -76,6 +76,13 @@ mod canon_paths {
         Err(PyRuntimeError::new_err("test model"))
     }
 
+    fn rebind<'py>(
+        _: &Bound<'py, PyAny>,
+        _: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        Err(PyRuntimeError::new_err("test model"))
+    }
+
     fn view<'a>(_: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
         None
     }
@@ -87,6 +94,7 @@ mod canon_paths {
         consts: &[],
         decode,
         wrap,
+        rebind,
         view,
         class: <pyo3::types::PyDict as pyo3::PyTypeInfo>::type_object,
         sub: Model::unregistered(),
@@ -126,6 +134,7 @@ mod canon_paths {
             // a const fn only ever runs in `static` initialisers otherwise
             assert!(Model::unregistered().into_inner().is_null());
             assert!((MODEL.view)(&py.None().into_bound(py)).is_none());
+            assert!((MODEL.rebind)(&py.None().into_bound(py), None).is_err());
         });
     }
 }

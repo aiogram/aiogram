@@ -1,6 +1,6 @@
 import functools
 from collections.abc import Callable, Sequence
-from typing import Any, overload
+from typing import TYPE_CHECKING, Any, overload
 
 from aiogram.dispatcher.event.bases import (
     MiddlewareEventType,
@@ -8,12 +8,17 @@ from aiogram.dispatcher.event.bases import (
     NextMiddlewareType,
 )
 from aiogram.dispatcher.event.handler import CallbackType
+from aiogram.dispatcher.snapshot import EpochList
 from aiogram.types import TelegramObject
+
+if TYPE_CHECKING:
+    from aiogram.dispatcher.router import Router
 
 
 class MiddlewareManager(Sequence[MiddlewareType[TelegramObject]]):
-    def __init__(self) -> None:
-        self._middlewares: list[MiddlewareType[TelegramObject]] = []
+    def __init__(self, router: "Router | None" = None) -> None:
+        """:param router: the router whose routing snapshot a change invalidates"""
+        self._middlewares: list[MiddlewareType[TelegramObject]] = EpochList(router)
 
     def register(
         self,

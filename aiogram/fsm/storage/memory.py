@@ -49,6 +49,8 @@ class MemoryStorage(BaseStorage):
         when the bot restarts
     """
 
+    stores_objects = True
+
     def __init__(self) -> None:
         self.storage: dict[StorageKey, MemoryStorageRecord] = {}
         # ponytail: one global lock (PD-21); shard it if contention is ever measured

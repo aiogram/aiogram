@@ -103,6 +103,7 @@ macro_rules! view {
             consts: &[$($consts)*],
             decode: <$class as $crate::views::model::ViewClass>::decode_root,
             wrap: <$class as $crate::views::model::ViewClass>::wrap_root,
+            rebind: <$class as $crate::views::model::ViewClass>::rebind,
             view: <$class as $crate::views::model::ViewClass>::erased,
             class: <$class as pyo3::PyTypeInfo>::type_object,
             sub: $crate::views::model::Model::unregistered(),

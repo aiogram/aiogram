@@ -63,6 +63,7 @@ pub(crate) static UPDATE_MODEL: Model = Model {
     consts: &[],
     decode: decode_root,
     wrap: wrap_root,
+    rebind,
     view: erased,
     class: <PyUpdate as pyo3::PyTypeInfo>::type_object,
     sub: Model::unregistered(),
@@ -79,6 +80,15 @@ fn wrap_root<'py>(
     ty: Option<&Bound<'py, PyType>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     instantiate(py, init(PyUpdate::from_doc(doc, bot)), &UPDATE_MODEL, ty)
+}
+
+/// A new view of the same document (a failed update stays failed) with `bot`.
+fn rebind<'py>(
+    obj: &Bound<'py, PyAny>,
+    bot: Option<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let doc = Arc::clone(obj.cast::<PyUpdate>()?.get().doc());
+    wrap_root(obj.py(), doc, bot, Some(&obj.get_type()))
 }
 
 fn erased<'a>(obj: &'a Bound<'_, PyAny>) -> Option<&'a dyn AnyView> {
