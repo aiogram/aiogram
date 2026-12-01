@@ -71,6 +71,7 @@ mod canon_paths {
         _: Python<'py>,
         _: std::sync::Arc<Doc>,
         _: Option<Bound<'py, PyAny>>,
+        _: Option<&Bound<'py, pyo3::types::PyType>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         Err(PyRuntimeError::new_err("test model"))
     }
@@ -95,6 +96,8 @@ mod canon_paths {
         wrap,
         rebind,
         view,
+        class: <pyo3::types::PyDict as pyo3::PyTypeInfo>::type_object,
+        sub: Model::unregistered(),
     };
 
     fn canon(data: &[u8]) -> String {
@@ -126,7 +129,10 @@ mod canon_paths {
                 root: Root::Value(Box::new(())),
                 canonical: true,
             });
-            assert!((MODEL.wrap)(py, doc, None).is_err());
+            assert!((MODEL.wrap)(py, doc, None, None).is_err());
+            assert!((MODEL.class)(py).is(py.get_type::<pyo3::types::PyDict>()));
+            // a const fn only ever runs in `static` initialisers otherwise
+            assert!(Model::unregistered().into_inner().is_null());
             assert!((MODEL.view)(&py.None().into_bound(py)).is_none());
             assert!((MODEL.rebind)(&py.None().into_bound(py), None).is_err());
         });

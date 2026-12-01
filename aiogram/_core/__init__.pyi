@@ -7,9 +7,10 @@ from typing import TypedDict, type_check_only
 
 from . import conv as conv
 from . import decode as decode
+from . import registry as registry
 from . import views as views
 
-__all__ = ["__version__", "build_info", "conv", "decode", "views"]
+__all__ = ["__version__", "build_info", "conv", "decode", "registry", "views"]
 
 __version__: str
 

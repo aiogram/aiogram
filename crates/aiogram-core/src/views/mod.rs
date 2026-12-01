@@ -10,7 +10,8 @@
 //! - [`canon`], [`encode`]: canonical bytes, and Python values → JSON;
 //! - [`routing`]: `Update.routing_keys()` (13 B14);
 //! - [`error`]: `UpdateDecodeError` (10 Layer 2);
-//! - [`html`]: `html.escape` and the minimal HTML unparse of the `*_ext.rs` helpers (B-10).
+//! - [`html`]: `html.escape` and the minimal HTML unparse of the `*_ext.rs` helpers (B-10);
+//! - [`registry`]: `aiogram._core.registry`, the registered subclasses (B-08).
 //!
 //! Not wired into `aiogram.types` (PD-03): the classes only claim that module.
 
@@ -23,6 +24,7 @@ mod error;
 mod html;
 mod model;
 mod node;
+pub(crate) mod registry;
 mod routing;
 #[cfg(test)]
 mod tests;
@@ -37,6 +39,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<model::TelegramObject>()?;
     m.add_function(wrap_pyfunction!(model::_load, m)?)?;
     m.add_class::<PyUpdate>()?;
+    m.add_class::<PyMaybeInaccessibleMessage>()?;
+    m.add_class::<PyMessageOrigin>()?;
     m.add_class::<PyMessage>()?;
     m.add_class::<PyUser>()?;
     m.add_class::<PyChat>()?;

@@ -14,7 +14,7 @@ use super::user::USER_MODEL;
 use crate::views::model::Kid;
 use pyo3::prelude::*;
 
-use super::inaccessible_message::maybe_inaccessible;
+use super::inaccessible_message::{PyMaybeInaccessibleMessage, maybe_inaccessible};
 use super::message_origin::message_origin;
 use super::{
     PyChat, PyInlineKeyboardMarkup, PyLinkPreviewOptions, PyMessageEntity, PyPhotoSize,
@@ -27,6 +27,7 @@ use crate::views::convert;
 view!(
     PyMessage(Message, MESSAGE, 2),
     "Message",
+    extends = PyMaybeInaccessibleMessage,
     model = MESSAGE_MODEL,
     kids = [
         (F::CHAT, Kid::Obj(&CHAT_MODEL)),

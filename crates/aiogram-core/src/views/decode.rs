@@ -8,8 +8,8 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
 use super::error::UpdateDecodeError;
-use super::model::init;
-use super::types::PyUpdate;
+use super::model::{init, instantiate};
+use super::types::{PyUpdate, UPDATE_MODEL};
 use crate::decode::{self, Options, Response};
 use crate::generated::types::Update;
 
@@ -25,9 +25,9 @@ fn decode_update<'py>(
     py: Python<'py>,
     raw: &[u8],
     bot: Option<Bound<'py, PyAny>>,
-) -> PyResult<Bound<'py, PyUpdate>> {
+) -> PyResult<Bound<'py, PyAny>> {
     let item = decode::decode_update::<Update>(Arc::from(raw), Options::default()).value;
-    Bound::new(py, init(PyUpdate::new(item, bot)))
+    instantiate(py, init(PyUpdate::new(item, bot)), &UPDATE_MODEL, None)
 }
 
 /// A `getUpdates` response body: one `Update` per element, each isolated (10 Layer 2).
@@ -62,7 +62,14 @@ fn decode_updates_response<'py>(
     let updates = items
         .into_vec()
         .into_iter()
-        .map(|item| Bound::new(py, init(PyUpdate::new(item, bot.clone()))))
+        .map(|item| {
+            instantiate(
+                py,
+                init(PyUpdate::new(item, bot.clone())),
+                &UPDATE_MODEL,
+                None,
+            )
+        })
         .collect::<PyResult<Vec<_>>>()?;
     PyTuple::new(py, updates)
 }

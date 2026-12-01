@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyTuple};
-use pyo3::{PyClass, PyTraverseError, PyVisit, ffi};
+use pyo3::{PyTraverseError, PyVisit, ffi};
 
 use super::convert;
-use super::model::{TelegramObject, init};
+use super::model::{ViewClass, init, instantiate};
 use super::node::Node;
 use crate::decode::{Kind, Raw, Table, bit};
 
@@ -193,7 +193,7 @@ impl<T: Viewed> View<T> {
     }
 
     /// A child view of class `C`, built from `make`.
-    pub(crate) fn obj<'py, U: Viewed, C: PyClass<BaseType = TelegramObject>>(
+    pub(crate) fn obj<'py, U: Viewed, C: ViewClass<Data = U>>(
         &self,
         py: Python<'py>,
         id: u16,
@@ -209,7 +209,7 @@ impl<T: Viewed> View<T> {
     }
 
     /// A tuple of child views of class `C` (D106).
-    pub(crate) fn tuple<'py, U: Viewed, C: PyClass<BaseType = TelegramObject>>(
+    pub(crate) fn tuple<'py, U: Viewed, C: ViewClass<Data = U>>(
         &self,
         py: Python<'py>,
         id: u16,
@@ -224,16 +224,22 @@ impl<T: Viewed> View<T> {
         })
     }
 
-    pub(crate) fn wrap<'py, U: Viewed, C: PyClass<BaseType = TelegramObject>>(
+    pub(crate) fn wrap<'py, U: Viewed, C: ViewClass<Data = U>>(
         &self,
         py: Python<'py>,
         node: Node<U>,
         make: fn(View<U>) -> C,
     ) -> PyResult<Bound<'py, PyAny>> {
-        Ok(Bound::new(py, init(make(View::new(node, self.bot(py)))))?.into_any())
+        // the registered class, if any (`_core.registry`)
+        instantiate(
+            py,
+            init(make(View::new(node, self.bot(py)))),
+            C::model(),
+            None,
+        )
     }
 
-    pub(crate) fn wrap_all<'py, U: Viewed, C: PyClass<BaseType = TelegramObject>>(
+    pub(crate) fn wrap_all<'py, U: Viewed, C: ViewClass<Data = U>>(
         &self,
         py: Python<'py>,
         nodes: Vec<Node<U>>,
