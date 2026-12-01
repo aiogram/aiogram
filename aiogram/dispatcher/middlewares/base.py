@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any, Generic
 
 from typing_extensions import TypeVar
@@ -61,14 +61,18 @@ class MiddlewareContext(Generic[EventT, DataT]):
         fork._index = index
         return fork
 
-    async def next(self) -> Any:
+    def next(self) -> Coroutine[Any, Any, Any]:
         """
         Run the rest of the chain, then its terminal (the router body or the handler).
 
         May be called again after it returns (the rest of the chain runs again); concurrent
         calls on one context are not supported.
         """
-        index = self._index
+        # Not async: the position is taken at the call, so a next() awaited later (in a task,
+        # after this middleware returned) still continues past this middleware
+        return self._step(self._index)
+
+    async def _step(self, index: int) -> Any:
         chain = self._chain
         if index == len(chain):
             return await self._terminal(self.event, self.data)

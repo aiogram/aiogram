@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Coroutine
 from typing import TYPE_CHECKING, Any, Generic, Protocol
 
 from aiogram.methods.base import TelegramType
@@ -54,14 +55,18 @@ class RequestContext(Generic[TelegramType]):
         fork._index = index
         return fork
 
-    async def next(self) -> TelegramType:
+    def next(self) -> Coroutine[Any, Any, TelegramType]:
         """
         Run the rest of the chain, then the request itself.
 
         May be called again after it returns (a retry); concurrent calls on one context are
         not supported.
         """
-        index = self._index
+        # Not async: the position is taken at the call, so a next() awaited later (in a task,
+        # after this middleware returned) still continues past this middleware
+        return self._step(self._index)
+
+    async def _step(self, index: int) -> TelegramType:
         if index == len(self._chain):
             return await self._session.make_request(self.bot, self.method, timeout=self.timeout)
         self._index = index + 1

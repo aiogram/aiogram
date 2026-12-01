@@ -17,6 +17,8 @@ class ErrorsMiddleware(BaseMiddleware[TelegramObject, dict[str, Any]]):
         self.router = router
 
     async def __call__(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        # Taken before next(): an inner middleware may replace ctx.event / ctx.data
+        event, data = ctx.event, ctx.data
         try:
             return await ctx.next()
         except SkipHandler:  # pragma: no cover
@@ -24,8 +26,8 @@ class ErrorsMiddleware(BaseMiddleware[TelegramObject, dict[str, Any]]):
         except Exception as e:
             response = await self.router.propagate_event(
                 update_type="error",
-                event=ErrorEvent(update=cast(Update, ctx.event), exception=e),
-                **ctx.data,
+                event=ErrorEvent(update=cast(Update, event), exception=e),
+                **data,
             )
             if response is not UNHANDLED:
                 return response

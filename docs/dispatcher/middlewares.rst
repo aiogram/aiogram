@@ -100,6 +100,8 @@ Class-based
 -----------
 .. code-block:: python
 
+    from typing import Any
+
     from aiogram import BaseMiddleware
     from aiogram.dispatcher.middlewares.base import MiddlewareContext
     from aiogram.dispatcher.middlewares.data import MiddlewareData
@@ -179,7 +181,8 @@ middleware object. This is how a middleware goes between the built-in ones of
   and so are the observers and the routers.
 - Middlewares no anchor relates keep their registration order; without anchors the order is the
   registration order.
-- Iterating a manager (:code:`list(router.message.middleware)`) gives the execution order.
+- Iterating a manager (:code:`list(router.message.middleware)`) gives the execution order; it
+  resolves the anchors, so it raises the same :class:`ValueError` when one is missing.
 - The anchors are resolved when the routing table is compiled and when the dispatcher starts. An
   anchor that is not registered, or anchors that form a cycle, raise :class:`ValueError` naming
   the middleware, the anchor and the observer (:code:`... form a cycle: A -> B -> A`).

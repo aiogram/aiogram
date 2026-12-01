@@ -446,7 +446,7 @@ class Builder:
         middleware = make_middleware(spec, where, self)
         with warnings.catch_warnings():
             # the 3.x signature is the point of this side; 4.x runs it with AG4072
-            warnings.simplefilter("ignore", DeprecationWarning)
+            warnings.filterwarnings("ignore", "AG4072", DeprecationWarning)
             if outer:
                 observer.outer_middleware(middleware)
             else:

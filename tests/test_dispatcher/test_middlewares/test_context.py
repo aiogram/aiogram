@@ -530,3 +530,56 @@ class TestLegacyBackground:
         await dp.feed_update(bot, message_update())
         await asyncio.gather(*tasks)
         assert log == ["background", "inner", "handler"]
+
+
+class TestReviewFixes:
+    async def test_next_deferred_to_a_task_continues_downstream(self):
+        log: list[str] = []
+        tasks: list[asyncio.Task[Any]] = []
+
+        async def defer(ctx):
+            log.append("defer")
+            tasks.append(asyncio.create_task(ctx.next()))
+
+        async def terminal(event, data):
+            log.append("terminal")
+
+        await MiddlewareContext(None, {}, terminal, (defer,)).next()
+        await asyncio.gather(*tasks)
+        assert log == ["defer", "terminal"]
+
+    def test_bound_method_anchor(self):
+        class Holder:
+            async def middleware(self, ctx):
+                return await ctx.next()
+
+        holder = Holder()
+        manager = MiddlewareManager()
+        manager.register(holder.middleware)
+        other = Log([], "other")
+        manager.register(other, before=holder.middleware)
+        assert list(manager) == [other, holder.middleware]
+
+    async def test_errors_middleware_reports_the_update_scope(self, bot: MockedBot):
+        dp = Dispatcher()
+        seen: list[Any] = []
+
+        @dp.update.outer_middleware()
+        async def replace(ctx: MiddlewareContext) -> Any:
+            ctx.event = ctx.event.model_copy(update={"update_id": 999})
+            ctx.data = {**ctx.data, "replaced": True}
+            return await ctx.next()
+
+        original = message_update()
+
+        @dp.message()
+        async def handler(message: Message) -> None:
+            raise RuntimeError
+
+        @dp.errors()
+        async def on_error(event: Any, **data: Any) -> bool:
+            seen.append((event.update.update_id, "replaced" in data))
+            return True
+
+        assert await dp.feed_update(bot, original) is True
+        assert seen == [(1, False)]

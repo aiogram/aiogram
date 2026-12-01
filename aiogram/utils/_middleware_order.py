@@ -58,7 +58,8 @@ def find(entries: list[Entry], anchor: Anchor, skip: int) -> int | None:
         if isinstance(anchor, type):
             if isinstance(entry.middleware, anchor):
                 return index
-        elif entry.middleware is anchor:
+        elif entry.middleware is anchor or entry.middleware == anchor:
+            # == too: each access to obj.method creates a new (equal) bound method
             return index
     return None
 

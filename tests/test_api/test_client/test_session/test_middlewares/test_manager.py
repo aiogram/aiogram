@@ -307,3 +307,17 @@ class TestLegacy:
         with patch.object(bot.session, "make_request", record):
             await bot.send_message(chat_id=1, text="hi")
         assert sent == ["hi!", "hi!"]
+
+
+async def test_next_deferred_to_a_task_continues_downstream(bot: MockedBot):
+    tasks: list[asyncio.Task[object]] = []
+
+    async def defer(ctx):
+        tasks.append(asyncio.create_task(ctx.next()))
+        return ME
+
+    bot.session.middleware(defer)
+    with patch.object(bot.session, "make_request", AsyncMock(return_value=ME)) as request:
+        await bot.get_me()
+        await asyncio.gather(*tasks)
+    assert request.await_count == 1
