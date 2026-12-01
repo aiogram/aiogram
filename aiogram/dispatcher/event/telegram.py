@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from aiogram.dispatcher.middlewares.manager import MiddlewareManager
+from aiogram.dispatcher.snapshot import EpochList, touch
 from aiogram.filters.base import Filter
 from aiogram.filters.execution import _Marked
 
@@ -27,10 +28,10 @@ class TelegramEventObserver:
         self.router: Router = router
         self.event_name: str = event_name
 
-        self.handlers: list[HandlerObject] = []
+        self.handlers: list[HandlerObject] = EpochList(router)
 
-        self.middleware = MiddlewareManager()
-        self.outer_middleware = MiddlewareManager()
+        self.middleware = MiddlewareManager(router)
+        self.outer_middleware = MiddlewareManager(router)
 
         # Re-used filters check method from already implemented handler object
         # with dummy callback which never will be used
@@ -45,6 +46,7 @@ class TelegramEventObserver:
         if self._handler.filters is None:
             self._handler.filters = []
         self._handler.filters.extend([FilterObject(filter_) for filter_ in filters])
+        touch(self.router)
 
     def _resolve_middlewares(self) -> list[MiddlewareType[TelegramObject]]:
         middlewares: list[MiddlewareType[TelegramObject]] = []

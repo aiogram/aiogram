@@ -24,11 +24,13 @@ from aiogram.types.base import UNSET, UNSET_TYPE
 from aiogram.types.update import UpdateTypeLookupError
 from aiogram.utils.backoff import Backoff, BackoffConfig
 
+from . import snapshot
 from .event.bases import UNHANDLED, SkipHandler
 from .event.telegram import TelegramEventObserver
 from .middlewares.error import ErrorsMiddleware
 from .middlewares.user_context import UserContextMiddleware
 from .router import Router
+from .snapshot import EpochDict, EpochList, touch
 from .table import (
     DispatchTable,
     HandlerResultHook,
@@ -39,8 +41,12 @@ from .table import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from aiogram.client.bot import Bot
     from aiogram.methods.base import TelegramType
+
+    from .tracing import DispatchTracer
 
 DEFAULT_BACKOFF_CONFIG = BackoffConfig(min_delay=1.0, max_delay=5.0, factor=1.3, jitter=0.1)
 
@@ -88,7 +94,21 @@ class Dispatcher(Router):
             default) or :attr:`SyncFilterMode.THREAD`; ``inline()`` / ``blocking()`` override it
             per filter. A change applies from the next update
         :param kwargs: Other arguments, will be passed as keyword arguments to handlers
+            (:attr:`workflow_data`)
+
+        Routing changes (handlers, middlewares, routers, flags, :attr:`workflow_data`,
+        :attr:`tracers`, :attr:`param_resolvers`, :attr:`dependency_overrides`) apply to the next
+        :meth:`feed_update`; a running Runner sees them after ``runner.refresh()`` or a restart
+        (D114).
         """
+        # The compiled routing snapshot feed_update reuses while the topology epoch stands
+        self._snapshot: DispatchTable | None = None
+        self._handler_result_hook: HandlerResultHook | None = None
+        self._tracers: EpochList[DispatchTracer] = EpochList(self)
+        self._param_resolvers: EpochList[Any] = EpochList(self)
+        self._dependency_overrides: EpochDict[Callable[..., Any], Callable[..., Any]] = EpochDict(
+            self
+        )
         super().__init__(name=name, flags=flags)
 
         if storage and not isinstance(storage, BaseStorage):
@@ -127,16 +147,83 @@ class Dispatcher(Router):
         self.shutdown.register(self.fsm.close)
 
         self.sync_filters = SyncFilterMode(sync_filters)
-        self.workflow_data: dict[str, Any] = kwargs
+        self._workflow_data: EpochDict[str, Any] = EpochDict(self, kwargs)
         self._running_lock = Lock()
         self._stop_signal: Event | None = None
         self._stopped_signal: Event | None = None
         self._handle_update_tasks: set[asyncio.Task[Any]] = set()
-        # Called with each handler's return value inside its middleware scope (see table.py)
-        self._on_handler_result: HandlerResultHook | None = None
-        # A precompiled table feed_update uses instead of compiling one per update (benchmarks);
-        # it freezes workflow_data too. The routing snapshot lifecycle replaces it with a cache
-        self._table: DispatchTable | None = None
+
+    @property
+    def sync_filters(self) -> SyncFilterMode:
+        return self._sync_filters
+
+    @sync_filters.setter
+    def sync_filters(self, value: SyncFilterMode | str) -> None:
+        self._sync_filters = SyncFilterMode(value)
+        touch(self)
+
+    @property
+    def _on_handler_result(self) -> HandlerResultHook | None:
+        """Called with each handler's return value inside its middleware scope (see table.py)."""
+        return self._handler_result_hook
+
+    @_on_handler_result.setter
+    def _on_handler_result(self, value: HandlerResultHook | None) -> None:
+        self._handler_result_hook = value
+        touch(self)
+
+    @property
+    def workflow_data(self) -> dict[str, Any]:
+        """Keyword arguments handlers, filters and middlewares get (``Dispatcher(**kwargs)``)."""
+        return self._workflow_data
+
+    @workflow_data.setter
+    def workflow_data(self, value: Mapping[str, Any]) -> None:
+        self._workflow_data = EpochDict(self, value)
+        touch(self)
+
+    @property
+    def tracers(self) -> list[DispatchTracer]:
+        """Dispatch tracers (R23); the snapshot copies them at compile (PD-18)."""
+        return self._tracers
+
+    @tracers.setter
+    def tracers(self, value: Iterable[DispatchTracer]) -> None:
+        self._tracers = EpochList(self, value)
+        touch(self)
+
+    @property
+    def param_resolvers(self) -> list[Any]:
+        """Handler parameter resolvers (G-01); the snapshot copies them at compile (PD-18)."""
+        return self._param_resolvers
+
+    @param_resolvers.setter
+    def param_resolvers(self, value: Iterable[Any]) -> None:
+        self._param_resolvers = EpochList(self, value)
+        touch(self)
+
+    @property
+    def dependency_overrides(self) -> dict[Callable[..., Any], Callable[..., Any]]:
+        """Dependency overrides (G-02); the snapshot copies them at compile (PD-18)."""
+        return self._dependency_overrides
+
+    @dependency_overrides.setter
+    def dependency_overrides(self, value: Mapping[Callable[..., Any], Callable[..., Any]]) -> None:
+        self._dependency_overrides = EpochDict(self, value)
+        touch(self)
+
+    def _compiled(self) -> DispatchTable:
+        """
+        The routing snapshot of the current graph: cached, recompiled once the epoch has moved.
+
+        Two concurrent compiles may both run; the last one stored wins (both are equivalent).
+        """
+        table = self._snapshot
+        if table is None or table.epoch != snapshot._epoch:
+            table = self._snapshot = compile_table(
+                self, on_handler_result=self._handler_result_hook
+            )
+        return table
 
     def __getitem__(self, item: str) -> Any:
         return self.workflow_data[item]
@@ -206,9 +293,9 @@ class Dispatcher(Router):
                 update = Update.model_validate(update.model_dump(), context={"bot": bot})
 
             try:
-                table = self._table or compile_table(
-                    self, on_handler_result=self._on_handler_result
-                )
+                # The Runner branch (its SnapshotHolder) comes with E-13; a nested feed_update
+                # inside an update uses this cache too
+                table = self._compiled()
                 response = await execute(table, bot, update, kwargs)
                 handled = response is not UNHANDLED
                 return response
@@ -361,7 +448,7 @@ class Dispatcher(Router):
         :param kwargs:
         :return:
         """
-        table = compile_table(self, on_handler_result=self._on_handler_result)
+        table = self._compiled()
         return await route_update(table.by_event, update, kwargs)
 
     @classmethod

@@ -10,6 +10,7 @@ from .event.bases import UNHANDLED
 from .event.event import EventObserver
 from .event.telegram import TelegramEventObserver
 from .flags import normalize_flags
+from .snapshot import EpochDict, EpochList, touch
 from .table import check_graph, compile_plan, enter_frame
 
 if TYPE_CHECKING:
@@ -40,11 +41,11 @@ class Router:
         """
 
         self.name = name or hex(id(self))
-        self.flags: dict[str, Any] = normalize_flags(flags)
+        self._flags: EpochDict[str, Any] = EpochDict(self, normalize_flags(flags))
 
         # Weak: a parent owns its children, so a router never keeps a retired dispatcher alive
         self._parent_routers: tuple[weakref.ref[Router], ...] = ()
-        self.sub_routers: list[Router] = []
+        self.sub_routers: list[Router] = EpochList(self)
 
         # Observers
         self.message = TelegramEventObserver(router=self, event_name="message")
@@ -147,6 +148,16 @@ class Router:
             "shared_widget_query": self.shared_widget_query,
             "error": self.errors,
         }
+
+    @property
+    def flags(self) -> dict[str, Any]:
+        """Flags the handlers of this router and of its sub-routers inherit (see ``__init__``)."""
+        return self._flags
+
+    @flags.setter
+    def flags(self, value: Mapping[str, Any] | Iterable[Any] | None) -> None:
+        self._flags = EpochDict(self, normalize_flags(value))
+        touch(self)
 
     def __str__(self) -> str:
         return f"{type(self).__name__} {self.name!r}"
