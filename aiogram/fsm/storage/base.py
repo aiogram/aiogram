@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Final, Literal, overload
+from typing import Any, ClassVar, Final, Literal, overload
 
 from aiogram.fsm.state import State
 
@@ -161,6 +161,11 @@ class BaseStorage(ABC):
     application read-modify-write atomic: two callers can both read :code:`n=0` and
     both write :code:`n=1`.
     """
+
+    stores_objects: ClassVar[bool] = False
+    """Typed FSM data is stored as Python values (:code:`datetime`, nested models) instead of
+    JSON-shaped ones: true for :class:`~aiogram.fsm.storage.memory.MemoryStorage`, which never
+    serialises (F-09)."""
 
     @abstractmethod
     async def set_state(self, key: StorageKey, state: StateType = None) -> None:
