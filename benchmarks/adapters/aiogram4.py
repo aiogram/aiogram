@@ -110,8 +110,14 @@ async def _pass(ctx: Any) -> Any:
 
 
 # BENCH_MIDDLEWARE=3x registers the 3.x `(handler, event, data)` no-op instead, which 4.x runs
-# through its deprecation adapter (E-06 measures what that adapter costs)
-_MIDDLEWARE = _aiogram3._pass if os.environ.get("BENCH_MIDDLEWARE") == "3x" else _pass
+# through its deprecation adapter (E-06 measures what that adapter costs). A dev-4.x tree from
+# before E-06 has no MiddlewareContext and gets the 3.x no-op too.
+_HAS_CONTEXT = hasattr(
+    importlib.import_module("aiogram.dispatcher.middlewares.base"), "MiddlewareContext"
+)
+_MIDDLEWARE = (
+    _pass if _HAS_CONTEXT and os.environ.get("BENCH_MIDDLEWARE") != "3x" else _aiogram3._pass
+)
 
 
 def build_dispatch(
