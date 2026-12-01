@@ -5,6 +5,7 @@ import warnings
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar, overload
 
+from aiogram.dispatcher.snapshot import EpochList
 from aiogram.utils._middleware_order import Anchor, Entry, name, required_positional, resolve
 
 from .base import MiddlewareContext
@@ -98,12 +99,12 @@ class MiddlewareManager(Sequence[Any]):
 
     def __init__(self, router: Router | None = None, *, label: str = "") -> None:
         """
-        :param router: the router of the observer
+        :param router: the router whose routing snapshot a change invalidates
         :param label: names the manager in anchor errors (``"<router>.message outer"``)
         """
-        self._router = router  # the topology epoch (E-03) keys on it
         self._label = label
-        self._entries: list[Entry] = []
+        # register / unregister bump the topology epoch through the list (E-03)
+        self._entries: list[Entry] = EpochList(router)
         self._order: list[Entry] | None = []
         self._chain: tuple[MiddlewareCall, ...] | None = ()
 

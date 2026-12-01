@@ -5,8 +5,8 @@ Compiled routing table and its executor (internal).
 :func:`execute` runs one update through it. The middleware chains are built at compile (a tuple per
 chain, anchors resolved, E-06), so running a compiled table creates one
 :class:`~aiogram.dispatcher.middlewares.base.MiddlewareContext` per chain run and no
-``functools.partial`` chain or closure per router (until the routing
-snapshot cache lands, ``Dispatcher.feed_update`` compiles a table per update).
+``functools.partial`` chain or closure per router. The table is the routing snapshot (D114); its
+lifecycle (epoch cache, holders) is in :mod:`aiogram.dispatcher.snapshot`.
 
 Semantics are 3.x's (03 §3, R09), with one documented break (D111 / PD-19, breaking change 24): a
 router's outer middlewares for an event type run only when a router at or below it has a handler
@@ -27,6 +27,7 @@ runs is not supported and does not affect that update.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import functools
 import warnings
 from collections.abc import Callable, Iterable, Mapping
@@ -38,6 +39,7 @@ from aiogram import loggers
 from aiogram.filters.execution import SyncFilterMode
 from aiogram.types.update import UpdateTypeLookupError
 
+from . import snapshot
 from .event.bases import UNHANDLED, SkipHandler
 from .middlewares.base import MiddlewareContext
 
@@ -145,6 +147,18 @@ class DispatchTable:
     by_event: Mapping[str, EventPlan]
     """Only event types with at least one handler in the tree."""
     workflow_data: Mapping[str, Any]
+    epoch: int
+    """The topology epoch read before the graph was walked (:mod:`aiogram.dispatcher.snapshot`)."""
+    routers: frozenset[Router]
+    """Every router of the graph, handlers or not (a mutation of one makes this snapshot stale)."""
+    tracers: tuple[Any, ...]
+    """``dp.tracers`` at compile (H-06)."""
+    param_resolvers: tuple[Any, ...]
+    """``dp.param_resolvers`` at compile (G-01)."""
+    dependency_overrides: Mapping[Any, Any]
+    """``dp.dependency_overrides`` at compile (G-02)."""
+    captures: Mapping[str, Any]
+    """Results of :func:`~aiogram.dispatcher.snapshot.register_snapshot_capture` hooks by name."""
 
     @property
     def outer_chain(self) -> Chain:
@@ -447,10 +461,13 @@ def compile_table(
     The execution kind of each sync filter comes from ``dispatcher.sync_filters`` (D34), so a
     router shared by two dispatchers runs per dispatcher.
     """
+    # Read before the graph: a mutation that races the walk then leaves this snapshot stale
+    epoch = snapshot.epoch()
     check_graph(dispatcher)
+    routers = frozenset(dispatcher.chain_tail)
     event_types = {
         name
-        for router in dispatcher.chain_tail
+        for router in routers
         for name, observer in router.observers.items()
         if observer.handlers and name != "update"
     }
@@ -481,12 +498,22 @@ def compile_table(
         return _terminal(handler, on_handler_result)
 
     update = _frame((dispatcher,), "update", None, [], terminals, dispatcher.sync_filters)
-    return DispatchTable(
+    table = DispatchTable(
         dispatcher=dispatcher,
         update=update,
         by_event=plans,
         workflow_data=MappingProxyType(dict(dispatcher.workflow_data)),
+        epoch=epoch,
+        routers=routers,
+        tracers=tuple(dispatcher.tracers),
+        param_resolvers=tuple(dispatcher.param_resolvers),
+        dependency_overrides=MappingProxyType(dict(dispatcher.dependency_overrides)),
+        captures=MappingProxyType({}),
     )
+    captures = snapshot._run_captures(dispatcher, table)
+    if not captures:
+        return table
+    return dataclasses.replace(table, captures=MappingProxyType(captures))
 
 
 # ------------------------------------------------------------------------------------------------

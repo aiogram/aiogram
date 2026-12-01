@@ -148,7 +148,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [B-04](B-spike/B-04-spike-type-set.md) | Spike type set (hand-written in emitted shape) | `done` | no | L | B-00, B-03, B-14 |
 | [B-05](B-spike/B-05-views-cache-gc-routing-keys.md) | Python views, wrapper cache, GC, `routing_keys()` | `done` | no | L | B-04 |
 | [B-06](B-spike/B-06-value-semantics-native-api.md) | Value semantics + native serialization API | `done` | no | M | B-05 |
-| [B-07](B-spike/B-07-bound-views.md) | Bound views (D103) | `todo` | no | S | B-05, B-06 |
+| [B-07](B-spike/B-07-bound-views.md) | Bound views (D103) | `done` | no | S | B-05, B-06 |
 | [B-08](B-spike/B-08-subclassing-register.md) | Subclassing + `register` | `todo` | no | M | B-05, B-06 |
 | [B-09](B-spike/B-09-sendmessage-encoder-response.md) | `SendMessage` + encoder + response path | `todo` | no | L | B-01, B-04, B-05, B-06, B-07, B-14 |
 | [B-10](B-spike/B-10-ext-helpers-stub-workflow.md) | `*_ext.rs` helpers + stub workflow | `done` | no | M | B-01, B-05 |
@@ -158,7 +158,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [B-14](B-spike/B-14-unions-envelope-batch-decode.md) | Decode runtime: unions, depth guard, response envelope, `getUpdates` batch | `done` | no | M | B-03 |
 | [C-01](C-butcher/C-01-crate-xtask-ir-snapshot.md) | butcher crate, xtask entry point, IR model, snapshot format | `done` | no | M | A-01, B-01 |
 | [C-02](C-butcher/C-02-fetch-provenance.md) | `fetch`, source cache and manifest provenance | `done` | no | S | C-01 |
-| [C-03](C-butcher/C-03-html-adapter.md) | HTML adapter | `todo` | no | L | C-01 |
+| [C-03](C-butcher/C-03-html-adapter.md) | HTML adapter | `done` | no | L | C-01 |
 | [C-04](C-butcher/C-04-openapi-adapter.md) | OpenAPI 3.2 adapter | `todo` | no | L | C-01 |
 | [C-05](C-butcher/C-05-errors-json-adapter.md) | `errors.json` adapter | `done` | no | S | C-01 |
 | [C-06](C-butcher/C-06-overlay-schema-loader.md) | Overlay schema and loader | `done` | no | M | C-01 |
@@ -202,7 +202,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [D-17](D-client/D-17-rust-entity-rendering-kernel.md) | Rust entity-rendering kernel: UTF-16 offsets, HTML/MarkdownV2 unparse and quoting | `todo` | yes | L | 3x-17, B-01, B-10, B-13 |
 | [E-01](E-runtime/E-01-dispatcher-filter-removals.md) | Dispatcher and filter legacy removals | `done` | no | M | A-01, A-11 |
 | [E-02](E-runtime/E-02-dispatch-table-executor.md) | Compiled `DispatchTable` and executor | `done` | no | L | A-01, A-07, A-10, H-01 |
-| [E-03](E-runtime/E-03-snapshot-lifecycle.md) | Routing snapshot lifecycle: topology epoch, caching, refresh, mutation warning | `todo` | no | M | E-02 |
+| [E-03](E-runtime/E-03-snapshot-lifecycle.md) | Routing snapshot lifecycle: topology epoch, caching, refresh, mutation warning | `done` | no | M | E-02 |
 | [E-04](E-runtime/E-04-router-graph-multi-parent-flags.md) | Router graph: multiple parents, diamond check, router-level flags | `done` | no | M | E-02 |
 | [E-05](E-runtime/E-05-typed-observers-unknown-update.md) | Generated typed observers and the `unknown_update` observer | `todo` | no | S | C-16, E-03 |
 | [E-06](E-runtime/E-06-middleware-api.md) | Middleware API: context protocol, prebuilt chains, ordering anchors, per-handler middlewares, generic `BaseMiddleware` | `done` | no | L | D-06, E-02 |
@@ -231,7 +231,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [F-06](F-fsm/F-06-redis-storage-legacy-layout.md) | `RedisStorage`: 3.x layout, pipelined reads/writes, single-loop detection | `done` | no | M | A-11, F-05 |
 | [F-07](F-fsm/F-07-mongo-remove-motor-key-validation.md) | Mongo: remove motor `MongoStorage`; `PyMongoStorage` key validation, batching, single-loop | `done` | no | M | A-11, F-05 |
 | [F-08](F-fsm/F-08-shared-converter-core.md) | Shared converter core (FSMData + CallbackData) | `done` | no | L | A-01 |
-| [F-09](F-fsm/F-09-fsmdata-typed-fsmcontext.md) | `FSMData` and the typed `FSMContext` API (typed patches, adapters protocol) | `todo` | no | L | F-08 |
+| [F-09](F-fsm/F-09-fsmdata-typed-fsmcontext.md) | `FSMData` and the typed `FSMContext` API (typed patches, adapters protocol) | `done` | no | L | F-08 |
 | [F-10](F-fsm/F-10-pydantic-attrs-msgspec-adapters.md) | Optional `PydanticAdapter`, `AttrsAdapter`, `MsgspecAdapter` | `todo` | no | M | F-09 |
 | [F-11](F-fsm/F-11-callbackdata-without-pydantic.md) | `CallbackData` without pydantic (D14) | `todo` | yes * | M | A-11, B-13, F-08 |
 | [F-12](F-fsm/F-12-aiogram-types-in-fsmdata.md) | aiogram types inside FSM data; opt-in core JSON codec for storages | `todo` | yes * | S | B-06, B-13, D-07, F-09 |

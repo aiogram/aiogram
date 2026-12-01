@@ -300,14 +300,6 @@ class TestUpdateLevel:
         assert (data["flag"], data["extra"]) == ("workflow", 1)
         assert data["event_update"].update_id == 1
 
-    async def test_precompiled_table_is_used(self, bot: MockedBot):
-        dp = Dispatcher()
-        dp.message.register(recorder([], "old"))
-        dp._table = compile_table(dp)
-        dp.message.handlers.clear()
-
-        assert await dp.feed_update(bot, update()) == "old"
-
     async def test_overridden_listen_update_still_runs(self, bot: MockedBot):
         class MyDispatcher(Dispatcher):
             async def _listen_update(self, update: Update, **kwargs: Any) -> Any:

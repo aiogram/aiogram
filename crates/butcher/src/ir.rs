@@ -54,6 +54,9 @@ pub struct Header {
     /// In `html`, `openapi`, `errors` order.
     pub sources: Vec<Source>,
     pub html_only: bool,
+    /// A preview page (`fetch --preview`) was merged into the HTML facts (C-03).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preview: bool,
 }
 
 /// Declaration order is the order `Header.sources` must follow.

@@ -50,6 +50,16 @@ unsafe impl<T: Sync> Send for Node<T> {}
 // SAFETY: see `Send`.
 unsafe impl<T: Sync> Sync for Node<T> {}
 
+/// The same place in the same document (B-07: a rebound view shares its data).
+impl<T> Clone for Node<T> {
+    fn clone(&self) -> Self {
+        Self {
+            doc: Arc::clone(&self.doc),
+            ptr: self.ptr,
+        }
+    }
+}
+
 impl<T> Node<T> {
     /// The root of `doc`, if `pick` finds one there.
     pub(crate) fn root(

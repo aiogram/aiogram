@@ -52,6 +52,15 @@ def _response_decoder(method: str, status: int) -> Callable[[str], Any]:
     return lambda content: _Response(decode(content.encode()))
 
 
+class _GateBot:
+    """A view's bot can be any object (B-07); B-09's shortcut workload brings a real one."""
+
+
+# B-07: `decode_bound` binds to the first, `remount` to the second, since `as_` with the view's own
+# bot returns the object itself and would time a no-op
+_BOTS = (_GateBot(), _GateBot())
+
+
 # B-10 `*_ext.rs` getters: computed from fields, not fields, so the walk skips them
 # (tests/test_benchmarks_gate.py derives the same set from the `*_ext.pyi` fragments)
 DERIVED = frozenset({"full_name", "html_text"})
@@ -100,6 +109,9 @@ GATE |= (
         "pickle_round_trip": lambda update: pickle.loads(pickle.dumps(update)),  # noqa: S301
         # B-06: keyword construction from a wire-shaped tree (no gate.toml workload yet)
         "construct": lambda data: _views.Update(**data),
+        # B-07: a new bound view over the same data is the dispatcher remount (D103)
+        "decode_bound": lambda raw: _native.decode_update(raw, _BOTS[0]),
+        "remount": lambda update: update.as_(_BOTS[1]),
     }
 )
 

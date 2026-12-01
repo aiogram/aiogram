@@ -266,14 +266,15 @@ class RedisStorage(_LoopBound, BaseStorage):
     @property
     def _raw_reads(self) -> bool:
         """Typed reads may take the stored bytes (:meth:`_get_data_raw`): ``json_loads`` is the
-        stdlib default, so parsing the bytes in one pass gives what it would (PD-36)."""
-        return self.json_loads is json.loads
+        stdlib default, so parsing the bytes in one pass gives what it would (PD-36), and
+        :meth:`get_data` is not overridden."""
+        return self.json_loads is json.loads and type(self).get_data is RedisStorage.get_data
 
     @property
     def _raw_writes(self) -> bool:
         """Typed writes may store bytes dumped by the converter core (:meth:`_set_data_raw`):
-        ``json_dumps`` is the stdlib default (PD-36)."""
-        return self.json_dumps is json.dumps
+        ``json_dumps`` is the stdlib default (PD-36) and :meth:`set_data` is not overridden."""
+        return self.json_dumps is json.dumps and type(self).set_data is RedisStorage.set_data
 
     async def _get_data_raw(self, key: StorageKey) -> bytes | str | None:
         """Internal hook (PD-36): the stored data as JSON text, ``None`` when there is none.

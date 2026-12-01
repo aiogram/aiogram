@@ -788,6 +788,36 @@ def test_b06_hooks():
     assert aiogram3.GATE["construct"](json.loads(raw)).update_id == update.update_id
 
 
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+@pytest.mark.parametrize("variant", ["update.realistic", "update.text.small"])
+def test_b07_remount_runs_and_shortcut_waits_for_b09(variant):
+    side = local("aiogram4")
+    try:
+        assert (
+            side.call("prepare", case="remount.flat", variant={"input": variant})["status"] == "ok"
+        )
+        assert side.call("sample") > 0
+        side.call("finish")
+        # `decode_bound` is there; until B-09 adds `message.answer` the shortcut is `missing`, not
+        # an error that stops the run
+        prep = side.call("prepare", case="shortcut.answer", variant={})
+        has_answer = hasattr(importlib.import_module("aiogram._core.views").Message, "answer")
+        assert prep["status"] == ("ok" if has_answer else "missing")
+    finally:
+        side.close()
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+def test_b07_hooks():
+    raw = (ROOT / "benchmarks/corpus/wire/update.realistic.json").read_bytes()
+    update = aiogram4.GATE["decode_bound"](raw)
+    remounted = aiogram4.GATE["remount"](update)
+    assert remounted is not update  # a second bot: never the same-bot no-op
+    assert remounted.message.chat.bot is remounted.bot is not update.bot
+    assert update.message.chat.bot is update.bot is not None
+    assert remounted == update
+
+
 def test_report_warns_about_a_debug_core():
     run_doc = {
         "kind": "run",

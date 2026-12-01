@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html>
+<!-- Hand-written in the shape of core.telegram.org/bots/api: one entity per adapter rule (plan C-03). -->
+<body>
+<div id="dev_page_content">
+<h3><a class="anchor" name="recent-changes" href="#recent-changes"><i class="anchor-icon"></i></a>Recent changes</h3>
+<blockquote>
+<p>Subscribe to @BotNews.</p>
+</blockquote>
+<h4><a class="anchor" name="november-22-2026" href="#november-22-2026"><i class="anchor-icon"></i></a>November 22, 2026</h4>
+<p><strong>Bot API 10.5</strong></p>
+<ul>
+<li>Added the class <a href="#widget">Widget</a>.</li>
+</ul>
+<h4><a class="anchor" name="november-9-2026" href="#november-9-2026"><i class="anchor-icon"></i></a>November 9, 2026</h4>
+<p><strong>Bot API 10.4</strong></p>
+<h3><a class="anchor" name="making-requests" href="#making-requests"><i class="anchor-icon"></i></a>Making requests</h3>
+<p>All queries must be made using UTF-8.</p>
+<h3><a class="anchor" name="getting-updates" href="#getting-updates"><i class="anchor-icon"></i></a>Getting updates</h3>
+<p>Section intro, not an entity.</p>
+<h4><a class="anchor" name="update" href="#update"><i class="anchor-icon"></i></a>Update</h4>
+<p>This <a href="#available-types">object</a> represents an incoming update.<br>At most <strong>one</strong> of the optional fields can be present.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>update_id</td>
+<td>Integer</td>
+<td>The update&#39;s unique identifier. <a href="#setwebhook">More info on webhooks »</a></td>
+</tr>
+<tr>
+<td>message</td>
+<td><a href="#message">Message</a></td>
+<td><em>Optional</em>. New incoming message of any kind - text, photo, sticker, etc.</td>
+</tr>
+</tbody>
+</table>
+<div class="blog_image_wrap">Not a doc block: only p, blockquote and ul are.</div>
+<h4><a class="anchor" name="getupdates" href="#getupdates"><i class="anchor-icon"></i></a>getUpdates</h4>
+<p>Use this method to receive incoming updates. Returns an Array of <a href="#update">Update</a> objects.</p>
+<blockquote>
+<p><strong>Notes</strong><br><strong>1.</strong> This method will not work if an outgoing webhook is set up.</p>
+</blockquote>
+<table class="table">
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>offset</td>
+<td>Integer</td>
+<td>Optional</td>
+<td>Identifier of the first update to be returned.</td>
+</tr>
+<tr>
+<td>allowed_updates</td>
+<td>Array of String</td>
+<td>Optional</td>
+<td>A JSON-serialized list of the update types you want your bot to receive.</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="making-requests-when-getting-updates" href="#making-requests-when-getting-updates"><i class="anchor-icon"></i></a>Making requests when getting updates</h4>
+<p>A multi-word h4 is prose, and ends the previous entity.</p>
+<h3><a class="anchor" name="available-types" href="#available-types"><i class="anchor-icon"></i></a>Available types</h3>
+<p>All types used in the Bot API responses are represented as JSON-objects.</p>
+<h4><a class="anchor" name="user" href="#user"><i class="anchor-icon"></i></a>User</h4>
+<p>This object represents a Telegram user or bot.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td>Integer</td>
+<td>Unique identifier for this user or bot.</td>
+</tr>
+<tr>
+<td>is_bot</td>
+<td>Boolean</td>
+<td><em>True</em>, if this user is a bot</td>
+</tr>
+<tr>
+<td>first_name</td>
+<td>String</td>
+<td>User&#39;s or bot&#39;s first name</td>
+</tr>
+<tr>
+<td>rating</td>
+<td>Float</td>
+<td><em>Optional</em>. Rating of the user</td>
+</tr>
+<tr>
+<td>latitude</td>
+<td>Float number</td>
+<td><em>Optional</em>. Latitude, in older pages&#39; spelling</td>
+</tr>
+<tr>
+<td>has_main_web_app</td>
+<td>True</td>
+<td><em>Optional</em>. <em>True</em>, if the bot has a main Web App. Returned only in <a href="#getme">getMe</a>.</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="message" href="#message"><i class="anchor-icon"></i></a>Message</h4>
+<p>This object represents a message.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>message_id</td>
+<td>Integer</td>
+<td>Unique message identifier inside this chat</td>
+</tr>
+<tr>
+<td>date</td>
+<td>Integer</td>
+<td>Date the message was sent in Unix time</td>
+</tr>
+<tr>
+<td>from</td>
+<td><a href="#user">User</a></td>
+<td><em>Optional</em>. Sender of the message</td>
+</tr>
+<tr>
+<td>photo</td>
+<td>Array of <a href="#photosize">PhotoSize</a></td>
+<td><em>Optional</em>. Message is a photo, available sizes of the photo</td>
+</tr>
+<tr>
+<td>keyboard</td>
+<td>Array of Array of <a href="#user">User</a></td>
+<td><em>Optional</em>. Rows of users</td>
+</tr>
+<tr>
+<td>album</td>
+<td>Messages</td>
+<td><em>Optional</em>. Messages of the album, in the legacy plural spelling</td>
+</tr>
+<tr>
+<td>history</td>
+<td>Integer or Messages</td>
+<td><em>Optional</em>. A count, or the messages themselves</td>
+</tr>
+<tr>
+<td>origin</td>
+<td><a href="#messageorigin">MessageOrigin</a></td>
+<td><em>Optional</em>. Information about the original message</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="photosize" href="#photosize"><i class="anchor-icon"></i></a>PhotoSize</h4>
+<p>This object represents one size of a photo.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>file_id</td>
+<td>String</td>
+<td>Identifier for this file</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="messageorigin" href="#messageorigin"><i class="anchor-icon"></i></a>MessageOrigin</h4>
+<p>This object describes the origin of a message. It can be one of</p>
+<ul>
+<li><a href="#messageoriginuser">MessageOriginUser</a></li>
+<li><a href="#messageoriginchannel">MessageOriginChannel</a></li>
+</ul>
+<h4><a class="anchor" name="messageoriginuser" href="#messageoriginuser"><i class="anchor-icon"></i></a>MessageOriginUser</h4>
+<p>The message was originally sent by a known user.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>type</td>
+<td>String</td>
+<td>Type of the message origin, always “user”</td>
+</tr>
+<tr>
+<td>kind</td>
+<td>String</td>
+<td>Kind of the origin, always &#39;user&#39;</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="messageoriginchannel" href="#messageoriginchannel"><i class="anchor-icon"></i></a>MessageOriginChannel</h4>
+<p>The message was originally sent to a channel chat.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>type</td>
+<td>String</td>
+<td>Type of the message origin, must be channel</td>
+</tr>
+<tr>
+<td>scope</td>
+<td>String</td>
+<td>Scope type, must be &#39;chat_admins&#39;</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="inputfile" href="#inputfile"><i class="anchor-icon"></i></a>InputFile</h4>
+<p>This object represents the contents of a file to be uploaded. There are three ways to send files:</p>
+<ul>
+<li>Pass a file_id as String</li>
+<li>Post the file using multipart/form-data</li>
+</ul>
+<h4><a class="anchor" name="inputmedia" href="#inputmedia"><i class="anchor-icon"></i></a>InputMedia</h4>
+<p>This object represents the content of a media message to be sent.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>media</td>
+<td><a href="#inputfile">InputFile</a> or String</td>
+<td>File to send</td>
+</tr>
+<tr>
+<td>targets</td>
+<td><a href="#user">User</a>, <a href="#photosize">PhotoSize</a> and <a href="#message">Message</a></td>
+<td><em>Optional</em>. Objects the media is about</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="widget" href="#widget"><i class="anchor-icon"></i></a>Widget</h4>
+<p>Returned by a pinned method only.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>title</td>
+<td>String</td>
+<td>Title</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="sticker" href="#sticker"><i class="anchor-icon"></i></a>Sticker</h4>
+<p>A type no method reaches.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>emoji</td>
+<td>String</td>
+<td>Emoji</td>
+</tr>
+</tbody>
+</table>
+<h3><a class="anchor" name="available-methods" href="#available-methods"><i class="anchor-icon"></i></a>Available methods</h3>
+<p>All methods in the Bot API are case-insensitive.</p>
+<h4><a class="anchor" name="sendmessage" href="#sendmessage"><i class="anchor-icon"></i></a>sendMessage</h4>
+<p>Use this method to send text messages. On success, the sent <a href="#message">Message</a> is returned.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>chat_id</td>
+<td>Integer or String</td>
+<td>Yes</td>
+<td>Unique identifier for the target chat</td>
+</tr>
+<tr>
+<td>media</td>
+<td><a href="#inputmedia">InputMedia</a></td>
+<td>Optional</td>
+<td>Media to attach</td>
+</tr>
+<tr>
+<td>sender</td>
+<td><a href="#user">User</a></td>
+<td>Optional</td>
+<td>Sender, must be bot</td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="r01" href="#r01"><i class="anchor-icon"></i></a>editMessageText</h4>
+<p>On success, if the edited message is not an inline message, the edited Message is returned, otherwise True is returned.</p>
+<h4><a class="anchor" name="r02" href="#r02"><i class="anchor-icon"></i></a>editMessageCaption</h4>
+<p>On success, returns the edited Message, otherwise returns True.</p>
+<h4><a class="anchor" name="r03" href="#r03"><i class="anchor-icon"></i></a>stopPoll</h4>
+<p>On success, the stopped Message with the final results is returned.</p>
+<h4><a class="anchor" name="r04" href="#r04"><i class="anchor-icon"></i></a>sendMediaGroup</h4>
+<p>On success, an array of Messages that were sent is returned.</p>
+<h4><a class="anchor" name="r05" href="#r05"><i class="anchor-icon"></i></a>copyMessage</h4>
+<p>Returns the PhotoSize of the sent message on success.</p>
+<h4><a class="anchor" name="r06" href="#r06"><i class="anchor-icon"></i></a>getUserList</h4>
+<p>Returns an Array of User objects.</p>
+<h4><a class="anchor" name="r07" href="#r07"><i class="anchor-icon"></i></a>getPhotos</h4>
+<p>Returns Array of PhotoSize on success.</p>
+<h4><a class="anchor" name="r08" href="#r08"><i class="anchor-icon"></i></a>getMyCommands</h4>
+<p>Returns an array of User.</p>
+<h4><a class="anchor" name="r09" href="#r09"><i class="anchor-icon"></i></a>getMe</h4>
+<p>Returns basic information about the bot in form of a <a href="#user">User</a> object.</p>
+<h4><a class="anchor" name="r10" href="#r10"><i class="anchor-icon"></i></a>deleteWebhook</h4>
+<p>Use this method to remove webhook integration. Returns <em>True</em> on success.</p>
+<h4><a class="anchor" name="r10-int" href="#r10-int"><i class="anchor-icon"></i></a>getChatMemberCount</h4>
+<p>Use this method to get the number of members in a chat. Returns Int on success.</p>
+<h4><a class="anchor" name="r11" href="#r11"><i class="anchor-icon"></i></a>uploadStickerFile</h4>
+<p>Returns the uploaded PhotoSize on success.</p>
+<h4><a class="anchor" name="r12" href="#r12"><i class="anchor-icon"></i></a>forwardMessage</h4>
+<p>On success, the sent Message is returned.</p>
+<h4><a class="anchor" name="r13" href="#r13"><i class="anchor-icon"></i></a>revokeChatInviteLink</h4>
+<p>Returns the revoked invite link as PhotoSize object.</p>
+<h4><a class="anchor" name="r14" href="#r14"><i class="anchor-icon"></i></a>getGifts</h4>
+<p>Returns Update.</p>
+<h4><a class="anchor" name="pinned" href="#pinned"><i class="anchor-icon"></i></a>getChatMenuButton</h4>
+<p>Use this method to get the current menu button. No regex knows this wording.</p>
+</div>
+</body>
+</html>

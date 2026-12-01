@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<!-- Hand-written preview page in the shape legacy `parse-patch` read (plan C-03): only what changes. -->
+<body>
+<div id="dev_page_content">
+<h3><a class="anchor" name="recent-changes" href="#recent-changes"><i class="anchor-icon"></i></a>Recent changes</h3>
+<h4><a class="anchor" name="december-1-2026" href="#december-1-2026"><i class="anchor-icon"></i></a>December 1, 2026</h4>
+<p><strong>Bot API 10.6</strong></p>
+<h3><a class="anchor" name="upcoming" href="#upcoming"><i class="anchor-icon"></i></a>Upcoming changes</h3>
+<p>Preview sections are not kept: matched entities stay in their section, new ones go to Upcoming update.</p>
+<h4><a class="anchor" name="message" href="#message"><i class="anchor-icon"></i></a>Message</h4>
+<p>A changed description is not merged (legacy).</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>date</td>
+<td>Integer</td>
+<td><em>Optional</em>. Date the message was sent or scheduled</td>
+</tr>
+<tr>
+<td>story</td>
+<td><a href="#story">Story</a></td>
+<td><em>Optional</em>. Message is a forwarded story</td>
+</tr>
+<tr>
+<td>-keyboard</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="story" href="#story"><i class="anchor-icon"></i></a>Story</h4>
+<h4><a class="anchor" name="album" href="#album"><i class="anchor-icon"></i></a>Album</h4>
+<p>A description without a table keeps Story waiting for the next table.</p>
+<h4><a class="anchor" name="gift" href="#gift"><i class="anchor-icon"></i></a>Gift</h4>
+<p>Story and Gift share this table.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td>String</td>
+<td>Unique identifier</td>
+</tr>
+<tr>
+<td>-ghost</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h4><a class="anchor" name="getstory" href="#getstory"><i class="anchor-icon"></i></a>getStory</h4>
+<p>Returns a <a href="#story">Story</a> object.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>story_id</td>
+<td>Integer</td>
+<td>Yes</td>
+<td>Story identifier</td>
+</tr>
+</tbody>
+</table>
+</div>
+</body>
+</html>

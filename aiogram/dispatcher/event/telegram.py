@@ -9,6 +9,7 @@ from aiogram.dispatcher.middlewares.manager import (
     MiddlewareManager,
     adapt_middlewares,
 )
+from aiogram.dispatcher.snapshot import EpochList, touch
 from aiogram.filters.base import Filter
 from aiogram.filters.execution import _Marked
 
@@ -32,7 +33,7 @@ class TelegramEventObserver:
         self.router: Router = router
         self.event_name: str = event_name
 
-        self.handlers: list[HandlerObject] = []
+        self._handlers: list[HandlerObject] = EpochList(router)
 
         where = f"{router.name}.{event_name}"
         self.middleware = MiddlewareManager(router, label=f"{where} inner")
@@ -41,6 +42,16 @@ class TelegramEventObserver:
         # Re-used filters check method from already implemented handler object
         # with dummy callback which never will be used
         self._handler = HandlerObject(callback=lambda: True, filters=[])
+
+    @property
+    def handlers(self) -> list[HandlerObject]:
+        """Registered handlers; a change applies to the next compiled routing snapshot."""
+        return self._handlers
+
+    @handlers.setter
+    def handlers(self, value: Iterable[HandlerObject]) -> None:
+        self._handlers = EpochList(self.router, value)
+        touch(self.router)
 
     def filter(self, *filters: CallbackType) -> None:
         """
@@ -51,6 +62,7 @@ class TelegramEventObserver:
         if self._handler.filters is None:
             self._handler.filters = []
         self._handler.filters.extend([FilterObject(filter_) for filter_ in filters])
+        touch(self.router)
 
     def _resolve_middlewares(self) -> list[MiddlewareCall]:
         middlewares: list[MiddlewareCall] = []

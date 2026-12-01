@@ -33,13 +33,7 @@ CLASSES = [
 
 
 class Bot:
-    """Any object can be a view's bot (B-07 types it)."""
-
-
-def bot_of(obj):
-    """The view's bot: B-07 adds `.bot`; until then it is the first owned reference."""
-    refs = gc.get_referents(obj)[1:]
-    return refs[0] if refs and isinstance(refs[0], Bot) else None
+    """Any object can be a view's bot."""
 
 
 def user(n=1, **extra):
@@ -174,7 +168,7 @@ def test_seeding_follows_the_binding():
     assert views.Update.from_dict({"update_id": 1, "message": bound}, bot=bot).message is bound
     fresh = views.Update.from_dict({"update_id": 1, "message": bound}, bot=other).message
     assert fresh is not bound
-    assert bot_of(fresh) is other
+    assert fresh.bot is other
     # list fields: a non-seedable element is a fresh view
     entity = decode_update(REALISTIC, bot).message.caption_entities[0]
     mixed = message(entities=[entity])
@@ -426,10 +420,10 @@ def test_from_json_and_from_dict():
     bot = Bot()
     update = views.Update.from_json(REALISTIC.decode(), bot=bot)
     assert update == wire_update()
-    assert bot_of(update) is bot
-    assert bot_of(update.message) is bot
-    assert bot_of(views.Update.from_dict(json.loads(REALISTIC), bot=bot)) is bot
-    assert bot_of(views.Update.from_json(REALISTIC)) is None
+    assert update.bot is bot
+    assert update.message.bot is bot
+    assert views.Update.from_dict(json.loads(REALISTIC), bot=bot).bot is bot
+    assert views.Update.from_json(REALISTIC).bot is None
     with pytest.raises(TypeError, match="bytes or str"):
         views.Update.from_json(1)
     with pytest.raises(ValueError, match="Update"):
@@ -465,9 +459,9 @@ def test_to_dict_is_the_wire_shape():
 def test_replace_keeps_the_binding():
     bot = Bot()
     replaced = decode_update(REALISTIC, bot).message.replace(caption="x")
-    assert bot_of(replaced) is bot
-    assert bot_of(replaced.chat) is bot
-    assert bot_of(message().replace(text="x")) is None
+    assert replaced.bot is bot
+    assert replaced.chat.bot is bot
+    assert message().replace(text="x").bot is None
 
 
 def test_pickle_drops_the_binding_and_uses_the_core_loader():
@@ -475,7 +469,7 @@ def test_pickle_drops_the_binding_and_uses_the_core_loader():
     update = decode_update(REALISTIC, bot)
     loaded = pickle.loads(pickle.dumps(update))
     assert loaded == update
-    assert bot_of(loaded) is None
+    assert loaded.bot is None
     loader, (name, data) = update.__reduce__()
     assert loader is views._load
     assert (name, data) == ("Update", REALISTIC)

@@ -250,10 +250,15 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   inline or thread from `Dispatcher.sync_filters` and the `inline()` / `blocking()` marker (`aiogram/filters/execution.py`).
   Only filters registered on a handler or observer are compiled: a sync filter nested in `and_f` / `or_f` / `invert_f`
   still goes through `FilterObject.call` (a thread unless marked `inline()`). The D36 overwrite warning dedupes on the
-  `FilterObject` (`warned_keys`), not on the `Step`, because the table is rebuilt per update until E-03.
-- Dispatch on dev-4.x: `Dispatcher.feed_update` compiles a `DispatchTable` per call (E-03 caches it). A router's
-  outer middlewares for an event type run only if its subtree has a handler for that type (D111): a test that puts
-  an outer middleware on a router also registers a handler there.
+  `FilterObject` (`warned_keys`), not on the `Step`, because every recompile builds new `Step`s.
+- Routing snapshot (E-03, `aiogram/dispatcher/snapshot.py`): `feed_update` reuses the `DispatchTable` cached in
+  `dp._snapshot` until the process-wide topology epoch moves. A new routing-relevant mutable attribute on a router or
+  dispatcher is an `EpochList` / `EpochDict` or calls `touch(owner)` after it changes, or the cache goes stale
+  silently; add it to `mutations()` in `tests/test_dispatcher/test_snapshot.py`. A test that builds a
+  `SnapshotHolder` closes it (the `holders` fixture), or later mutations in the same process warn.
+  Another plan's per-snapshot data goes through `register_snapshot_capture(name, fn(dp, table))` (`captures[name]`).
+- Dispatch on dev-4.x: a router's outer middlewares for an event type run only if its subtree has a handler for that
+  type (D111): a test that puts an outer middleware on a router also registers a handler there.
 - Router graph on dev-4.x (E-04): a router may have several parents, so code that walks up the tree reads the
   compiled path (`RouterFrame.parent`), never `parent_router` / `chain_head`, which raise for a shared router.
   `data["handler"]` is a per-path copy of the registered `HandlerObject` (router flags merged): compare
@@ -355,6 +360,13 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     tests fail, crash or pass for the wrong reason.
   - A build outside the worktree (a scratch copy, an older commit from `git archive`) goes through
     `maturin build -i <python>` and the wheel's `_core*.so`: a plain `cargo build` cdylib segfaults at import.
+  - The JSON `load` is strict: it rejects a `datetime`, `Decimal` or model *object* where it expects the JSON
+    form. Typed FSM data (F-09, `aiogram/fsm/data/`) therefore has two adapter modes: `"json"` and `"python"`
+    (MemoryStorage, `BaseStorage.stores_objects`: values kept as objects; a read turns them into the JSON
+    form with `dump_fields` and runs the JSON `load`, so `init=False` / `__post_init__` behave as on
+    Redis). A new adapter or storage implements both; the storage parity tests are in
+    `tests/test_fsm/test_data.py` (dict-backed Redis / Mongo fakes). `aiogram/fsm/context.py` imports
+    `aiogram.fsm.data` only inside methods: it is on the `import aiogram` path.
 - Decode core of the Telegram types (B-03): `crates/aiogram-core/src/decode/`, pure Rust with no Python surface.
   `decode/tests/types.rs` holds hand-written types in the shape B-04 writes and C-18 emits. The corpus tests read
   `benchmarks/corpus/wire/<id>.json` from disk. jiter checks `\u` escapes even in skipped values (`known_skip`), so a
@@ -400,6 +412,10 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     generated once from the tables and are maintained by hand; `make stubtest` compares the two.
   - The classes claim `aiogram.types` (PD-03), where 3.x pydantic classes still live, so pickling a class by
     reference fails: `__reduce__` goes through `aiogram._core.views._load` until C-18 / I-17 wire them.
+- Bound views (B-07, D103): `TelegramObject.as_(bot)` builds a new view through the `Model.rebind` vtable entry
+  (`ViewClass::rebind`, hand-written for `Update`): same `Node`, empty cache, the new bot; the object itself when
+  `bot is obj.bot`. A path that builds an instance of a view class (B-08's subclass instantiation) covers `rebind`
+  too, or `as_` drops the class. The R02 gate test name is pinned in `gate.toml`.
 - Type helpers (D11, B-10): `views/types/<type>_ext.rs`, one `#[pymethods] impl Py<Type>` block each
   (pyo3 `multiple-pymethods`), with a sibling `<type>_ext.pyi` class stub whose body is copied verbatim into
   `aiogram/_core/views.pyi` (`tests/test_core/test_views_ext.py` checks it; C-14 automates the merge). A helper
@@ -427,12 +443,18 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   `.butcher/` flow above is 3.x only. `butcher/` holds its committed data: `snapshots/<api_version>/` (current API
   version only, git history is the archive), `overlay/`, `ledger.toml`.
 - The IR (`crates/butcher/src/ir.rs`) is the contract of every C plan. It only grows by optional fields (`Option` /
-  `Vec`, omitted when empty), so older snapshots still load; a rename or removal regenerates the committed
+  `Vec`, omitted when empty; or a `bool` that defaults to and is omitted when `false`, as `Step.chain` and
+  `Header.preview`), so older snapshots still load; a rename or removal regenerates the committed
   snapshots in the same PR. Files under `butcher/` are compared byte for byte (`.gitattributes` keeps them LF).
 - `sources/errors.rs` (C-05) turns `errors.json` into `ir.errors.json`. Its templates overlap (`entity %s` matches the longer
   entity messages), so a lookup is the exact message first, then the matching template with the longest literal
   (`literal_len`). The live check is `BUTCHER_LIVE=1 cargo test -p butcher errors_counts -- --ignored`; it pins the
   message and template counts of the current file, so a routine Telegram addition fails it until the numbers are updated.
+- `sources/html.rs` (C-03) ports the legacy HTML parser; every rule id is listed in its module doc. Telegram edits the
+  live page between releases (wording that moves a return-type regex too), so the legacy parity test runs on the exact
+  page legacy parsed: a raw Web Archive copy (`web.archive.org/web/<timestamp>id_/<url>`) whose URL and sha256 are in
+  `tests/fixtures/html/legacy-10.5.json`. Fetch it with `cargo xtask butcher fetch --html <url>`, then
+  `BUTCHER_LIVE=1 cargo test -p butcher html_parity -- --ignored`. Mutation check: dropping any rule fails `--test html`.
 - `overlay/` (C-06): `Overlay::load` enforces the schema (`deny_unknown_fields`, no stray files), `Overlay::check` the
   references into the IR. Completeness rules (every method has `idempotent`, ...) are `butcher check`'s (C-23), not the
   loader's. Avoid `#[serde(untagged)]` in schemas loaded through `serde_path_to_error`: it replaces the inner
