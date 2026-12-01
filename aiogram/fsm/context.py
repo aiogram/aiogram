@@ -34,13 +34,13 @@ class FSMContext:
 
     async def set_data(self, data: Mapping[str, Any] | object) -> None:
         """
-        Replace the data: a mapping as it is, or a typed object (:code:`FSMData`, a dataclass,
-        a type an adapter supports) as its full dump.
+        Replace the data: a typed object (:code:`FSMData`, a dataclass, a type an adapter
+        supports) as its full dump, anything else (a mapping) as it is.
         """
-        if isinstance(data, Mapping):
-            await self.storage.set_data(key=self.key, data=data)
+        adapter = None if type(data) is dict else self._find_adapter(type(data))
+        if adapter is None:
+            await self.storage.set_data(key=self.key, data=cast(Mapping[str, Any], data))
             return
-        adapter = self._adapter(type(data))
         if self._raw(adapter, "_raw_writes"):
             from aiogram.utils._converters import json_schema
 
@@ -106,20 +106,20 @@ class FSMContext:
         The typed forms return the merged data loaded into the type, and raise
         :class:`~aiogram.fsm.data.FSMDataError` (after the write) when it does not load yet.
         """
-        if data is None or isinstance(data, Mapping):
-            if data:
-                kwargs.update(data)
-            return await self.storage.update_data(key=self.key, data=kwargs)
         if isinstance(data, type):
             tp: type[Any] = data
             adapter = self._adapter(tp)
             patch = adapter.dump_fields(tp, kwargs, mode=self._mode)
         else:
+            found = None if data is None or type(data) is dict else self._find_adapter(type(data))
+            if found is None:  # the dict API, as in 3.x
+                if data:
+                    kwargs.update(data)
+                return await self.storage.update_data(key=self.key, data=kwargs)
             if kwargs:
                 msg = "update_data(obj) takes no keyword arguments; use replace() on the object"
                 raise TypeError(msg)
-            tp = type(data)
-            adapter = self._adapter(tp)
+            tp, adapter = type(data), found
             patch = adapter.dump(data, exclude_unset=True, mode=self._mode)
         merged = await self.storage.update_data(key=self.key, data=patch)
         return self._load(adapter, tp, merged)
@@ -132,13 +132,19 @@ class FSMContext:
     def _mode(self) -> "DataMode":
         return "python" if self.storage.stores_objects else "json"
 
-    def _adapter(self, tp: type) -> "DataAdapter":
+    def _find_adapter(self, tp: type) -> "DataAdapter | None":
         # imported on first use: it loads the converter core (aiogram._core)
         from aiogram.fsm.data import _BUILTIN_ADAPTERS
 
         for adapter in (*self.adapters, *_BUILTIN_ADAPTERS):
             if adapter.supports(tp):
                 return adapter
+        return None
+
+    def _adapter(self, tp: type) -> "DataAdapter":
+        adapter = self._find_adapter(tp)
+        if adapter is not None:
+            return adapter
         msg = (
             f"no FSM data adapter supports {tp.__qualname__}: pass one in "
             f"Dispatcher(fsm_data_adapters=[...]) or FSMContext(adapters=[...])"
@@ -171,5 +177,8 @@ class FSMContext:
         try:
             return json_schema(tp).load_json(raw or b"{}")
         except ConversionError as error:
-            data = raw_storage._decode_data(raw) if raw else {}
-            raise FSMDataError(tp, data, error.errors) from error
+            try:
+                data = raw_storage._decode_data(raw) if raw else {}
+            except ValueError:  # not JSON at all
+                data = {}
+            raise FSMDataError(tp, data if isinstance(data, dict) else {}, error.errors) from error

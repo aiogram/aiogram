@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from aiogram import Dispatcher
+from aiogram.exceptions import DataNotDictLikeError
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.data import FSMData, FSMDataError
 from aiogram.fsm.storage.base import BaseStorage, StorageKey
@@ -352,6 +353,51 @@ class TestReviewRound:
         assert (await state.get_data(Next)).following == 2
 
 
+class TestCodeReviewRound:
+    """/code-review high of the first commit."""
+
+    @pytest.mark.parametrize("stored", [b"{bad", b"null", b"[1]"])
+    async def test_raw_read_of_corrupt_data(self, stored: bytes):
+        storage = _redis()
+        storage.redis.values[storage.key_builder.build(KEY, "data")] = stored
+        with pytest.raises(FSMDataError) as info:
+            await FSMContext(storage, KEY).get_data(OrderForm)
+        assert info.value.raw == {}
+
+    async def test_raw_paths_respect_overrides(self):
+        class Audited(RedisStorage):
+            async def set_data(self, key: StorageKey, data: Mapping[str, Any]) -> None:
+                await super().set_data(key, {**data, "audited": True})
+
+            async def get_data(self, key: StorageKey) -> dict[str, Any]:
+                return {**await super().get_data(key), "seen": True}
+
+        storage = Audited(redis=FakeRedis())  # type: ignore[arg-type]
+        assert not storage._raw_reads
+        assert not storage._raw_writes
+        state = FSMContext(storage, KEY)
+        await state.set_data(OrderForm(item_id=1))
+        assert (await state.get_data())["audited"] is True
+        assert await state.get_data(OrderForm) == OrderForm(item_id=1)
+
+    async def test_non_mapping_without_adapter_keeps_3x_path(self, state: FSMContext):
+        with pytest.raises(DataNotDictLikeError):
+            await state.set_data([("a", 1)])
+        assert await state.update_data([("a", 1)]) == {"a": 1}
+
+    async def test_mapping_type_adapter(self):
+        class Box(dict):
+            pass
+
+        adapter = RecordingAdapter(Box)
+        state = FSMContext(MemoryStorage(), KEY, adapters=[adapter])
+        await state.set_data(Box(a=1))
+        await state.update_data(Box(b=2))
+        assert adapter.calls == ["dump:False", "dump:True", "load:python"]
+        assert await state.set_data({"plain": 1}) is None  # a dict never asks the adapters
+        assert len(adapter.calls) == 3
+
+
 class TestRedisRaw:
     async def test_reads_and_writes_bytes(self):
         storage = _redis()
@@ -476,8 +522,8 @@ class TestAdapters:
         state = FSMContext(MemoryStorage(), KEY)
         with pytest.raises(TypeError, match=r"no FSM data adapter supports Plain"):
             await state.get_data(Plain)
-        with pytest.raises(TypeError, match=r"no FSM data adapter supports int"):
-            await state.set_data(1)
+        with pytest.raises(TypeError, match=r"no FSM data adapter supports Plain"):
+            await state.update_data(Plain, a=1)
 
     async def test_dispatcher_wiring(self, bot):
         adapter = RecordingAdapter(Plain)

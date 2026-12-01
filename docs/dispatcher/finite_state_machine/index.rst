@@ -227,9 +227,11 @@ ones (:code:`FSMData`, stdlib dataclasses):
     dp = Dispatcher(fsm_data_adapters=[MyAdapter()])
 
 A context built by hand takes them as :code:`FSMContext(storage, key, adapters=[...])`; without
-them it has the built-in adapters only, and a type no adapter supports raises :code:`TypeError`.
-An adapter's :code:`load` raises :code:`ValueError` for data that does not load, which the context
-turns into :code:`FSMDataError`.
+them it has the built-in adapters only. :code:`get_data(Cls)` and :code:`update_data(Cls, ...)`
+with a class no adapter supports raise :code:`TypeError`; an object no adapter supports goes to
+the dict API, as in 3.x. An adapter's :code:`load` raises :code:`ValueError` for data that does
+not load, which the context turns into :code:`FSMDataError`; other exceptions propagate as they
+are, so a :code:`__post_init__` check of stored values raises :code:`ValueError` too.
 
 .. autoclass:: aiogram.fsm.data.FSMData
     :members: replace
