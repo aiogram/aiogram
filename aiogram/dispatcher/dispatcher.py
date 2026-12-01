@@ -5,7 +5,7 @@ import contextvars
 import signal
 import warnings
 from asyncio import CancelledError, Event, Future, Lock
-from collections.abc import AsyncGenerator, Awaitable, Iterable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 
@@ -40,6 +40,7 @@ from .table import (
 
 if TYPE_CHECKING:
     from aiogram.client.bot import Bot
+    from aiogram.fsm.data import DataAdapter
     from aiogram.methods.base import TelegramType
 
 DEFAULT_BACKOFF_CONFIG = BackoffConfig(min_delay=1.0, max_delay=5.0, factor=1.3, jitter=0.1)
@@ -66,6 +67,7 @@ class Dispatcher(Router):
         events_isolation: BaseEventIsolation | None = None,
         disable_fsm: bool = False,
         fsm_key_on_sender_chat: bool = False,
+        fsm_data_adapters: Sequence[DataAdapter] = (),
         sync_filters: SyncFilterMode | str = SyncFilterMode.INLINE,
         name: str | None = None,
         flags: Mapping[str, Any] | Iterable[Any] | None = None,
@@ -82,6 +84,8 @@ class Dispatcher(Router):
         :param fsm_key_on_sender_chat: Use :code:`sender_chat.id` as the user id of the FSM key
             for messages sent on behalf of a chat in non-channel chats
             (anonymous group administrators, users posting as a channel)
+        :param fsm_data_adapters: Adapters for typed FSM data (:code:`state.get_data(Model)`),
+            tried before the built-in ones (:code:`FSMData`, stdlib dataclasses)
         :param name: Optional dispatcher name, can be useful for debugging
         :param flags: Flags every handler of this dispatcher inherits (see :class:`Router`)
         :param sync_filters: Where sync filters run: :attr:`SyncFilterMode.INLINE` (the event loop,
@@ -119,6 +123,7 @@ class Dispatcher(Router):
             strategy=fsm_strategy,
             events_isolation=events_isolation or DisabledEventIsolation(),
             key_on_sender_chat=fsm_key_on_sender_chat,
+            data_adapters=fsm_data_adapters,
         )
         if not disable_fsm:
             # Note that when FSM middleware is disabled, the event isolation is also disabled
