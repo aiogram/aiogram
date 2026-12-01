@@ -178,22 +178,34 @@ def test_two_bots_cannot_redirect_each_others_shortcuts():
     source_bot = Bot()
     source = decode_update(REALISTIC, source_bot)
     bots = Bot(), Bot()
-    barrier = threading.Barrier(len(bots))
+    rounds = 10_000
+    barrier = threading.Barrier(len(bots), timeout=30)
     wrong: list[tuple[object, object]] = []
+    errors: list[BaseException] = []
+    done: list[int] = []
 
     def run(bot: Bot) -> None:
-        mine = source.as_(bot)
-        barrier.wait()
-        for _ in range(10_000):
-            reads = (mine.message.chat.bot, source.as_(bot).message.chat.bot)
-            wrong.extend((bot, got) for got in reads if got is not bot)
-            if source.message.chat.bot is not source_bot:
-                wrong.append((source_bot, source.message.chat.bot))
+        try:
+            mine = source.as_(bot)
+            barrier.wait()
+            for _ in range(rounds):
+                reads = (mine.message.chat.bot, source.as_(bot).message.chat.bot)
+                wrong.extend((bot, got) for got in reads if got is not bot)
+                if source.message.chat.bot is not source_bot:
+                    wrong.append((source_bot, source.message.chat.bot))
+            done.append(rounds)
+        except BaseException as e:  # re-raised below: a dead thread must fail the test
+            barrier.abort()
+            errors.append(e)
 
     threads = [threading.Thread(target=run, args=(bot,)) for bot in bots]
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join()
+        thread.join(timeout=120)
+    assert not any(thread.is_alive() for thread in threads)
+    if errors:
+        raise errors[0]
+    assert done == [rounds] * len(bots)
     assert wrong == []
     assert source.bot is source_bot

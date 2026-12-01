@@ -798,9 +798,11 @@ def test_b07_remount_runs_and_shortcut_waits_for_b09(variant):
         )
         assert side.call("sample") > 0
         side.call("finish")
-        # `decode_bound` is there, `message.answer` is B-09's: `missing`, not an error
+        # `decode_bound` is there; until B-09 adds `message.answer` the shortcut is `missing`, not
+        # an error that stops the run
         prep = side.call("prepare", case="shortcut.answer", variant={})
-        assert (prep["status"], prep["reason"]) == ("missing", "shortcut: message.answer is B-09")
+        has_answer = hasattr(importlib.import_module("aiogram._core.views").Message, "answer")
+        assert prep["status"] == ("ok" if has_answer else "missing")
     finally:
         side.close()
 
