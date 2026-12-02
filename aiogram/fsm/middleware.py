@@ -1,8 +1,8 @@
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 from aiogram import Bot
-from aiogram.dispatcher.middlewares.base import BaseMiddleware
+from aiogram.dispatcher.middlewares.base import BaseMiddleware, MiddlewareContext
 from aiogram.dispatcher.middlewares.user_context import EVENT_CONTEXT_KEY, EventContext
 from aiogram.enums import ChatType
 from aiogram.fsm.context import FSMContext
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from aiogram.fsm.data import DataAdapter
 
 
-class FSMContextMiddleware(BaseMiddleware):
+class FSMContextMiddleware(BaseMiddleware[TelegramObject, dict[str, Any]]):
     def __init__(
         self,
         storage: BaseStorage,
@@ -46,12 +46,8 @@ class FSMContextMiddleware(BaseMiddleware):
         self.data_adapters = tuple(data_adapters)
         self._bot_id: tuple[Bot, int] | None = None
 
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
+    async def __call__(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        data = ctx.data
         bot: Bot = cast(Bot, data["bot"])
         context = self.resolve_event_context(bot, data)
         data["fsm_storage"] = self.storage
@@ -60,8 +56,8 @@ class FSMContextMiddleware(BaseMiddleware):
             # State should be loaded after lock is acquired
             async with self.events_isolation.lock(key=context.key):
                 data.update({"state": context, "raw_state": await context.get_state()})
-                return await handler(event, data)
-        return await handler(event, data)
+                return await ctx.next()
+        return await ctx.next()
 
     def resolve_event_context(
         self,

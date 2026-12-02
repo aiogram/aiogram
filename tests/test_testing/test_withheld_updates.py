@@ -53,9 +53,9 @@ def seen(dp):
     updates = []
 
     @dp.update.outer_middleware()
-    async def collect(handler, update, data):
-        updates.append(update)
-        return await handler(update, data)
+    async def collect(ctx):
+        updates.append(ctx.event)
+        return await ctx.next()
 
     return updates
 

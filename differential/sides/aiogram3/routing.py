@@ -25,6 +25,7 @@ import sys
 import threading
 import tomllib
 import types
+import warnings
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -443,10 +444,13 @@ class Builder:
         where.observer = spec["event"]
         observer = self.routers[router].observers[spec["event"]]
         middleware = make_middleware(spec, where, self)
-        if outer:
-            observer.outer_middleware(middleware)
-        else:
-            observer.middleware(middleware)
+        with warnings.catch_warnings():
+            # the 3.x signature is the point of this side; 4.x runs it with AG4072
+            warnings.filterwarnings("ignore", "AG4072", DeprecationWarning)
+            if outer:
+                observer.outer_middleware(middleware)
+            else:
+                observer.middleware(middleware)
 
     def add_handler(
         self, router: str, spec: Spec, *, kind: str = "handler", late: str | None

@@ -121,9 +121,9 @@ class TestMiddlewareAndFilters:
         router = Router()
 
         @router.message.outer_middleware()
-        async def inject(handler, event, data):
-            data["role"] = "admin" if event.text.startswith("!") else "user"
-            return await handler(event, data)
+        async def inject(ctx):
+            ctx.data["role"] = "admin" if ctx.event.text.startswith("!") else "user"
+            return await ctx.next()
 
         @router.message(lambda message, role: role == "admin")
         async def admin_only(message: Message, role: str):

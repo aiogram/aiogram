@@ -166,7 +166,7 @@ class TestTelegramEventObserver:
         middlewares = getattr(event_observer, middleware_type)
 
         @middlewares
-        async def my_middleware1(handler, event, data):
+        async def my_middleware1(ctx):
             pass
 
         assert my_middleware1 is not None
@@ -174,14 +174,14 @@ class TestTelegramEventObserver:
         assert my_middleware1 in middlewares
 
         @middlewares()
-        async def my_middleware2(handler, event, data):
+        async def my_middleware2(ctx):
             pass
 
         assert my_middleware2 is not None
         assert my_middleware2.__name__ == "my_middleware2"
         assert my_middleware2 in middlewares
 
-        async def my_middleware3(handler, event, data):
+        async def my_middleware3(ctx):
             pass
 
         middlewares(my_middleware3)
@@ -252,9 +252,9 @@ class TestTelegramEventObserver:
         router = Router()
 
         @router.message.outer_middleware()
-        async def middleware(handler, event, data):
-            data["outer"] = True
-            return await handler(event, data)
+        async def middleware(ctx):
+            ctx.data["outer"] = True
+            return await ctx.next()
 
         async def target(event, **data):
             return event, data

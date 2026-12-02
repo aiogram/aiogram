@@ -27,6 +27,7 @@ from typing import Any, TextIO
 from aiogram import Bot, Dispatcher, __api_version__, __version__
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.telegram import PRODUCTION, TelegramAPIServer
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.methods import TelegramMethod
 from aiogram.methods.base import Response, TelegramType
 from aiogram.types import (
@@ -106,11 +107,7 @@ async def record(
         seen = 0
         stopping: asyncio.Task[None] | None = None
 
-        async def count(
-            handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-            event: TelegramObject,
-            data: dict[str, Any],
-        ) -> Any:
+        async def count(ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
             nonlocal seen, stopping
             seen += 1
             if seen > limit:  # fetched in the same batch as the last one: recorded, not answered
@@ -120,7 +117,7 @@ async def record(
                 # In its own task, so this handler is drained like the others instead of being
                 # the one that waits for shutdown.
                 stopping = asyncio.create_task(dp.stop_polling())
-            return await handler(event, data)
+            return await ctx.next()
 
         dp.update.outer_middleware(count)
 

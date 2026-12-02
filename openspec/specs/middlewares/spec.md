@@ -11,29 +11,37 @@ ships several built-in ones.
 
 ### Requirement: Middleware contract
 
-A middleware SHALL be a `BaseMiddleware` subclass or a callable accepting
-`(handler, event, data)` and SHALL decide whether and how to call the next
-handler in the chain.
+A middleware SHALL be a `BaseMiddleware` subclass or a callable accepting one
+`MiddlewareContext` (`ctx.event`, `ctx.data`, `await ctx.next()`) and SHALL
+decide whether and how to continue the chain. A 3.x `(handler, event, data)`
+middleware SHALL still run, through an adapter, with a `DeprecationWarning`
+(AG4072) at registration.
 
 #### Scenario: Passing through
 
-- **WHEN** a middleware calls `await handler(event, data)`
+- **WHEN** a middleware calls `await ctx.next()`
 - **THEN** processing continues and the middleware may transform the result
 
 #### Scenario: Short-circuit
 
-- **WHEN** a middleware returns without calling `handler`
+- **WHEN** a middleware returns without calling `ctx.next()`
 - **THEN** the handler is never executed
+
+#### Scenario: Continuing twice
+
+- **WHEN** a middleware calls `await ctx.next()` again after it returned
+- **THEN** the rest of the chain runs again
 
 #### Scenario: Dependency injection
 
-- **WHEN** a middleware mutates `data["session"] = db_session`
+- **WHEN** a middleware mutates `ctx.data["session"] = db_session`
 - **THEN** downstream filters and handlers can declare `session` as an argument
 
-### Requirement: Outer and inner registration
+### Requirement: Outer, inner and per-handler registration
 
-Each observer SHALL accept both outer and inner middlewares, executed in
-registration order.
+Each observer SHALL accept outer and inner middlewares, executed in registration
+order moved by `before=` / `after=` anchors, and a handler SHALL accept its own
+middlewares.
 
 #### Scenario: Outer middleware scope
 
@@ -44,6 +52,21 @@ registration order.
 
 - **WHEN** registered via `router.message.middleware(mw)`
 - **THEN** it runs only when a handler in that router matched, wrapping the handler call
+
+#### Scenario: Per-handler middleware
+
+- **WHEN** registered via `@router.message(..., middlewares=[mw])`
+- **THEN** it runs inside the inner middlewares, only when that handler's filters pass
+
+#### Scenario: Anchors
+
+- **WHEN** registered via `dp.update.outer_middleware(mw, before=FSMContextMiddleware)`
+- **THEN** it runs before the FSM middleware although it was registered after it
+
+#### Scenario: Missing anchor or cycle
+
+- **WHEN** an anchor is not registered in the same list, or the anchors form a cycle
+- **THEN** compiling the routing table and dispatcher startup raise `ValueError` naming it
 
 #### Scenario: Update-level middleware
 

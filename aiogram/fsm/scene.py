@@ -28,7 +28,7 @@ from aiogram.utils.class_attrs_resolver import (
 )
 
 if TYPE_CHECKING:
-    from aiogram.dispatcher.event.bases import NextMiddlewareType
+    from aiogram.dispatcher.middlewares.base import MiddlewareContext
     from aiogram.dispatcher.table import DispatchTable
 
 
@@ -778,15 +778,13 @@ class SceneRegistry:
             observer.outer_middleware(self._middleware)
 
     async def _update_middleware(
-        self,
-        handler: NextMiddlewareType[TelegramObject],
-        event: TelegramObject,
-        data: dict[str, Any],
+        self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]
     ) -> Any:
+        event, data = ctx.event, ctx.data
         assert isinstance(event, Update), "Event must be an Update instance"
         state = data.get("state")
         if state is None:
-            return await handler(event, data)
+            return await ctx.next()
 
         data["scenes"] = ScenesManager(
             registry=self,
@@ -795,27 +793,23 @@ class SceneRegistry:
             state=state,
             data=data,
         )
-        return await handler(event, data)
+        return await ctx.next()
 
-    async def _middleware(
-        self,
-        handler: NextMiddlewareType[TelegramObject],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
+    async def _middleware(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        data = ctx.data
         state = data.get("state")
         if state is None:
-            return await handler(event, data)
+            return await ctx.next()
 
         update: Update = data["event_update"]
         data["scenes"] = ScenesManager(
             registry=self,
             update_type=update.event_type,
-            event=event,
+            event=ctx.event,
             state=state,
             data=data,
         )
-        return await handler(event, data)
+        return await ctx.next()
 
     def add(self, *scenes: type[Scene], router: Router | None = None) -> None:
         """

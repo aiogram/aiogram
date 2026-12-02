@@ -7,6 +7,7 @@ import pytest
 
 from aiogram import Bot, flags
 from aiogram.dispatcher.event.handler import HandlerObject
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.types import Chat, Message, User
 from aiogram.utils.chat_action import ChatActionMiddleware, ChatActionSender
 from tests.mocked_bot import MockedBot
@@ -140,16 +141,12 @@ class TestChatActionMiddleware:
                 message_id=42,
             )
 
-            result = await middleware(handler=handler1, event=None, data=data)
+            result = await middleware(MiddlewareContext(None, data, handler1))
             assert result == "OK"
             mocked_run.assert_not_awaited()
             mocked_stop.assert_not_awaited()
 
-            result = await middleware(
-                handler=handler1,
-                event=message,
-                data=data,
-            )
+            result = await middleware(MiddlewareContext(message, data, handler1))
             assert result == "OK"
             mocked_run.assert_awaited()
             mocked_stop.assert_awaited()
@@ -170,7 +167,7 @@ class TestChatActionMiddleware:
         with patch(
             "aiogram.utils.chat_action.ChatActionSender", new_callable=MagicMock
         ) as mocked_sender:
-            result = await ChatActionMiddleware()(handler=handler, event=message, data=data)
+            result = await ChatActionMiddleware()(MiddlewareContext(message, data, handler))
 
         assert result == "OK"
         mocked_sender.assert_called_once_with(

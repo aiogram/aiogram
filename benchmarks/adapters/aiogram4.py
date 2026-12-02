@@ -12,10 +12,12 @@ workload needs which.
 from __future__ import annotations
 
 import importlib
+import os
 import pickle
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
+from benchmarks.adapters import aiogram3 as _aiogram3
 from benchmarks.adapters.aiogram3 import *  # noqa: F403  the A-05 cases run on the 3.x API
 from benchmarks.harness import Missing
 
@@ -148,3 +150,26 @@ GATE |= (
         "register_unrelated": _register_unrelated,
     }
 )
+
+
+async def _pass(ctx: Any) -> Any:
+    """A no-op middleware on the 4.x protocol (E-06)."""
+    return await ctx.next()
+
+
+# BENCH_MIDDLEWARE=3x registers the 3.x `(handler, event, data)` no-op instead, which 4.x runs
+# through its deprecation adapter (E-06 measures what that adapter costs). A dev-4.x tree from
+# before E-06 has no MiddlewareContext and gets the 3.x no-op too.
+_HAS_CONTEXT = hasattr(
+    importlib.import_module("aiogram.dispatcher.middlewares.base"), "MiddlewareContext"
+)
+_MIDDLEWARE = (
+    _pass if _HAS_CONTEXT and os.environ.get("BENCH_MIDDLEWARE") != "3x" else _aiogram3._pass
+)
+
+
+def build_dispatch(
+    topology: dict[str, Any], updates: dict[str, Any], fsm: bool
+) -> tuple[Callable[[], Any], Callable[[], Any]]:
+    """:func:`aiogram3.build_dispatch` with the 4.x ``pass`` middleware."""
+    return _aiogram3.build_dispatch(topology, updates, fsm, middleware=_MIDDLEWARE)

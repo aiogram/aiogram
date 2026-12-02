@@ -35,6 +35,7 @@ from .table import (
     DispatchTable,
     HandlerResultHook,
     check_graph,
+    check_middlewares,
     compile_table,
     execute,
     route_update,
@@ -270,12 +271,14 @@ class Dispatcher(Router):
 
     async def emit_startup(self, *args: Any, **kwargs: Any) -> None:
         """
-        Check the router graph, then call the startup callbacks.
+        Check the router graph and the middleware anchors, then call the startup callbacks.
 
-        A diamond (:func:`~aiogram.dispatcher.table.check_graph`) fails polling and webhook startup
-        here, instead of in every update, where ``_process_update`` only logs it.
+        A diamond (:func:`~aiogram.dispatcher.table.check_graph`), a missing middleware anchor or
+        an anchor cycle fails polling and webhook startup here, instead of in every update, where
+        ``_process_update`` only logs it.
         """
         check_graph(self)
+        check_middlewares(self)
         await super().emit_startup(*args, **kwargs)
 
     async def feed_update(self, bot: Bot, update: Update, **kwargs: Any) -> Any:
@@ -833,7 +836,9 @@ class Dispatcher(Router):
             await self.emit_startup(bot=bots[-1], **workflow_data)
             loggers.dispatcher.info("Start polling")
             try:
-                check_graph(self)  # again: a startup callback may have included routers
+                # again: a startup callback may have included routers or middlewares
+                check_graph(self)
+                check_middlewares(self)
                 tasks: list[asyncio.Task[Any]] = [
                     asyncio.create_task(
                         self._polling(

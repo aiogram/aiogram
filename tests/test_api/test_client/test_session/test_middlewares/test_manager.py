@@ -81,49 +81,13 @@ class TestRegister:
 
 
 class TestOrder:
-    def test_registration_order(self):
-        manager = RequestMiddlewareManager()
-        for name in "abc":
-            manager.register(Recorder([], name))
-        assert names(manager) == ["a", "b", "c"]
+    """The resolver itself: tests/test_utils/test_middleware_order.py."""
 
-    def test_before_places_outside(self):
+    def test_execution_order(self):
         manager = RequestMiddlewareManager()
         manager.register(Retry([], "a"))
         manager.register(Recorder([], "b"), before=Retry)
         assert names(manager) == ["b", "a"]
-
-    def test_after_by_instance(self):
-        manager = RequestMiddlewareManager()
-        first = Recorder([], "a")
-        manager.register(Recorder([], "x"), after=first)  # anchor registered later
-        manager.register(first)
-        manager.register(Recorder([], "b"))
-        assert names(manager) == ["a", "x", "b"]
-
-    def test_class_anchor_first_match_and_subclass(self):
-        class SubRetry(Retry):
-            pass
-
-        manager = RequestMiddlewareManager()
-        manager.register(Recorder([], "a"))
-        manager.register(SubRetry([], "r1"))
-        manager.register(Retry([], "r2"))
-        manager.register(Recorder([], "x"), before=Retry)
-        assert names(manager) == ["a", "x", "r1", "r2"]
-
-    @pytest.mark.parametrize("retry_first", [True, False])
-    def test_retry_ratelimit_span(self, retry_first: bool):
-        manager = RequestMiddlewareManager()
-        if retry_first:
-            manager.register(Retry([]))
-            manager.register(Span([]))
-            manager.register(RateLimit([]), after=Retry, before=Span)
-        else:
-            manager.register(Span([]))
-            manager.register(RateLimit([]), before=Span)
-            manager.register(Retry([]), before=RateLimit)
-        assert names(manager) == ["Retry", "RateLimit", "Span"]
 
     async def test_missing_anchor_raises_at_next_call(self, bot: MockedBot):
         class Missing:
@@ -137,29 +101,12 @@ class TestOrder:
         with pytest.raises(ValueError, match="Missing"):
             await bot.get_me()  # still broken: nothing cached on failure
 
-    def test_self_anchor_is_missing(self):
-        manager = RequestMiddlewareManager()
-        middleware = Recorder([])
-        manager.register(middleware, before=middleware)
-        with pytest.raises(ValueError, match="not registered"):
-            list(manager)
-
-    def test_cycle(self):
-        manager = RequestMiddlewareManager()
-        manager.register(Recorder([], "free"))
-        manager.register(Retry([]), after=RateLimit)
-        manager.register(RateLimit([]), after=Span)
-        manager.register(Span([]), after=Retry)
-        manager.register(Recorder([], "downstream"), after=Span)
-        with pytest.raises(ValueError, match="form a cycle: Span -> RateLimit -> Retry -> Span"):
-            manager.chain
-
 
 class TestCache:
     async def test_chain_resolved_once(self, bot: MockedBot):
         log: list[str] = []
         bot.session.middleware.register(Recorder(log, "a"))
-        with patch.object(manager_module, "_resolve", wraps=manager_module._resolve) as resolve:
+        with patch.object(manager_module, "resolve", wraps=manager_module.resolve) as resolve:
             for _ in range(3):
                 bot.add_result_for(GetMe, ok=True, result=ME)
                 await bot.get_me()
@@ -317,6 +264,29 @@ class TestLegacy:
         assert seen == ["GetMe", "GetMe"]
         assert request.await_count == 2
 
+    async def test_make_request_after_the_middleware_returned(self, bot: MockedBot):
+        """A make_request awaited in a task after the middleware returns continues downstream."""
+        seen: list[str] = []
+        tasks: list[asyncio.Task[object]] = []
+
+        async def background(make_request, bot, method):
+            seen.append("background")
+            tasks.append(asyncio.create_task(make_request(bot, method)))
+            return ME
+
+        async def inner(ctx):
+            seen.append("inner")
+            return await ctx.next()
+
+        with pytest.warns(DeprecationWarning, match="AG4062"):
+            bot.session.middleware(background)
+        bot.session.middleware(inner)
+        with patch.object(bot.session, "make_request", AsyncMock(return_value=ME)) as request:
+            await bot.get_me()
+            await asyncio.gather(*tasks)
+        assert seen == ["background", "inner"]
+        assert request.await_count == 1
+
     async def test_rewrite_does_not_stack_on_retry(self, bot: MockedBot):
         sent: list[str] = []
 
@@ -337,3 +307,17 @@ class TestLegacy:
         with patch.object(bot.session, "make_request", record):
             await bot.send_message(chat_id=1, text="hi")
         assert sent == ["hi!", "hi!"]
+
+
+async def test_next_deferred_to_a_task_continues_downstream(bot: MockedBot):
+    tasks: list[asyncio.Task[object]] = []
+
+    async def defer(ctx):
+        tasks.append(asyncio.create_task(ctx.next()))
+        return ME
+
+    bot.session.middleware(defer)
+    with patch.object(bot.session, "make_request", AsyncMock(return_value=ME)) as request:
+        await bot.get_me()
+        await asyncio.gather(*tasks)
+    assert request.await_count == 1

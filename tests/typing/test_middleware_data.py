@@ -1,9 +1,9 @@
 # Typed DI (D31): what mypy sees through the middleware data TypedDicts (E-20).
-from collections.abc import Awaitable, Callable
 from typing import Any, Unpack, assert_type
 
 from aiogram import Bot, Router
 from aiogram.dispatcher.event.handler import HandlerObject
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.dispatcher.middlewares.data import (
     MiddlewareData,
     OuterData,
@@ -30,17 +30,13 @@ async def handler(message: Message, **kw: Unpack[AppData]) -> None:
     kw["nope"]  # type: ignore[typeddict-item]
 
 
-async def outer(
-    handler: Callable[[Update, OuterData], Awaitable[Any]],
-    event: Update,
-    data: OuterData,
-) -> Any:
-    assert_type(data["bot"], Bot)
-    data["handler"]  # type: ignore[typeddict-item]
-    data["event_router"]  # type: ignore[typeddict-item]
-    data["event_update"]  # type: ignore[typeddict-item]
-    data["state"]  # type: ignore[typeddict-item]
-    return await handler(event, data)
+async def outer(ctx: MiddlewareContext[Update, OuterData]) -> Any:
+    assert_type(ctx.data["bot"], Bot)
+    ctx.data["handler"]  # type: ignore[typeddict-item]
+    ctx.data["event_router"]  # type: ignore[typeddict-item]
+    ctx.data["event_update"]  # type: ignore[typeddict-item]
+    ctx.data["state"]  # type: ignore[typeddict-item]
+    return await ctx.next()
 
 
 def router_outer(data: RouterOuterData) -> None:

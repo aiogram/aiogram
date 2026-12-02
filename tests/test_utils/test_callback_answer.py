@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.exceptions import CallbackAnswerException
 from aiogram.methods import AnswerCallbackQuery
 from aiogram.types import CallbackQuery, User
@@ -209,12 +210,12 @@ class TestCallbackAnswerMiddleware:
                 new=answer,
             ),
         ):
-            await middleware(handler, event, {})
+            await middleware(MiddlewareContext(event, {}, handler))
 
         assert stack == expected_stack
 
     async def test_invalid_event_type(self):
         middleware = CallbackAnswerMiddleware()
         handler = AsyncMock()
-        await middleware(handler, None, {})
+        await middleware(MiddlewareContext(None, {}, handler))
         handler.assert_awaited()

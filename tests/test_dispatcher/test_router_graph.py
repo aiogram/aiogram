@@ -200,9 +200,9 @@ class TestSharedAcrossDispatchers:
         for tag, rate in (("one", 1), ("two", 2)):
             dp = Dispatcher(name=tag, flags={"rate": rate, "only_" + tag: True})
 
-            async def middleware(h, event, data, tag=tag):
-                data["tag"] = tag
-                return await h(event, data)
+            async def middleware(ctx, tag=tag):
+                ctx.data["tag"] = tag
+                return await ctx.next()
 
             dp.message.middleware(middleware)
             dp.include_router(shared)
@@ -221,9 +221,9 @@ class TestSharedAcrossDispatchers:
         dp.include_router(shared)
         calls = []
 
-        async def middleware(h, event, data):
+        async def middleware(ctx):
             calls.append("outside")
-            return await h(event, data)
+            return await ctx.next()
 
         outside.message.middleware(middleware)
         shared.message.register(lambda m: "ok")

@@ -104,8 +104,8 @@ or under :code:`name=`. Names are unique in the process, a second spec with the 
 
     router = Router(flags=[Throttle(rate=2)])  # or {"throttle": Throttle(rate=2)}
 
-    async def middleware(handler, event, data):
-        throttle = get_flag(data, Throttle)  # Throttle | None
+    async def middleware(ctx):
+        throttle = get_flag(ctx.data, Throttle)  # Throttle | None
         ...
 
 ``flags.throttle(rat=1)`` raises :class:`TypeError` once ``Throttle`` is registered, so import
@@ -128,13 +128,13 @@ Example in middlewares
 
 .. code-block:: python
 
-    async def my_middleware(handler, event, data):
-        typing = get_flag(data, "typing")  # Check that handler marked with `typing` flag
+    async def my_middleware(ctx):
+        typing = get_flag(ctx.data, "typing")  # Check that handler marked with `typing` flag
         if not typing:
-            return await handler(event, data)
+            return await ctx.next()
 
-        async with ChatActionSender.typing(chat_id=event.chat.id):
-            return await handler(event, data)
+        async with ChatActionSender.typing(chat_id=ctx.event.chat.id):
+            return await ctx.next()
 
 Use in utilities
 ================

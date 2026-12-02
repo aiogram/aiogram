@@ -265,6 +265,12 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   `.callback`, not identity; tests that read flags off `observer.handlers[...]` see only the handler's own.
   Child-to-parent links are weak, because a module-level router meets a fresh `Dispatcher` per test: a new
   back-reference from a shared object to its owner needs a leak test (`weakref` + `gc.collect()`).
+- Router middlewares (E-06) take one `MiddlewareContext` (`async def m(ctx)`, `await ctx.next()`); a test calls one
+  directly as `await m(MiddlewareContext(event, data, terminal))`. A 3.x `(handler, event, data)` middleware still
+  runs, through an adapter, but warns AG4072 at registration, which fails under `filterwarnings = error`: write test
+  middlewares on the protocol. Anchors (`before=` / `after=`) resolve in `compile_table` and in
+  `Dispatcher.emit_startup`; the resolver (`aiogram/utils/_middleware_order.py`) is shared with the session manager
+  and stays stdlib-only.
 - Flag specs (E-10): the `@flag_spec` registry (`aiogram.dispatcher.flags._SPECS`) is process-wide and starts validating
   `flags.<name>(...)` everywhere once a name is registered, so a test that defines a spec restores the registry in a
   fixture (`tests/test_flags/test_spec.py`) and avoids names other tests use as plain flags.

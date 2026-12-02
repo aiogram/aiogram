@@ -42,9 +42,9 @@ def recorder(log: list[Any], name: str, *, result: Any = None):
 
 
 def outer(log: list[Any], name: str):
-    async def middleware(handler, event, data):
+    async def middleware(ctx):
         log.append(name)
-        return await handler(event, data)
+        return await ctx.next()
 
     return middleware
 
@@ -76,9 +76,9 @@ class TestR09Scopes:
         dp, log = Dispatcher(), []
 
         @dp.message.middleware()
-        async def writer(handler, event, data):
-            data.setdefault("writes", []).append(data["handler"].callback.__name__)
-            return await handler(event, data)
+        async def writer(ctx):
+            ctx.data.setdefault("writes", []).append(ctx.data["handler"].callback.__name__)
+            return await ctx.next()
 
         async def skipping(message: Message) -> None:
             raise SkipHandler
@@ -106,9 +106,9 @@ class TestR09Scopes:
         dp.include_routers(r1, r2)
 
         @r1.message.middleware()
-        async def writer(handler, event, data):
-            data["inner"] = True
-            return await handler(event, data)
+        async def writer(ctx):
+            ctx.data["inner"] = True
+            return await ctx.next()
 
         async def skipping(message: Message) -> None:
             raise SkipHandler
@@ -144,9 +144,9 @@ class TestR09Scopes:
         dp.message.filter(lambda m: {"root": 1})
 
         @dp.message.outer_middleware()
-        async def keeper(handler, event, data):
-            result = await handler(event, data)
-            seen.update(data)
+        async def keeper(ctx):
+            result = await ctx.next()
+            seen.update(ctx.data)
             return result
 
         dp.message.register(recorder([], "h"), lambda m: {"filtered": 1})
@@ -197,9 +197,9 @@ class TestD111:
         dp.include_router(child)
 
         @dp.message.outer_middleware()
-        async def around(handler, event, data):
+        async def around(ctx):
             log.append("enter")
-            result = await handler(event, data)
+            result = await ctx.next()
             log.append("exit")
             return result
 
@@ -224,7 +224,7 @@ class TestD111:
         dp.include_routers(r1, r2)
 
         @r1.message.outer_middleware()
-        async def stop(handler, event, data):
+        async def stop(ctx):
             return "stopped"
 
         r1.message.register(recorder([], "r1"))
@@ -236,9 +236,9 @@ class TestD111:
         dp, log = Dispatcher(), []
 
         @dp.message.outer_middleware()
-        async def twice(handler, event, data):
-            await handler(event, data)
-            return await handler(event, data)
+        async def twice(ctx):
+            await ctx.next()
+            return await ctx.next()
 
         dp.message.register(recorder(log, "h"))
 
@@ -330,10 +330,10 @@ class TestHandlerResultHook:
         dp, seen = Dispatcher(), []
 
         @dp.message.outer_middleware()
-        async def locale(handler, event, data):
+        async def locale(ctx):
             token = request_locale.set("uk")
             try:
-                return await handler(event, data)
+                return await ctx.next()
             finally:
                 request_locale.reset(token)
 
@@ -419,9 +419,9 @@ class TestCompile:
         parent.include_router(child)
 
         @parent.message.middleware()
-        async def inherited(handler, event, data):
+        async def inherited(ctx):
             log.append("parent-inner")
-            return await handler(event, data)
+            return await ctx.next()
 
         child.message.register(recorder([], "h"))
 

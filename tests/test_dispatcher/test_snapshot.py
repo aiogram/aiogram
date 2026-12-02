@@ -24,8 +24,8 @@ from tests.mocked_bot import MockedBot
 from tests.test_dispatcher.test_table import recorder, update
 
 
-async def outer_pass(handler, event, data):
-    return await handler(event, data)
+async def outer_pass(ctx):
+    return await ctx.next()
 
 
 @pytest.fixture

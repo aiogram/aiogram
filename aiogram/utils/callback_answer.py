@@ -1,8 +1,8 @@
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiogram import BaseMiddleware, loggers
 from aiogram.dispatcher.flags import get_flag
+from aiogram.dispatcher.middlewares.base import MiddlewareContext
 from aiogram.exceptions import CallbackAnswerException
 from aiogram.methods import AnswerCallbackQuery
 from aiogram.types import CallbackQuery, TelegramObject
@@ -133,7 +133,7 @@ class CallbackAnswer:
         return f"{type(self).__name__}({args})"
 
 
-class CallbackAnswerMiddleware(BaseMiddleware):
+class CallbackAnswerMiddleware(BaseMiddleware[TelegramObject, dict[str, Any]]):
     def __init__(
         self,
         pre: bool = False,
@@ -158,23 +158,19 @@ class CallbackAnswerMiddleware(BaseMiddleware):
         self.url = url
         self.cache_time = cache_time
 
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: dict[str, Any],
-    ) -> Any:
+    async def __call__(self, ctx: MiddlewareContext[TelegramObject, dict[str, Any]]) -> Any:
+        event = ctx.event
         if not isinstance(event, CallbackQuery):
-            return await handler(event, data)
+            return await ctx.next()
 
-        callback_answer = data["callback_answer"] = self.construct_callback_answer(
-            properties=get_flag(data, "callback_answer"),
+        callback_answer = ctx.data["callback_answer"] = self.construct_callback_answer(
+            properties=get_flag(ctx.data, "callback_answer"),
         )
 
         if not callback_answer.disabled and callback_answer.answered:
             await self.answer(event, callback_answer)
         try:
-            return await handler(event, data)
+            return await ctx.next()
         finally:
             if not callback_answer.disabled and not callback_answer.answered:
                 await self.answer(event, callback_answer)
