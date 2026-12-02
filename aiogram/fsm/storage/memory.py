@@ -287,12 +287,13 @@ class SimpleEventIsolation(BaseEventIsolation):
     Waiters get the key in arrival order. A key's entry exists only while the key is held,
     so the table is empty whenever no update runs.
 
-    :meth:`lock` returns an async context manager that yields a handle of the
+    :code:`lock(key)` returns an async context manager that yields a handle of the
     acquisition (:code:`async with isolation.lock(key) as handle:`). The handle is for
     aiogram itself; entering one handle twice raises :class:`RuntimeError`.
 
-    Isolation and the atomicity it gives :meth:`BaseStorage.update_data` hold within one
-    process: deployments with several processes use the storage's isolation
+    Isolation and the atomicity it gives
+    :meth:`~aiogram.fsm.storage.base.BaseStorage.update_data` hold within one process:
+    deployments with several processes use the storage's isolation
     (:meth:`~aiogram.fsm.storage.redis.RedisStorage.create_isolation`).
     A waiter whose event loop is closed is skipped. A task left inside the lock when its
     loop is closed without cancelling it releases the key when its coroutine is finalized.
