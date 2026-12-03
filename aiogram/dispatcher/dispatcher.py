@@ -16,7 +16,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters.execution import SyncFilterMode
 from aiogram.fsm.middleware import FSMContextMiddleware
 from aiogram.fsm.storage.base import BaseEventIsolation, BaseStorage
-from aiogram.fsm.storage.memory import DisabledEventIsolation, MemoryStorage
+from aiogram.fsm.storage.memory import MemoryStorage, SimpleEventIsolation
 from aiogram.fsm.strategy import FSMStrategy
 from aiogram.methods import GetUpdates, TelegramMethod
 from aiogram.types import ErrorEvent, Update, User
@@ -85,7 +85,10 @@ class Dispatcher(Router):
 
         :param storage: Storage for FSM
         :param fsm_strategy: FSM strategy
-        :param events_isolation: Events isolation
+        :param events_isolation: Events isolation; defaults to
+            :class:`~aiogram.fsm.storage.memory.SimpleEventIsolation`,
+            so updates of one FSM key run one after another within this process. Pass
+            :code:`DisabledEventIsolation()` for the 3.x behaviour
         :param disable_fsm: Disable FSM, note that if you disable FSM
             then you should not use storage and events isolation
         :param fsm_key_on_sender_chat: Use :code:`sender_chat.id` as the user id of the FSM key
@@ -137,12 +140,23 @@ class Dispatcher(Router):
         # middlewares via caching the user and chat instances in the event context
         self.update.outer_middleware(UserContextMiddleware())
 
+        if events_isolation is None:
+            events_isolation = SimpleEventIsolation()
+            if not disable_fsm and hasattr(storage, "create_isolation"):
+                loggers.fsm.warning(
+                    "%s provides create_isolation(), but the dispatcher isolates events in "
+                    "this process only (SimpleEventIsolation), and so is update_data atomic. "
+                    "With several processes pass events_isolation=storage.create_isolation(); "
+                    "pass events_isolation explicitly to silence this warning",
+                    type(storage).__name__,
+                )
+
         # FSM middleware should always be registered after User context middleware
         # because here is used context from previous step
         self.fsm = FSMContextMiddleware(
             storage=storage or MemoryStorage(),
             strategy=fsm_strategy,
-            events_isolation=events_isolation or DisabledEventIsolation(),
+            events_isolation=events_isolation,
             key_on_sender_chat=fsm_key_on_sender_chat,
             data_adapters=fsm_data_adapters,
         )

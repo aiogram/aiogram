@@ -130,7 +130,9 @@ updates for the same key are serialized when required.
 #### Scenario: Default
 
 - **WHEN** no isolation is configured
-- **THEN** `DisabledEventIsolation` is used and updates are processed concurrently
+- **THEN** `SimpleEventIsolation` is used and updates of one key are serialized within the
+  process, across its threads and event loops; `DisabledEventIsolation()` must be passed
+  explicitly for concurrent processing
 
 #### Scenario: Locked processing
 

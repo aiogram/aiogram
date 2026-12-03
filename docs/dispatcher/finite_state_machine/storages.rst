@@ -12,6 +12,13 @@ MemoryStorage
     :members: __init__
     :member-order: bysource
 
+Event isolation in one process
+------------------------------
+
+.. autoclass:: aiogram.fsm.storage.memory.SimpleEventIsolation
+
+.. autoclass:: aiogram.fsm.storage.memory.DisabledEventIsolation
+
 RedisStorage
 ------------
 

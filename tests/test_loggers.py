@@ -36,15 +36,15 @@ MODULE_LOGGERS = (
 AIOGRAM = Path(loggers.__file__).parent
 
 
-def make_update(update_id: int) -> Update:
+def make_update(update_id: int, user_id: int = 42) -> Update:
     return Update(
         update_id=update_id,
         message=Message(
             message_id=1,
             date=datetime.datetime.now(),
             text="test",
-            chat=Chat(id=42, type="private"),
-            from_user=User(id=42, is_bot=False, first_name="Test"),
+            chat=Chat(id=user_id, type="private"),
+            from_user=User(id=user_id, is_bot=False, first_name="Test"),
         ),
     )
 
@@ -235,7 +235,8 @@ class TestFeedUpdateContext:
         @dispatcher.message()
         async def handler(message: Message, event_update: Update):
             if event_update.update_id == 1:
-                await dispatcher.feed_update(bot, make_update(2))
+                # another FSM key: a nested feed of the same key waits for this one (D28)
+                await dispatcher.feed_update(bot, make_update(2, user_id=43))
             loggers.dispatcher.info("after %d", event_update.update_id)
 
         await dispatcher.feed_update(bot, make_update(1))

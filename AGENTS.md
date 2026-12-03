@@ -110,6 +110,14 @@ Suite strategy (4.0, D88):
 - `aiogram.test` deep-copies worlds, including their FSM storage (`tests/test_testing/test_world.py`). A
   `threading.Lock` cannot be copied, so a storage or isolation class that holds one needs `__getstate__` /
   `__setstate__` (the copy gets its own lock) and a `__copy__` that shares it (`MemoryStorage`, F-01).
+- Event isolation is on by default on dev-4.x (F-02, D28): a handler that feeds an update of its own FSM key
+  (`feed_update` or `env.feed` with the same user and chat) waits forever, and the suite has no per-test timeout.
+  Give the inner update another user, or pass `events_isolation=DisabledEventIsolation()`. To name a hanging
+  test: `pytest -v -o faulthandler_timeout=30 -o faulthandler_exit_on_timeout=true` (the last line is the test).
+- Under the GIL a cross-thread race test can still pass with the lock removed (F-02's 8-thread isolation test
+  did). Check such a test against that mutation on 3.14t too:
+  `UV_PROJECT_ENVIRONMENT=/tmp/venv-3.14t uv sync -p 3.14t --all-extras --group test --no-group dev`, then
+  `PYTHON_GIL=0 /tmp/venv-3.14t/bin/python -m pytest <file>`.
 - `tests/test_fsm/storage/test_storages.py::TestStorages` also runs on `MinimalStorage` (`tests/conftest.py`), a
   storage with only the abstract `BaseStorage` methods: a new non-abstract `BaseStorage` method needs a fallback that
   passes there, and a new shared case must not rely on a built-in storage's extras.
@@ -245,7 +253,7 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   With the compiled dispatch table (E-02, `aiogram/dispatcher/table.py`) a router or handler registered while an
   update runs applies from the next update (D114), so the late-registration checks there key on `COMPILED`, not on
   `ON_4X`. Run the routing kind on dev-4.x by hand with `--adapter-right aiogram4` to activate the 4.0 entries;
-  the D48 / BC13 / D28 / D34 entries then mismatch until E-11 / E-09 / F-02 / E-07 land.
+  only the D48 entries still mismatch there (24, the `routing.errors.*` cases) until E-11 lands.
 - Sync filters on dev-4.x (E-07): `compile_table` turns each `FilterObject` into a `Step` (`dispatcher/table.py`), choosing
   inline or thread from `Dispatcher.sync_filters` and the `inline()` / `blocking()` marker (`aiogram/filters/execution.py`).
   Only filters registered on a handler or observer are compiled: a sync filter nested in `and_f` / `or_f` / `invert_f`

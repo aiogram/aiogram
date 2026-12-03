@@ -120,6 +120,32 @@ To do this, you can use the ``get_context`` method of the FSM middleware through
 This allows you to manage the state of any user in your bot, not just the one who triggered the current handler.
 
 
+Event isolation
+---------------
+
+Updates that share an FSM key (by default one user in one chat, see :doc:`strategy`)
+run one after another: the dispatcher holds the key's lock while the update's handlers run and reads the
+state only after it has the lock. This is on by default in 4.0
+(:class:`~aiogram.fsm.storage.memory.SimpleEventIsolation`), so two quick messages from one user no
+longer race on :code:`state.update_data(...)`. Updates of different keys still run concurrently.
+
+- The lock is in-process. It works across the threads and event loops of one process; with several
+  processes (or hosts) serving one bot, use the storage's isolation, for example
+  :code:`events_isolation=storage.create_isolation()` with
+  :class:`~aiogram.fsm.storage.redis.RedisStorage`. A dispatcher built with
+  such a storage and no :code:`events_isolation` logs a warning on the :code:`aiogram.fsm` logger.
+- A handler that waits for a *later* update of its own key ("ask and wait" helpers, a nested
+  :code:`feed_update` of the same user and chat) waits forever, because that update queues behind it.
+- :code:`Dispatcher(events_isolation=DisabledEventIsolation())` restores the 3.x behaviour, where updates
+  of one key may run concurrently.
+
+.. code-block:: python
+
+    from aiogram.fsm.storage.memory import DisabledEventIsolation
+
+    dp = Dispatcher(events_isolation=DisabledEventIsolation())
+
+
 Typed data
 ==========
 
