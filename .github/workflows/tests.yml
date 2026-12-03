@@ -310,7 +310,8 @@ jobs:
     # Runs mypy too: the pydantic floor comes from mypy, not runtime.
     needs: build-wheels
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Measured 706-894 s per run on 4.x (tests alone 676-861 s); 25 min leaves ~70% headroom.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
