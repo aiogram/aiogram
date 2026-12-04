@@ -176,6 +176,8 @@ class TestBaseSession:
             [500, '{"ok":false,"description":"restarting"}', RestartingTelegram],
             [500, '{"ok":false,"description":"test"}', TelegramServerError],
             [502, '{"ok":false,"description":"test"}', TelegramServerError],
+            [500, '{"ok":false}', TelegramServerError],
+            [502, '{"ok":false}', TelegramServerError],
             [499, '{"ok":false,"description":"test"}', TelegramAPIError],
             [499, '{"ok":false,"description":"test"}', TelegramAPIError],
         ],

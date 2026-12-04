@@ -143,7 +143,7 @@ class BaseSession(abc.ABC):
         if status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
             raise TelegramEntityTooLarge(method=method, message=description)
         if status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
-            if "restart" in description:
+            if description and "restart" in description:
                 raise RestartingTelegram(method=method, message=description)
             raise TelegramServerError(method=method, message=description)
 
