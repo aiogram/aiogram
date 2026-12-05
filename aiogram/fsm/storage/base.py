@@ -318,6 +318,14 @@ class BaseEventIsolation(ABC):
 ReleaseHook = Callable[[], Awaitable[None]]
 
 
+def _holds_nothing(isolation: BaseEventIsolation) -> bool:
+    """Whether the class that defines the isolation's ``lock`` locks nothing."""
+    for cls in type(isolation).__mro__:  # pragma: no branch  # BaseEventIsolation defines lock
+        if "lock" in cls.__dict__:
+            return bool(cls.__dict__.get("_holds_nothing", False))
+    return False  # pragma: no cover
+
+
 def _log_hook_error(error: Exception) -> None:
     loggers.fsm.error("A release hook failed", exc_info=error)
 
@@ -347,7 +355,12 @@ class IsolationScope:
         Run :code:`await hook()` when the update ends, before its isolation lock is released
         (the next update of the key waits for it). Hooks run last in, first out. One that
         raises is logged on the :code:`aiogram.fsm` logger and neither stops the others nor
-        keeps the lock. Temporary releases by :meth:`release_isolation` do not run hooks.
+        keeps the lock; a :class:`BaseException` (a cancellation) is re-raised after the other
+        hooks ran. Temporary releases by :meth:`release_isolation` do not run hooks. A
+        handler cancelled while :meth:`release_isolation` takes the lock back ends without
+        it, and its hooks then run without the lock.
+
+        Until the error model of 4.0 lands, hooks run before the :code:`errors` handlers.
         """
         if self._hooks is None:
             self._hooks = []
@@ -362,11 +375,17 @@ class IsolationScope:
         :param reporter: called with the exception of each hook that raises
         """
         hooks, self._hooks = self._hooks, None
+        interrupted: BaseException | None = None
         for hook in reversed(hooks or ()):
             try:
                 await hook()
             except Exception as error:  # noqa: BLE001  # reported, the next hook still runs
                 reporter(error)
+            except BaseException as error:  # a cancellation: finish the cleanup, then raise
+                if interrupted is None:
+                    interrupted = error
+        if interrupted is not None:
+            raise interrupted
 
     @asynccontextmanager
     async def release_isolation(self) -> AsyncIterator[None]:
@@ -384,7 +403,7 @@ class IsolationScope:
         back, it ends without the lock.
         """
         handle, isolation = self._handle, self._isolation
-        if isolation is None or getattr(isolation, "_holds_nothing", False):
+        if isolation is None or _holds_nothing(isolation):
             yield
             return
         if not hasattr(handle, "_reacquire"):

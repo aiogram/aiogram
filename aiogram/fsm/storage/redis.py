@@ -310,7 +310,7 @@ class RedisEventIsolation(_LoopBound, BaseEventIsolation):
     Single-loop like :class:`RedisStorage`: a :meth:`lock` from a second running event loop
     raises :class:`RuntimeError`.
 
-    Acquiring a key that the current task already holds (in this process) raises
+    Acquiring a key that the current task already holds through this isolation raises
     :class:`RuntimeError` instead of waiting until the lock expires. The redis-py lock is
     not fair: after :meth:`~aiogram.fsm.context.FSMContext.release_isolation` the handler
     takes the key back when redis-py next succeeds, not in arrival order.
@@ -431,6 +431,14 @@ class _RedisIsolationHandle:
         if self._task is not None and holders.get(self._key) is self._task:
             del holders[self._key]
         self._task = None
-        await self._lock.release()  # type: ignore[union-attr]  # held => created
+        lock = cast(Lock, self._lock)  # held => created
+        try:
+            await lock.release()
+        except LockError:  # expired meanwhile: honour lock_kwargs as redis-py's __aexit__ does
+            if getattr(lock, "raise_on_release_error", True):
+                raise
+            loggers.fsm.warning(
+                "The isolation lock of %s expired before it was released", self._key
+            )
 
     _reacquire = __aenter__  # takes the key again when redis-py next succeeds

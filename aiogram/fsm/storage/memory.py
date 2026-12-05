@@ -1,8 +1,15 @@
 import time
-from asyncio import AbstractEventLoop, Future, Task, current_task, get_running_loop
+from asyncio import (
+    AbstractEventLoop,
+    Future,
+    Task,
+    TimerHandle,
+    current_task,
+    get_running_loop,
+)
 from collections import deque
 from collections.abc import Mapping
-from contextlib import AbstractAsyncContextManager, nullcontext
+from contextlib import AbstractAsyncContextManager, nullcontext, suppress
 from copy import copy
 from dataclasses import dataclass, field
 from threading import Lock, Thread
@@ -203,7 +210,7 @@ class DisabledEventIsolation(BaseEventIsolation):
 class _Entry:
     """A held key of :class:`SimpleEventIsolation`: in the table only while the key is held."""
 
-    __slots__ = ("armed", "hold", "held_since", "holder", "waiters", "warned")
+    __slots__ = ("armed", "hold", "held_since", "holder", "timer", "waiters", "warned")
 
     def __init__(self, holder: "_IsolationHandle") -> None:
         self.holder: _IsolationHandle | None = holder
@@ -212,10 +219,12 @@ class _Entry:
         # The hold-time warning, set on the first contention (``_contend``), so the
         # uncontended path does not pay for them: ``hold`` counts the holds of this entry, so a
         # timer armed for one hold never reports the next; ``armed`` / ``warned``: a timer
-        # exists / a warning was logged for the current hold.
+        # exists / a warning was logged for the current hold; ``timer``: the pending timer of
+        # the current hold and its loop, cancelled when the hold ends.
         self.hold: int
         self.armed: bool
         self.warned: bool
+        self.timer: tuple[AbstractEventLoop, TimerHandle] | None
 
     def contend(self) -> "deque[_IsolationHandle]":
         """The waiter queue, created with the warning fields on the first contention."""
@@ -223,6 +232,7 @@ class _Entry:
             self.waiters = deque()
             self.hold = 0
             self.armed = self.warned = False
+            self.timer = None
         return self.waiters
 
 
@@ -230,6 +240,19 @@ def _wake(future: "Future[None]") -> None:
     # Cancelled meanwhile: the waiter already owns the lock and passes it on itself.
     if not future.done():
         future.set_result(None)
+
+
+def _cancel(loop: AbstractEventLoop, handle: TimerHandle) -> None:
+    # TimerHandle.cancel() is not thread-safe: cancel on the timer's own loop
+    try:
+        same_loop = loop is get_running_loop()
+    except RuntimeError:
+        same_loop = False
+    if same_loop:
+        handle.cancel()
+        return
+    with suppress(RuntimeError):  # its loop is closed: the timer never fires
+        loop.call_soon_threadsafe(handle.cancel)
 
 
 def _off_thread(release: Any, *args: Any) -> None:
@@ -291,9 +314,9 @@ class _IsolationHandle:
             self._loop = loop = get_running_loop()
             future = self._future = loop.create_future()
             entry.contend().append(self)
-            timer = isolation._arm(entry)
+            timer, hold = isolation._arm(entry), entry.hold
         if timer is not None:
-            loop.call_later(timer, isolation._overdue, entry, entry.hold)
+            isolation._schedule(loop, timer, entry, hold)
         try:
             await future
         except GeneratorExit:  # finalized (coroutine closed): leave the queue, or pass the key on
@@ -307,8 +330,9 @@ class _IsolationHandle:
         if entry.waiters and isolation.warn_after is not None:  # granted with others queued
             with isolation._mutex:
                 timer = isolation._arm(entry) if entry.holder is self else None
+                hold = entry.hold
             if timer is not None:
-                loop.call_later(timer, isolation._overdue, entry, entry.hold)
+                isolation._schedule(loop, timer, entry, hold)
         return self
 
     async def _release(self) -> None:
@@ -417,6 +441,16 @@ class SimpleEventIsolation(BaseEventIsolation):
         entry.armed = True
         return max(0.0, self.warn_after - (time.monotonic() - entry.held_since))
 
+    def _schedule(self, loop: AbstractEventLoop, delay: float, entry: _Entry, hold: int) -> None:
+        """Start the timer of ``hold`` on ``loop`` (the running one) and attach it to the entry."""
+        handle = loop.call_later(delay, self._overdue, entry, hold)
+        with self._mutex:
+            current = entry.holder is not None and entry.hold == hold
+            if current:
+                entry.timer = (loop, handle)
+        if not current:  # the hold ended meanwhile
+            handle.cancel()
+
     def _overdue(self, entry: _Entry, hold: int) -> None:
         """The hold-time timer: warn if the hold it was armed for still lasts."""
         with self._mutex:
@@ -448,12 +482,17 @@ class SimpleEventIsolation(BaseEventIsolation):
         the waiter passed the key on meanwhile: only the current holder releases.
         """
         key, warn_after = owner._key, self.warn_after
+        timer = None
         with self._mutex:  # the fast path: nobody waits
             since = None
             if entry.holder is owner and not entry.waiters:
                 entry.holder = None
                 del self._locks[key]
                 since = entry.held_since
+                if entry.waiters is not None:  # was contended: the timer fields exist
+                    timer, entry.timer = entry.timer, None
+        if timer is not None:
+            _cancel(*timer)
         if since is not None:
             if warn_after is not None:
                 held = time.monotonic() - since
@@ -474,6 +513,8 @@ class SimpleEventIsolation(BaseEventIsolation):
                 ):
                     entry.warned = True
                     overdue = now - entry.held_since
+                if entry.timer is not None:
+                    timer, entry.timer = entry.timer, None
                 if not entry.waiters:
                     entry.holder = None
                     del self._locks[key]
@@ -495,6 +536,8 @@ class SimpleEventIsolation(BaseEventIsolation):
             except RuntimeError:  # the waiter's loop is closed: release on its behalf
                 continue
             break
+        if timer is not None:
+            _cancel(*timer)
         if overdue is not None:
             self._warn(key, overdue)
 

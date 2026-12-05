@@ -597,6 +597,22 @@ class TestReleaseIsolation:
                 async with scope.release_isolation():
                     pytest.fail("the block must not run")
 
+    async def test_disabled_subclass_with_its_own_lock_is_not_a_noop(self):
+        class Locking(DisabledEventIsolation):
+            def lock(self, key):
+                return nullcontext()
+
+        class Plain(DisabledEventIsolation):
+            pass
+
+        scope = IsolationScope(Plain(), None)
+        async with scope.release_isolation():
+            pass
+        scope = IsolationScope(Locking(), None)
+        with pytest.raises(NotImplementedError, match="Locking"):
+            async with scope.release_isolation():
+                pytest.fail("the block must not run")
+
     async def test_releases_and_takes_the_key_back(self):
         isolation = SimpleEventIsolation()
         async with isolation.lock(key()) as handle:
@@ -699,6 +715,27 @@ class TestReleaseHooks:
         assert reported == [error]
         assert ran == ["good", "good"]
 
+    async def test_cancellation_runs_the_rest_then_raises_the_first(self):
+        scope = IsolationScope()
+        ran: list[str] = []
+
+        async def good() -> None:
+            ran.append("good")
+
+        async def cancelled() -> None:
+            raise asyncio.CancelledError
+
+        async def interrupted() -> None:
+            raise KeyboardInterrupt
+
+        scope.add_release_hook(good)
+        scope.add_release_hook(interrupted)
+        scope.add_release_hook(good)
+        scope.add_release_hook(cancelled)
+        with pytest.raises(asyncio.CancelledError):
+            await scope.run_release_hooks()
+        assert ran == ["good", "good"]
+
     async def test_failing_hook_is_logged_by_default(self, caplog):
         scope = IsolationScope()
 
@@ -727,6 +764,51 @@ def _timers(loop_call_later) -> list:
 
 
 class TestWarnAfter:
+    async def test_hand_over_cancels_the_timer_of_the_ended_hold(self):
+        isolation = SimpleEventIsolation(warn_after=10)
+        async with isolation.lock(key()):
+            waiter = asyncio.create_task(self._hold(isolation))
+            await turns()
+            entry = isolation._locks[key()]
+            loop, timer = entry.timer
+            assert loop is asyncio.get_running_loop()
+            assert not timer.cancelled()
+        assert timer.cancelled()
+        async with asyncio.timeout(1):
+            await waiter
+        assert isolation._locks == {}
+
+    @staticmethod
+    async def _hold(isolation: SimpleEventIsolation) -> None:
+        async with isolation.lock(key()):
+            pass
+
+    async def test_timer_of_an_ended_hold_is_cancelled_and_silent(self, caplog):
+        isolation = SimpleEventIsolation(warn_after=10)
+        loop = asyncio.get_running_loop()
+        handles: list[asyncio.TimerHandle] = []
+        call_later = loop.call_later
+
+        def record(*args):
+            handle = call_later(*args)
+            handles.append(handle)
+            return handle
+
+        async with isolation.lock(key()):
+            waiter = asyncio.create_task(self._hold(isolation))
+            await turns()
+            entry = isolation._locks[key()]
+            hold = entry.hold
+        async with asyncio.timeout(1):
+            await waiter
+        with patch.object(loop, "call_later", record):
+            isolation._schedule(loop, 10, entry, hold)  # the entry is dropped: a stale hold
+        assert handles[0].cancelled()
+        assert entry.timer is None
+        with caplog.at_level(logging.WARNING, logger="aiogram.fsm"):
+            isolation._overdue(entry, hold)
+        assert caplog.records == []
+
     async def test_uncontended_long_hold_warns_once_on_release(self, caplog):
         isolation = SimpleEventIsolation(warn_after=0.05)
         with caplog.at_level(logging.WARNING, logger="aiogram.fsm"):
@@ -938,6 +1020,22 @@ class TestRedisIsolationScope:
             assert handle._timer is None
             assert isolation._holders[storage_key]() is holder_task
         assert storage_key not in isolation._holders
+
+    async def test_expired_lock_honours_raise_on_release_error(
+        self, redis_isolation: RedisEventIsolation, storage_key: StorageKey, caplog
+    ):
+        isolation = self.make(redis_isolation, lock_kwargs={"timeout": 0.1}, warn_after=None)
+        with pytest.raises(LockError):
+            async with isolation.lock(storage_key):
+                await asyncio.sleep(0.25)
+        assert storage_key not in isolation._holders
+        with caplog.at_level(logging.WARNING, logger="aiogram.fsm"):
+            async with isolation.lock(storage_key) as handle:
+                # the lock_kwargs option of redis-py 6+; set on the object for older floors
+                handle._lock.raise_on_release_error = False
+                await asyncio.sleep(0.25)
+        assert not handle.held
+        assert "expired before it was released" in caplog.text
 
     async def test_holder_entry_of_another_task_is_kept(
         self, redis_isolation: RedisEventIsolation, storage_key: StorageKey
