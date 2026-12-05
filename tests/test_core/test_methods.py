@@ -65,6 +65,7 @@ def test_getters_and_defaults():
         ("disable_notification", 1),
         ("text", 1),
         ("entities", [1]),
+        ("entities", 1),
         ("reply_parameters", 1),
         ("reply_markup", views.LinkPreviewOptions()),
         ("suggested_post_parameters", object()),

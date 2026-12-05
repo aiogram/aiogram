@@ -2,7 +2,10 @@
 lazy text (D117)."""
 
 import contextlib
+import gc
 import json
+import time
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,6 +14,7 @@ import aiogram.methods as methods3
 import aiogram.types as types3
 from aiogram import Bot, _core
 from aiogram.client.default import Default, DefaultBotProperties
+from aiogram.warnings import AiogramUnknownParameterWarning
 
 views = _core.views
 SendMessage = _core.methods.SendMessage
@@ -287,3 +291,63 @@ def test_dict_mutated_by_to_dict_during_encode():
 
 def test_time_slot_with_nothing_to_write_is_left_out():
     assert probe(until_date=None, value=1) == {"value": 1}
+
+
+def test_multipart_and_method_traverse_their_values():
+    file = types3.BufferedInputFile(b"x", filename="f")
+    result = encode(SendMessage(chat_id=1, text="x", suggested_post_parameters={"f": file}))
+    assert isinstance(result, Multipart)
+    assert {id(result.fields), id(result.files)} <= {id(r) for r in gc.get_referents(result)}
+    name = f"extra_{uuid.uuid4().hex}"
+    marker = ["m"]
+    with pytest.warns(AiogramUnknownParameterWarning):
+        method = SendMessage(chat_id=1, text="x", **{name: marker})
+    assert any(r is marker for r in gc.get_referents(method))
+
+
+def test_extra_none_is_left_out():
+    name = f"extra_{uuid.uuid4().hex}"
+    with pytest.warns(AiogramUnknownParameterWarning):
+        method = SendMessage(chat_id=1, text="x", **{name: None})
+    assert body(method) == {"chat_id": 1, "text": "x"}
+
+
+@pytest.mark.parametrize(
+    ("inner", "error"),
+    [(float("nan"), ValueError), (object(), TypeError)],
+)
+def test_to_dict_values_are_checked_at_encode(inner, error):
+    class Obj:
+        def to_dict(self):  # called by `encode`, not by the constructor
+            return {"a": inner}
+
+    method = _ValueProbe(value=Obj())
+    with pytest.raises(error):
+        encode(method)
+
+
+def test_generic_float():
+    assert probe(value={"x": 1.5, "y": [0.1]}) == {"value": {"x": 1.5, "y": [0.1]}}
+
+
+def test_timedelta_without_now_uses_the_clock():
+    before = time.time()
+    sent = probe(until_date=timedelta(minutes=5))["until_date"]
+    assert before + 299 <= sent <= time.time() + 301
+
+
+def test_snapshot_propagates_a_failing_default_lookup():
+    class Model:
+        def model_dump(self, warnings):
+            return {"x": Default("boom")}
+
+    class Props:
+        __dataclass_fields__ = {"link_preview": None}  # noqa: RUF012
+        link_preview = Model()
+
+        @property
+        def boom(self):
+            raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        Defaults(Props())

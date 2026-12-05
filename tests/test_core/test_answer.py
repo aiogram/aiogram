@@ -79,6 +79,8 @@ def test_answer_is_keyword_only_and_needs_a_bot():
     bot = RecordingBot()
     with pytest.raises(TypeError):
         message(bot).answer("yo")
+    with pytest.raises(TypeError, match="text"):
+        message(bot).answer()
     with pytest.raises(RuntimeError, match="not bound"):
         decode_update(json.dumps(UPDATE).encode()).message.answer(text="yo")
 
