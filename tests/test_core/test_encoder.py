@@ -1,0 +1,259 @@
+"""B-09: the request encoder (`aiogram._core.encoder`): defaults, multipart, the value writer,
+lazy text (D117)."""
+
+import contextlib
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+import aiogram.methods as methods3
+import aiogram.types as types3
+from aiogram import Bot, _core
+from aiogram.client.default import Default, DefaultBotProperties
+
+views = _core.views
+SendMessage = _core.methods.SendMessage
+_ValueProbe = _core.methods._ValueProbe
+Defaults = _core.encoder.Defaults
+JsonBody = _core.encoder.JsonBody
+Multipart = _core.encoder.Multipart
+encode = _core.encoder.encode
+
+PROPS = {
+    "parse_mode": "HTML",
+    "protect_content": True,
+    "link_preview_is_disabled": True,
+    "allow_sending_without_reply": True,
+}
+
+
+def body(method, defaults=None, **kwargs):
+    result = encode(method, defaults, **kwargs)
+    assert isinstance(result, JsonBody)
+    return json.loads(result.data)
+
+
+def probe(**kwargs):
+    return body(_ValueProbe(**kwargs), **kwargs.pop("enc", {}))
+
+
+def three_x(props, **kwargs):
+    """The 3.x request body for the same kwargs, as parsed JSON."""
+    bot = Bot("42:TEST", default=DefaultBotProperties(**props))
+    method = methods3.SendMessage(**kwargs)
+    out = {}
+    for key, value in method.model_dump(warnings=False).items():
+        value = bot.session.prepare_value(value, bot=bot, files={})
+        if value is None or key == "disable_web_page_preview":
+            continue
+        with contextlib.suppress(ValueError):
+            value = json.loads(value)
+        out[key] = value
+    return out
+
+
+def test_encode_plain_and_non_method():
+    assert body(SendMessage(chat_id=1, text="hi")) == {"chat_id": 1, "text": "hi"}
+    with pytest.raises(TypeError):
+        encode(object())
+
+
+def test_defaults_filled_and_overridden():
+    d = Defaults(DefaultBotProperties(**PROPS))
+    expected = {"chat_id": 1, "text": "hi", "parse_mode": "HTML", "protect_content": True}
+    got = body(SendMessage(chat_id=1, text="hi"), d)
+    assert got == expected | {"link_preview_options": {"is_disabled": True}}
+    assert "parse_mode" not in body(SendMessage(chat_id=1, text="hi", parse_mode=None), d)
+    assert body(SendMessage(chat_id=1, text="hi", parse_mode="Markdown"), d)["parse_mode"] == (
+        "Markdown"
+    )
+    explicit = SendMessage(chat_id=1, text="hi", protect_content=Default("protect_content"))
+    assert body(explicit, d)["protect_content"] is True
+    for none in (Defaults(), Defaults(None)):
+        assert body(SendMessage(chat_id=1, text="hi"), none) == {"chat_id": 1, "text": "hi"}
+    assert body(SendMessage(chat_id=1, text="hi")) == {"chat_id": 1, "text": "hi"}
+
+
+def test_pydantic_link_preview_default_matches_3x():
+    props = {
+        "link_preview": types3.LinkPreviewOptions(url="https://x"),
+        "link_preview_prefer_small_media": True,
+    }
+    got = body(SendMessage(chat_id=1, text="hi"), Defaults(DefaultBotProperties(**props)))
+    assert (
+        got["link_preview_options"] == three_x(props, chat_id=1, text="hi")["link_preview_options"]
+    )
+    assert got["link_preview_options"]["prefer_small_media"] is True
+
+
+@pytest.mark.parametrize(
+    ("v4", "v3"),
+    [
+        (
+            {"reply_parameters": views.ReplyParameters(message_id=1)},
+            {"reply_parameters": types3.ReplyParameters(message_id=1)},
+        ),
+        (
+            {"reply_parameters": views.ReplyParameters(message_id=1, quote_parse_mode="Markdown")},
+            {
+                "reply_parameters": types3.ReplyParameters(
+                    message_id=1, quote_parse_mode="Markdown"
+                )
+            },
+        ),
+        (
+            {"link_preview_options": views.LinkPreviewOptions(url="u")},
+            {"link_preview_options": types3.LinkPreviewOptions(url="u")},
+        ),
+        (
+            {"link_preview_options": views.LinkPreviewOptions(url="u", is_disabled=False)},
+            {"link_preview_options": types3.LinkPreviewOptions(url="u", is_disabled=False)},
+        ),
+    ],
+)
+def test_nested_defaults_match_3x(v4, v3):
+    props = PROPS | {"link_preview_prefer_small_media": True}
+    got = body(SendMessage(chat_id=1, text="hi", **v4), Defaults(DefaultBotProperties(**props)))
+    assert got == three_x(props, chat_id=1, text="hi", **v3)
+
+
+def test_multipart_single_and_two_files():
+    f0 = types3.BufferedInputFile(b"a", "a.txt")
+    f1 = types3.BufferedInputFile(b"b", "b.txt")
+    d = Defaults(DefaultBotProperties(parse_mode="HTML"))
+    m = SendMessage(
+        chat_id=1, text="x", disable_notification=True, suggested_post_parameters={"f": f0}
+    )
+    result = encode(m, d)
+    assert isinstance(result, Multipart)
+    fields = dict(result.fields)
+    assert fields["text"] == "x"
+    assert fields["parse_mode"] == "HTML"
+    assert fields["chat_id"] == "1"
+    assert fields["disable_notification"] == "true"
+    assert json.loads(fields["suggested_post_parameters"]) == {"f": "attach://file0"}
+    assert result.files == (("file0", f0),)
+    two = encode(SendMessage(chat_id=1, text="x", suggested_post_parameters={"f": [f0, f1]}))
+    assert [n for n, _ in two.files] == ["file0", "file1"]
+    assert "attach://file1" in dict(two.fields)["suggested_post_parameters"]
+
+
+NOW = 1_700_000_000.0
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (timedelta(minutes=5), 1_700_000_300),
+        (2.5, 2),
+        (3.5, 4),
+        (7, 7),
+    ],
+)
+def test_until_date(value, expected):
+    assert body(_ValueProbe(until_date=value), now=NOW) == {"until_date": expected}
+
+
+@pytest.mark.parametrize(
+    "dt",
+    [
+        datetime(2024, 5, 6, 7, 8, 9, 600_000),  # noqa: DTZ001
+        datetime(2024, 5, 6, tzinfo=UTC),
+    ],
+)
+def test_datetime_matches_3x(dt):
+    bot = Bot("42:TEST")
+    got = body(_ValueProbe(until_date=dt))["until_date"]
+    assert got == round(dt.timestamp())
+    assert str(got) == bot.session.prepare_value(dt, bot=bot, files={})
+
+
+def test_generic_value():
+    class Dictable:
+        def to_dict(self):
+            return {"k": 1, "n": None}
+
+    dt = datetime(2024, 1, 2, tzinfo=UTC)
+    got = body(_ValueProbe(value={"a": None, "b": [None, 1], "c": dt}))
+    assert got == {"value": {"b": [1], "c": round(dt.timestamp())}}
+    assert body(_ValueProbe(value=Dictable())) == {"value": {"k": 1}}
+    assert body(_ValueProbe(value=views.ReplyParameters(message_id=3))) == {
+        "value": {"message_id": 3}
+    }
+    assert body(_ValueProbe(value={"d": timedelta(seconds=10)}), now=NOW) == {
+        "value": {"d": 1_700_000_010}
+    }
+
+
+def test_generic_value_rejects():
+    with pytest.raises(ValueError):
+        encode(_ValueProbe(value=float("nan")))
+    deep = []
+    for _ in range(140):
+        deep = [deep]
+    with pytest.raises(ValueError):  # refused at construction
+        _ValueProbe(value=deep)
+
+    class Deep:
+        def to_dict(self):
+            return {"v": deep}
+
+    with pytest.raises(ValueError, match="deeper"):  # and at encode, behind a to_dict()
+        encode(_ValueProbe(value=Deep()))
+
+
+class Lazy:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    def __aiogram_render__(self, ctx):
+        self.calls.append(ctx)
+        return self.result
+
+
+HTML = Defaults(DefaultBotProperties(parse_mode="HTML"))
+ENT = {"type": "bold", "offset": 0, "length": 5}
+
+
+def test_lazy_text_with_entities():
+    lazy = Lazy(("hello", [ENT]))
+    got = body(SendMessage(chat_id=1, text=lazy), HTML)
+    assert got == {"chat_id": 1, "text": "hello", "entities": [ENT]}
+    assert lazy.calls == [None]
+
+
+def test_lazy_text_without_entities_keeps_default_parse_mode():
+    lazy = Lazy(("hello", None))
+    got = body(SendMessage(chat_id=1, text=lazy), HTML)
+    assert got == {"chat_id": 1, "text": "hello", "parse_mode": "HTML"}
+    assert len(lazy.calls) == 1
+
+
+def test_lazy_text_render_hook():
+    lazy = Lazy(("never", None))
+    seen = []
+
+    def render(obj):
+        seen.append(obj)
+        return ("hooked", None)
+
+    assert body(SendMessage(chat_id=1, text=lazy), render=render)["text"] == "hooked"
+    assert seen == [lazy]
+    assert lazy.calls == []
+
+
+@pytest.mark.parametrize("extra", [{"parse_mode": "HTML"}, {"entities": [ENT]}])
+def test_lazy_text_conflicts(extra):
+    with pytest.raises(ValueError, match="D117"):
+        encode(SendMessage(chat_id=1, text=Lazy(("hello", [ENT])), **extra))
+
+
+@pytest.mark.parametrize(
+    "result",
+    ["hello", ("hello",), ("a", None, 1), (1, None), ("a", "bold"), ("a", {"x": 1})],
+)
+def test_lazy_text_bad_render(result):
+    with pytest.raises(TypeError, match="render must return"):
+        encode(SendMessage(chat_id=1, text=Lazy(result)))

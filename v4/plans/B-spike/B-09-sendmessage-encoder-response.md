@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | B — Model spike |
 | Target branch | `dev-4.x` |
 | Depends on | [B-04](B-04-spike-type-set.md), [B-05](B-05-views-cache-gc-routing-keys.md), [B-06](B-06-value-semantics-native-api.md), [B-07](B-07-bound-views.md), [B-01](B-01-crate-maturin-skeleton.md), [B-14](B-14-unions-envelope-batch-decode.md) |
