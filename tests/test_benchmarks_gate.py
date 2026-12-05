@@ -732,8 +732,32 @@ def test_b05_hooks():
     assert (
         batch.result[0].message.chat.id == json.loads(body)["result"][0]["message"]["chat"]["id"]
     )
-    with pytest.raises(Missing, match="sendMessage 200 is B-09"):
-        aiogram4.GATE["response_decoder"]("sendMessage", 200)
+    with pytest.raises(Missing, match="sendMessage 400 is D-02"):
+        aiogram4.GATE["response_decoder"]("sendMessage", 400)
+    with pytest.raises(Missing, match="getMe is not in the spike set"):
+        aiogram4.GATE["response_decoder"]("getMe", 200)
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")
+def test_b09_hooks():
+    body = (ROOT / "benchmarks/corpus/wire/response.sendMessage.json").read_text()
+    message = aiogram4.GATE["response_decoder"]("sendMessage", 200)(body)
+    assert message.text == json.loads(body)["result"]["text"]
+    assert message.bot is aiogram4._BOTS[0]
+    request = {"method": "sendMessage", "params": {"chat_id": 1, "text": "x"}}
+    method = aiogram4.GATE["build_method"](request, lambda name: b"")
+    encode = aiogram4.GATE["encoder"]({"parse_mode": "HTML"})
+    assert json.loads(encode(method)) == {"chat_id": 1, "text": "x", "parse_mode": "HTML"}
+    with pytest.raises(Missing, match="sendPhoto is not in the spike set"):
+        aiogram4.GATE["build_method"]({"method": "sendPhoto"}, lambda name: b"")
+    side = local("aiogram4")
+    try:
+        for case in ("encode.request.sendMessage.defaults", "parse.response.sendMessage"):
+            assert side.call("prepare", case=case, variant={})["status"] == "ok"
+            assert side.call("sample") > 0
+            side.call("finish")
+    finally:
+        side.close()
 
 
 @pytest.mark.skipif(not HAS_CORE, reason="no aiogram._core in this tree")

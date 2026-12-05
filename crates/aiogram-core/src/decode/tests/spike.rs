@@ -784,7 +784,7 @@ fn generated_files_hold_only_data_and_trait_impls() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/generated");
     let mut files = Vec::new();
     rust_files(&root, &mut files);
-    assert_eq!(files.len(), 25);
+    assert_eq!(files.len(), 27);
     let mut statics = 0;
     for path in files {
         let text = std::fs::read_to_string(&path).unwrap();

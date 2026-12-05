@@ -136,7 +136,11 @@ def test_submodules_match_stubs():
 
 # submodules whose classes claim a public module instead (B-05: the spike views are
 # `aiogram.types` classes, its decode error an `aiogram.exceptions` one)
-PUBLIC_HOMES = {"views": ("aiogram.types",), "decode": ("aiogram.exceptions",)}
+PUBLIC_HOMES = {
+    "views": ("aiogram.types",),
+    "decode": ("aiogram.exceptions",),
+    "methods": ("aiogram.methods",),
+}
 
 
 @pytest.mark.parametrize("name", SUBMODULES)
