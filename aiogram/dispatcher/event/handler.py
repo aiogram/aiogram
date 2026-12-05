@@ -28,7 +28,7 @@ class CallableObject:
     awaitable: bool = field(init=False)
     params: set[str] = field(init=False)
     varkw: bool = field(init=False)
-    annotated: AnnotatedParams | None = field(init=False, repr=False)
+    annotated: AnnotatedParams | None = field(init=False, repr=False, compare=False)
     """Parameters that may carry ``Annotated`` markers (G-01); ``None`` when there are none."""
 
     def __post_init__(self) -> None:

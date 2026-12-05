@@ -225,6 +225,8 @@ def bind(callable_: CallableObject, resolvers: Iterable[ParamResolver]) -> Resol
     for index, param in annotated.evaluated:
         claims = []
         for marker in param.annotation.__metadata__:
+            if isinstance(marker, typing.ForwardRef):  # 3.14+: a marker that did not evaluate
+                continue
             for resolver in resolvers:
                 resolved = resolver.claim(param, param.annotation.__origin__, marker)
                 if resolved is not None:

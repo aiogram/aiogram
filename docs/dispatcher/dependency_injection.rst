@@ -84,8 +84,10 @@ rewrites signatures; the built-in :code:`Depends` (G-02) is built on it.
 
 .. code-block:: python
 
-    from typing import Annotated, Any
     from collections.abc import Mapping
+    from typing import Annotated, Any
+
+    from aiogram.dispatcher.di import ResolveScope
 
 
     class Inject:  # the marker
@@ -127,7 +129,10 @@ Rules:
   raise :class:`TypeError` at compile (the first :code:`feed_update` or the start of polling).
 - :code:`resolve()` is awaited on the event loop for every call, also before a sync handler moves
   to a thread. A claimed parameter gets the resolved value even when the context data has its name;
-  a :code:`**kwargs` callable gets all of the data plus the resolved values.
+  a :code:`**kwargs` callable gets all of the data plus the resolved values. Once a parameter is
+  claimed, the data of every update also holds the private :code:`_aiogram_resolve_scope` key (the
+  update's :class:`~aiogram.dispatcher.di.ResolveScope`), which middlewares and :code:`**kwargs`
+  callables see too.
 - Resolvers apply to handlers, their filters (functions and :class:`~aiogram.filters.base.Filter`
   classes), observer filters (:code:`router.message.filter(...)`) and :code:`errors` handlers.
   Scene handlers and actions, startup and shutdown callbacks, filters nested in
@@ -135,9 +140,12 @@ Rules:
 - The marker must be the top-level annotation: :code:`Annotated[T, m] | None` is a plain union.
   With :code:`from __future__ import annotations` a type the module imports only under
   :code:`TYPE_CHECKING` is fine, but the marker must evaluate in the module's namespace: a marker
-  that uses a name local to a function leaves the parameter to the by-name lookup.
+  that uses a name local to a function leaves the parameter to the by-name lookup, and so does an
+  alias such as :code:`AnswerDep = Annotated[int, Answer()]` imported only under :code:`TYPE_CHECKING`.
 - A change to :code:`dp.param_resolvers` applies to the next :code:`feed_update`; a running
-  polling loop sees it after :code:`runner.refresh()` or a restart.
+  polling loop sees it after :code:`runner.refresh()` or a restart. :code:`errors` handlers are the
+  exception: like the rest of the error path, they are compiled when an error is routed, from the
+  dispatcher's current configuration.
 
 .. automodule:: aiogram.dispatcher.di
     :members: ParamResolver, ResolvedParam, ResolveScope

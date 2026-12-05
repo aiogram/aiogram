@@ -98,6 +98,11 @@ class TestRegistration:
         ]
         assert annotated._evaluated is None
 
+    def test_recorded_parameters_do_not_change_equality(self):
+        async def handler(event: Any, value: "int") -> None: ...
+
+        assert CallableObject(handler) == CallableObject(handler)
+
 
 class TestBind:
     def test_nothing_without_resolvers_or_markers(self):
@@ -226,6 +231,20 @@ class TestAnnotations:
             ...
 
         assert len(bind(CallableObject(handler), (AnswerResolver(),))) == 1
+
+    @pytest.mark.skipif(sys.version_info < (3, 14), reason="lazy annotations (PEP 649)")
+    def test_lazy_annotations(self):
+        namespace: dict[str, Any] = {"Annotated": Annotated, "Answer": Answer}
+        exec(  # noqa: S102 - a NameError at definition before 3.14
+            "async def handler(event, hidden: Annotated[NotDefined, Answer()],"
+            " broken: Annotated[int, NotDefined()]): ...",
+            namespace,
+        )
+        resolver = AnswerResolver()
+        assert [name for name, _ in bind(CallableObject(namespace["handler"]), (resolver,))] == [
+            "hidden"
+        ]
+        assert resolver.claims[0][1].__forward_arg__ == "NotDefined"
 
     @pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 syntax")
     def test_lazy_alias_that_does_not_evaluate_registers_and_is_by_name(self):
