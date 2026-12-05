@@ -1,0 +1,392 @@
+{
+  "openapi": "3.2.0",
+  "$self": "https://example.org/bots/api.json",
+  "info": {"title": "Telegram Bot API", "version": "10.4"},
+  "tags": [{"name": "Bot"}],
+  "paths": {
+    "/sendPhoto": {
+      "post": {
+        "operationId": "sendPhoto",
+        "tags": ["Media"],
+        "description": "Use this method to send photos. Returns [Message](https://core.telegram.org/bots/api#message) on success.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "allOf": [{"$ref": "#/components/schemas/SendPhotoParams"}],
+                "unevaluatedProperties": {"$ref": "#/components/schemas/InputFile"}
+              },
+              "encoding": {"caption_entities": {"contentType": "application/json"}}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "inline success response",
+            "content": {"application/json": {"$ref": "#/components/mediaTypes/MessageResult"}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "429": {"$ref": "#/components/responses/TooManyRequests"}
+        }
+      }
+    },
+    "/setChatPermissions": {
+      "post": {
+        "operationId": "setChatPermissions",
+        "description": "Use this method to set default chat permissions.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SetChatPermissionsParams"}}}
+        },
+        "responses": {
+          "200": {"$ref": "#/components/responses/setChatPermissions"},
+          "400": {"$ref": "#/components/responses/BadRequest"}
+        }
+      }
+    },
+    "/getChatPermissions": {
+      "post": {
+        "operationId": "getChatPermissions",
+        "description": "Not a real method: returns the response twin.",
+        "responses": {
+          "200": {"$ref": "#/components/responses/getChatPermissions"},
+          "400": {"$ref": "#/components/responses/BadRequest"}
+        }
+      }
+    },
+    "/editMessageText": {
+      "post": {
+        "operationId": "editMessageText",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EditMessageTextParams"}}}
+        },
+        "responses": {
+          "200": {"$ref": "#/components/responses/editMessageText"}
+        }
+      }
+    },
+    "/{file_directory}/{file_name}": {
+      "servers": [{"url": "https://api.telegram.org/file/bot{token}"}],
+      "get": {"operationId": "downloadFile", "responses": {"200": {"description": "The file"}}}
+    }
+  },
+  "webhooks": {"update": {"$ref": "#/components/pathItems/update"}},
+  "components": {
+    "schemas": {
+      "Update": {
+        "type": "object",
+        "description": "An incoming update.",
+        "required": ["update_id"],
+        "properties": {
+          "update_id": {"description": "The update's unique identifier.", "type": "integer", "format": "int32"},
+          "message": {"description": "New incoming message", "$ref": "#/components/schemas/Message"}
+        }
+      },
+      "Message": {
+        "type": "object",
+        "description": "This object represents a message.",
+        "required": ["message_id", "date"],
+        "properties": {
+          "message_id": {"type": "integer", "format": "int32"},
+          "date": {"type": "integer", "format": "int64"},
+          "text": {"type": "string", "minLength": 1, "maxLength": 4096, "x-telegram-note": "an unknown keyword"},
+          "entities": {"type": "array", "items": {"$ref": "#/components/schemas/MessageEntity"}, "maxItems": 100, "minItems": 1},
+          "dice": {"description": "Message is a dice", "anyOf": [{"$ref": "#/components/schemas/Dice"}, {"$ref": "#/components/schemas/StakeDice"}]},
+          "rich": {"$ref": "#/components/schemas/RichText"},
+          "status": {"$ref": "#/components/schemas/ChatMember"},
+          "origin": {"$ref": "#/components/schemas/MaybeInaccessibleMessage"},
+          "link_preview_options": {"$ref": "#/components/schemas/LinkPreviewOptions"},
+          "is_topic_message": {"description": "*True*, if the message is sent to a topic", "type": "boolean", "const": true},
+          "price": {"type": "number", "format": "double", "minimum": 0.5, "maximum": 100, "x-telegram-note": "seen twice, warned once"},
+          "count": {"type": "integer", "deprecated": true}
+        }
+      },
+      "MessageEntity": {
+        "type": "object",
+        "description": "One special entity in a text message.",
+        "required": ["type"],
+        "properties": {
+          "type": {"type": "string", "enum": ["mention", "hashtag"]}
+        }
+      },
+      "LinkPreviewOptions": {
+        "type": "object",
+        "description": "Used in both directions.",
+        "properties": {
+          "is_disabled": {"type": "boolean"},
+          "url": {"type": "string", "pattern": "^https?://"}
+        }
+      },
+      "Dice": {
+        "type": "object",
+        "description": "An animated emoji that displays a random value.",
+        "required": ["emoji", "value"],
+        "properties": {
+          "emoji": {"type": "string", "enum": ["🎲", "🎯"]},
+          "value": {"type": "integer", "format": "int32"}
+        },
+        "allOf": [
+          {
+            "if": {"required": ["emoji"], "properties": {"emoji": {"const": "🎲"}}},
+            "then": {"properties": {"value": {"minimum": 1, "maximum": 6}}},
+            "else": {"if": {"properties": {"value": {"not": {"const": 0}}}}, "then": {}}
+          }
+        ]
+      },
+      "StakeDice": {"type": "object", "description": "A dice with a stake.", "properties": {"stake": {"type": "integer", "format": "int64", "multipleOf": 100}}},
+      "RichText": {
+        "description": "Rich formatted text.\n\nIt can also be a String, or an Array of [RichText](https://core.telegram.org/bots/api#richtext).",
+        "anyOf": [
+          {"$ref": "#/components/schemas/RichTextBold"},
+          {"type": "string"},
+          {"type": "array", "items": {"$ref": "#/components/schemas/RichText"}}
+        ]
+      },
+      "RichTextBold": {
+        "type": "object",
+        "description": "A bold text.",
+        "required": ["type", "text"],
+        "properties": {
+          "type": {"type": "string", "const": "bold"},
+          "text": {"$ref": "#/components/schemas/RichText"}
+        }
+      },
+      "ChatMember": {
+        "type": "object",
+        "description": "Information about one member of a chat.",
+        "oneOf": [{"$ref": "#/components/schemas/ChatMemberOwner"}, {"$ref": "#/components/schemas/ChatMemberLeft"}],
+        "discriminator": {
+          "propertyName": "status",
+          "mapping": {
+            "left": "#/components/schemas/ChatMemberLeft",
+            "creator": "#/components/schemas/ChatMemberOwner"
+          }
+        }
+      },
+      "ChatMemberOwner": {
+        "type": "object",
+        "description": "A chat owner.",
+        "required": ["status"],
+        "properties": {"status": {"type": "string", "const": "creator"}, "is_anonymous": {"type": "boolean", "const": false}}
+      },
+      "ChatMemberLeft": {
+        "type": "object",
+        "description": "A chat member that left.",
+        "required": ["status"],
+        "properties": {"status": {"type": "string", "const": "left"}}
+      },
+      "MaybeInaccessibleMessage": {
+        "type": "object",
+        "description": "A message that can be inaccessible to the bot.",
+        "anyOf": [{"$ref": "#/components/schemas/InaccessibleMessage"}, {"$ref": "#/components/schemas/ChatMemberLeft"}]
+      },
+      "InaccessibleMessage": {
+        "type": "object",
+        "description": "A message that was deleted or is otherwise inaccessible.",
+        "required": ["date"],
+        "properties": {"date": {"type": "integer", "format": "int32", "const": 0}}
+      },
+      "CallbackGame": {"type": "object", "description": "A placeholder, currently holds no information."},
+      "Orphan": {"type": "object", "description": "Reached by nothing.", "properties": {"code": {"type": "string", "contentEncoding": "base64"}}},
+      "InputChatPermissions": {
+        "type": "object",
+        "description": "Actions a non-administrator user is allowed to take in a chat.",
+        "properties": {
+          "can_send_messages": {"type": "boolean"},
+          "can_send_media_messages": {"type": "boolean"}
+        }
+      },
+      "ChatPermissions": {
+        "type": "object",
+        "description": "Actions a non-administrator user is allowed to take in a chat.",
+        "required": ["can_send_messages"],
+        "properties": {
+          "can_send_messages": {"type": "boolean"}
+        }
+      },
+      "InlineKeyboardButton": {
+        "type": "object",
+        "description": "One button of an inline keyboard.",
+        "required": ["text"],
+        "properties": {
+          "text": {"type": "string"},
+          "url": {"type": "string"},
+          "callback_data": {"type": "string"},
+          "callback_game": {"$ref": "#/components/schemas/CallbackGame"}
+        },
+        "allOf": [
+          {"oneOf": [{"required": ["url"], "properties": {"url": {"minLength": 1}}}, {"required": ["callback_data"]}, {"required": ["callback_game"]}]}
+        ]
+      },
+      "InlineKeyboardMarkup": {
+        "type": "object",
+        "description": "An inline keyboard.",
+        "required": ["inline_keyboard"],
+        "properties": {
+          "inline_keyboard": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/components/schemas/InlineKeyboardButton"}}}
+        }
+      },
+      "ForceReply": {
+        "type": "object",
+        "description": "Shows a reply interface.",
+        "required": ["force_reply"],
+        "properties": {"force_reply": {"type": "boolean", "const": true}}
+      },
+      "ResponseParameters": {
+        "type": "object",
+        "description": "Describes why a request was unsuccessful.",
+        "properties": {"retry_after": {"type": "integer", "format": "int32"}}
+      },
+      "InputFile": {
+        "contentMediaType": "application/octet-stream",
+        "description": "The contents of a file to be uploaded."
+      },
+      "SendPhotoParams": {
+        "type": "object",
+        "description": "The parameters of sendPhoto.",
+        "required": ["chat_id", "photo"],
+        "properties": {
+          "chat_id": {"description": "Unique identifier for the target chat", "$ref": "#/components/schemas/ChatId"},
+          "photo": {"$ref": "#/components/schemas/FileInput"},
+          "cover": {"$ref": "#/components/schemas/UploadInput"},
+          "caption_entities": {
+            "description": "A JSON-serialized list of special entities",
+            "type": "string",
+            "contentMediaType": "application/json",
+            "contentSchema": {"type": "array", "items": {"$ref": "#/components/schemas/MessageEntity"}, "maxItems": 10}
+          },
+          "live_period": {"type": "integer", "format": "int32", "anyOf": [{"minimum": 60, "maximum": 86400}, {"enum": [0, 2147483647]}]},
+          "message_ids": {"type": "array", "items": {"type": "integer", "format": "int32", "minimum": 1}},
+          "parse_mode": {"type": "string", "enum": ["Markdown", "HTML"], "default": "HTML"},
+          "scope": {"$ref": "#/components/schemas/LinkPreviewOptions", "default": {"is_disabled": true}},
+          "reply_markup": {"$ref": "#/components/schemas/ReplyMarkup"}
+        },
+        "allOf": [
+          {"if": {"required": ["photo"]}, "then": {"properties": {"chat_id": {"type": "integer", "format": "int64"}}}}
+        ]
+      },
+      "SetChatPermissionsParams": {
+        "type": "object",
+        "description": "The parameters of setChatPermissions.",
+        "required": ["chat_id", "permissions"],
+        "properties": {
+          "chat_id": {"$ref": "#/components/schemas/ChatId"},
+          "permissions": {"$ref": "#/components/schemas/InputChatPermissions"},
+          "kind": {"type": "string", "const": "default"}
+        }
+      },
+      "EditMessageTextParams": {
+        "type": "object",
+        "description": "The parameters of editMessageText.",
+        "properties": {
+          "text": {"type": "string"},
+          "link_preview_options": {"$ref": "#/components/schemas/LinkPreviewOptions"}
+        }
+      },
+      "BadRequest": {
+        "type": "object",
+        "required": ["ok", "error_code", "description"],
+        "properties": {
+          "ok": {"type": "boolean", "const": false},
+          "error_code": {"type": "integer", "format": "int32", "const": 400},
+          "description": {"type": "string", "pattern": "^Bad Request: "}
+        }
+      },
+      "TooManyRequests": {
+        "type": "object",
+        "required": ["ok", "error_code", "description", "parameters"],
+        "properties": {
+          "ok": {"type": "boolean", "const": false},
+          "parameters": {"allOf": [{"$ref": "#/components/schemas/ResponseParameters"}, {"required": ["retry_after"]}]}
+        }
+      },
+      "ChatId": {
+        "anyOf": [
+          {"type": "integer", "format": "int64"},
+          {"description": "Must be non-empty.", "type": "string", "minLength": 1}
+        ]
+      },
+      "FileInput": {
+        "anyOf": [
+          {"$ref": "#/components/schemas/InputFile"},
+          {"description": "Must be non-empty.", "type": "string", "minLength": 1}
+        ]
+      },
+      "UploadInput": {
+        "oneOf": [
+          {"$ref": "#/components/schemas/InputFile"},
+          {"type": "string", "pattern": "^attach://."}
+        ]
+      },
+      "ReplyMarkup": {
+        "type": "object",
+        "anyOf": [
+          {"$ref": "#/components/schemas/InlineKeyboardMarkup"},
+          {"$ref": "#/components/schemas/ForceReply"}
+        ]
+      }
+    },
+    "mediaTypes": {
+      "MessageResult": {
+        "schema": {
+          "type": "object",
+          "required": ["ok", "result"],
+          "properties": {"ok": {"type": "boolean", "const": true}, "result": {"$ref": "#/components/schemas/Message"}}
+        }
+      },
+      "TrueResult": {
+        "schema": {"type": "object", "properties": {"ok": {"type": "boolean", "const": true}, "result": {"type": "boolean", "const": true}}}
+      },
+      "MessageOrTrueResult": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "result": {"anyOf": [{"$ref": "#/components/schemas/Message"}, {"type": "boolean", "const": true}]}
+          }
+        }
+      }
+    },
+    "responses": {
+      "setChatPermissions": {"description": "OK", "content": {"application/json": {"$ref": "#/components/mediaTypes/TrueResult"}}},
+      "getChatPermissions": {
+        "description": "OK",
+        "content": {"application/json": {"schema": {"type": "object", "properties": {"result": {"$ref": "#/components/schemas/ChatPermissions"}}}}}
+      },
+      "editMessageText": {"description": "OK", "content": {"application/json": {"$ref": "#/components/mediaTypes/MessageOrTrueResult"}}},
+      "BadRequest": {"description": "Bad Request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BadRequest"}}}},
+      "TooManyRequests": {
+        "description": "Too Many Requests",
+        "headers": {"Retry-After": {"schema": {"type": "integer", "format": "int32"}}},
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TooManyRequests"}}}
+      }
+    },
+    "pathItems": {
+      "update": {
+        "post": {
+          "operationId": "receiveUpdate",
+          "security": [{}],
+          "requestBody": {
+            "required": true,
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Update"}}}
+          },
+          "responses": {
+            "2XX": {
+              "description": "The webhook reply: a method call, never read.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "oneOf": [
+                      {"allOf": [{"$ref": "#/components/schemas/SetChatPermissionsParams"}, {"type": "object", "required": ["method"], "properties": {"method": {"const": "setChatPermissions"}}}]}
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

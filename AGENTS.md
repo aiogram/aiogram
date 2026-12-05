@@ -471,6 +471,13 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   page legacy parsed: a raw Web Archive copy (`web.archive.org/web/<timestamp>id_/<url>`) whose URL and sha256 are in
   `tests/fixtures/html/legacy-10.5.json`. Fetch it with `cargo xtask butcher fetch --html <url>`, then
   `BUTCHER_LIVE=1 cargo test -p butcher html_parity -- --ignored`. Mutation check: dropping any rule fails `--test html`.
+- `sources/openapi.rs` (C-04) reads `api.json` into `ir.openapi.json`; its module doc lists the mapping, the direction
+  roots and the facts it drops with a warning. The workspace `serde_json` has no `preserve_order` (`Value` sorts keys),
+  so the adapter parses into its own order-keeping `Node`: don't enable the feature, it would unify into
+  `aiogram-core`. `openapi_counts` pins its counts on a Web Archive copy of 10.4 (URL and sha256 in
+  `tests/openapi.rs`): `cargo xtask butcher fetch --openapi <url>`, then
+  `BUTCHER_LIVE=1 cargo test -p butcher openapi_counts -- --ignored`. A raw `id_` copy is served gzip-compressed:
+  plain `curl` needs `--compressed` to match the sha256.
 - `overlay/` (C-06): `Overlay::load` enforces the schema (`deny_unknown_fields`, no stray files), `Overlay::check` the
   references into the IR. Completeness rules (every method has `idempotent`, ...) are `butcher check`'s (C-23), not the
   loader's. Avoid `#[serde(untagged)]` in schemas loaded through `serde_path_to_error`: it replaces the inner

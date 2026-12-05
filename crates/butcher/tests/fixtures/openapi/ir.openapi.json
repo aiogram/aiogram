@@ -1,0 +1,1135 @@
+{
+  "header": {
+    "api_version": "10.4",
+    "sources": [
+      "openapi"
+    ],
+    "html_only": false
+  },
+  "types": [
+    {
+      "name": "Update",
+      "doc": "An incoming update.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "update_id",
+          "doc": "The update's unique identifier.",
+          "type": {
+            "value": {
+              "prim": "int32"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "message",
+          "doc": "New incoming message",
+          "type": {
+            "value": {
+              "ref": "Message"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Message",
+      "doc": "This object represents a message.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "message_id",
+          "type": {
+            "value": {
+              "prim": "int32"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "date",
+          "type": {
+            "value": {
+              "prim": "int64"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "text",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          },
+          "constraints": [
+            {
+              "value": {
+                "min_length": 1
+              }
+            },
+            {
+              "value": {
+                "max_length": 4096
+              }
+            }
+          ]
+        },
+        {
+          "name": "entities",
+          "type": {
+            "value": {
+              "array": {
+                "ref": "MessageEntity"
+              }
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          },
+          "constraints": [
+            {
+              "value": {
+                "min_items": 1
+              }
+            },
+            {
+              "value": {
+                "max_items": 100
+              }
+            }
+          ]
+        },
+        {
+          "name": "dice",
+          "doc": "Message is a dice",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "ref": "Dice"
+                },
+                {
+                  "ref": "StakeDice"
+                }
+              ]
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "rich",
+          "type": {
+            "value": {
+              "ref": "RichText"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "status",
+          "type": {
+            "value": {
+              "ref": "ChatMember"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "origin",
+          "type": {
+            "value": {
+              "ref": "MaybeInaccessibleMessage"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "link_preview_options",
+          "type": {
+            "value": {
+              "ref": "LinkPreviewOptions"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "is_topic_message",
+          "doc": "*True*, if the message is sent to a topic",
+          "type": {
+            "value": {
+              "prim": "true"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "price",
+          "type": {
+            "value": {
+              "prim": "float"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          },
+          "constraints": [
+            {
+              "value": {
+                "minimum": 0.5
+              }
+            },
+            {
+              "value": {
+                "maximum": 100
+              }
+            }
+          ]
+        },
+        {
+          "name": "count",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MessageEntity",
+      "doc": "One special entity in a text message.",
+      "direction": {
+        "value": "both"
+      },
+      "fields": [
+        {
+          "name": "type",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          },
+          "values": {
+            "value": [
+              "mention",
+              "hashtag"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "LinkPreviewOptions",
+      "doc": "Used in both directions.",
+      "direction": {
+        "value": "both"
+      },
+      "fields": [
+        {
+          "name": "is_disabled",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "url",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          },
+          "constraints": [
+            {
+              "value": {
+                "pattern": "^https?://"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Dice",
+      "doc": "An animated emoji that displays a random value.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "emoji",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          },
+          "values": {
+            "value": [
+              "🎲",
+              "🎯"
+            ]
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "value": {
+              "prim": "int32"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "StakeDice",
+      "doc": "A dice with a stake.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "stake",
+          "type": {
+            "value": {
+              "prim": "int64"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "RichTextBold",
+      "doc": "A bold text.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "type",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "bold"
+            }
+          }
+        },
+        {
+          "name": "text",
+          "type": {
+            "value": {
+              "ref": "RichText"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ChatMemberOwner",
+      "doc": "A chat owner.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "status",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "creator"
+            }
+          }
+        },
+        {
+          "name": "is_anonymous",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            },
+            "constant": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ChatMemberLeft",
+      "doc": "A chat member that left.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "status",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "left"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InaccessibleMessage",
+      "doc": "A message that was deleted or is otherwise inaccessible.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "date",
+          "type": {
+            "value": {
+              "prim": "int32"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CallbackGame",
+      "doc": "A placeholder, currently holds no information.",
+      "direction": {
+        "value": "request"
+      }
+    },
+    {
+      "name": "Orphan",
+      "doc": "Reached by nothing.",
+      "direction": {
+        "value": "both"
+      },
+      "fields": [
+        {
+          "name": "code",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InputChatPermissions",
+      "doc": "Actions a non-administrator user is allowed to take in a chat.",
+      "direction": {
+        "value": "request"
+      },
+      "fields": [
+        {
+          "name": "can_send_messages",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "can_send_media_messages",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ChatPermissions",
+      "doc": "Actions a non-administrator user is allowed to take in a chat.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "can_send_messages",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InlineKeyboardButton",
+      "doc": "One button of an inline keyboard.",
+      "direction": {
+        "value": "request"
+      },
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "url",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "callback_data",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "callback_game",
+          "type": {
+            "value": {
+              "ref": "CallbackGame"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InlineKeyboardMarkup",
+      "doc": "An inline keyboard.",
+      "direction": {
+        "value": "request"
+      },
+      "fields": [
+        {
+          "name": "inline_keyboard",
+          "type": {
+            "value": {
+              "array": {
+                "array": {
+                  "ref": "InlineKeyboardButton"
+                }
+              }
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ForceReply",
+      "doc": "Shows a reply interface.",
+      "direction": {
+        "value": "request"
+      },
+      "fields": [
+        {
+          "name": "force_reply",
+          "type": {
+            "value": {
+              "prim": "true"
+            }
+          },
+          "request": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ResponseParameters",
+      "doc": "Describes why a request was unsuccessful.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "retry_after",
+          "type": {
+            "value": {
+              "prim": "int32"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InputFile",
+      "doc": "The contents of a file to be uploaded.",
+      "direction": {
+        "value": "request"
+      }
+    }
+  ],
+  "methods": [
+    {
+      "name": "sendPhoto",
+      "doc": "Use this method to send photos. Returns [Message](https://core.telegram.org/bots/api#message) on success.",
+      "params": [
+        {
+          "name": "chat_id",
+          "doc": "Unique identifier for the target chat",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "prim": "int64"
+                },
+                {
+                  "prim": "string"
+                }
+              ]
+            }
+          },
+          "required": {
+            "value": true
+          },
+          "constraints": [
+            {
+              "value": {
+                "min_length": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "photo",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "ref": "InputFile"
+                },
+                {
+                  "prim": "string"
+                }
+              ]
+            }
+          },
+          "required": {
+            "value": true
+          },
+          "constraints": [
+            {
+              "value": {
+                "min_length": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "cover",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "ref": "InputFile"
+                },
+                {
+                  "prim": "string"
+                }
+              ]
+            }
+          },
+          "required": {
+            "value": false
+          },
+          "constraints": [
+            {
+              "value": {
+                "pattern": "^attach://."
+              }
+            }
+          ]
+        },
+        {
+          "name": "caption_entities",
+          "doc": "A JSON-serialized list of special entities",
+          "type": {
+            "value": {
+              "array": {
+                "ref": "MessageEntity"
+              }
+            }
+          },
+          "required": {
+            "value": false
+          },
+          "constraints": [
+            {
+              "value": {
+                "max_items": 10
+              }
+            }
+          ]
+        },
+        {
+          "name": "live_period",
+          "type": {
+            "value": {
+              "prim": "int32"
+            }
+          },
+          "required": {
+            "value": false
+          }
+        },
+        {
+          "name": "message_ids",
+          "type": {
+            "value": {
+              "array": {
+                "prim": "int32"
+              }
+            }
+          },
+          "required": {
+            "value": false
+          }
+        },
+        {
+          "name": "parse_mode",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "required": {
+            "value": false
+          },
+          "default": {
+            "value": "HTML"
+          },
+          "values": {
+            "value": [
+              "Markdown",
+              "HTML"
+            ]
+          }
+        },
+        {
+          "name": "scope",
+          "type": {
+            "value": {
+              "ref": "LinkPreviewOptions"
+            }
+          },
+          "required": {
+            "value": false
+          },
+          "default": {
+            "value": {
+              "is_disabled": true
+            }
+          }
+        },
+        {
+          "name": "reply_markup",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "ref": "InlineKeyboardMarkup"
+                },
+                {
+                  "ref": "ForceReply"
+                }
+              ]
+            }
+          },
+          "required": {
+            "value": false
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "ref": "Message"
+        }
+      },
+      "body": {
+        "media_type": "multipart/form-data",
+        "encoding": {
+          "caption_entities": "application/json"
+        }
+      },
+      "errors": {
+        "400": "BadRequest",
+        "429": "TooManyRequests"
+      }
+    },
+    {
+      "name": "setChatPermissions",
+      "doc": "Use this method to set default chat permissions.",
+      "params": [
+        {
+          "name": "chat_id",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "prim": "int64"
+                },
+                {
+                  "prim": "string"
+                }
+              ]
+            }
+          },
+          "required": {
+            "value": true
+          },
+          "constraints": [
+            {
+              "value": {
+                "min_length": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "permissions",
+          "type": {
+            "value": {
+              "ref": "InputChatPermissions"
+            }
+          },
+          "required": {
+            "value": true
+          }
+        },
+        {
+          "name": "kind",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "required": {
+            "value": false
+          },
+          "constant": {
+            "value": "default"
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "prim": "true"
+        }
+      },
+      "body": {
+        "media_type": "application/json"
+      },
+      "errors": {
+        "400": "BadRequest"
+      }
+    },
+    {
+      "name": "getChatPermissions",
+      "doc": "Not a real method: returns the response twin.",
+      "returns": {
+        "value": {
+          "ref": "ChatPermissions"
+        }
+      },
+      "errors": {
+        "400": "BadRequest"
+      }
+    },
+    {
+      "name": "editMessageText",
+      "params": [
+        {
+          "name": "text",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "required": {
+            "value": false
+          }
+        },
+        {
+          "name": "link_preview_options",
+          "type": {
+            "value": {
+              "ref": "LinkPreviewOptions"
+            }
+          },
+          "required": {
+            "value": false
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "union": [
+            {
+              "ref": "Message"
+            },
+            {
+              "prim": "true"
+            }
+          ]
+        }
+      },
+      "body": {
+        "media_type": "application/json"
+      }
+    }
+  ],
+  "unions": [
+    {
+      "name": "RichText",
+      "doc": "Rich formatted text.\n\nIt can also be a String, or an Array of [RichText](https://core.telegram.org/bots/api#richtext).",
+      "members": {
+        "value": [
+          "RichTextBold"
+        ]
+      },
+      "other": [
+        {
+          "prim": "string"
+        },
+        {
+          "array": {
+            "ref": "RichText"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ChatMember",
+      "doc": "Information about one member of a chat.",
+      "members": {
+        "value": [
+          "ChatMemberOwner",
+          "ChatMemberLeft"
+        ]
+      },
+      "discriminator": {
+        "value": {
+          "field": "status",
+          "mapping": {
+            "creator": "ChatMemberOwner",
+            "left": "ChatMemberLeft"
+          }
+        }
+      }
+    },
+    {
+      "name": "MaybeInaccessibleMessage",
+      "doc": "A message that can be inaccessible to the bot.",
+      "members": {
+        "value": [
+          "InaccessibleMessage",
+          "ChatMemberLeft"
+        ]
+      }
+    }
+  ]
+}
