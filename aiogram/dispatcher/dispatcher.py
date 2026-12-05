@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from aiogram.fsm.data import DataAdapter
     from aiogram.methods.base import TelegramType
 
+    from .di import ParamResolver
     from .tracing import DispatchTracer
 
 DEFAULT_BACKOFF_CONFIG = BackoffConfig(min_delay=1.0, max_delay=5.0, factor=1.3, jitter=0.1)
@@ -113,7 +114,7 @@ class Dispatcher(Router):
         self._snapshot: DispatchTable | None = None
         self._handler_result_hook: HandlerResultHook | None = None
         self._tracers: EpochList[DispatchTracer] = EpochList(self)
-        self._param_resolvers: EpochList[Any] = EpochList(self)
+        self._param_resolvers: EpochList[ParamResolver] = EpochList(self)
         self._dependency_overrides: EpochDict[Callable[..., Any], Callable[..., Any]] = EpochDict(
             self
         )
@@ -214,12 +215,15 @@ class Dispatcher(Router):
         touch(self)
 
     @property
-    def param_resolvers(self) -> list[Any]:
-        """Handler parameter resolvers (G-01); the snapshot copies them at compile (PD-18)."""
+    def param_resolvers(self) -> list[ParamResolver]:
+        """
+        Parameter resolvers (:mod:`aiogram.dispatcher.di`), asked in order; the snapshot copies
+        them at compile (PD-18).
+        """
         return self._param_resolvers
 
     @param_resolvers.setter
-    def param_resolvers(self, value: Iterable[Any]) -> None:
+    def param_resolvers(self, value: Iterable[ParamResolver]) -> None:
         self._param_resolvers = EpochList(self, value)
         touch(self)
 
@@ -293,6 +297,8 @@ class Dispatcher(Router):
         """
         check_graph(self)
         check_middlewares(self)
+        if self.param_resolvers:
+            self._compiled()  # binding errors (aiogram.dispatcher.di) fail startup too
         await super().emit_startup(*args, **kwargs)
 
     async def feed_update(self, bot: Bot, update: Update, **kwargs: Any) -> Any:
