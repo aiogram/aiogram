@@ -443,6 +443,21 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
     installed in a temp venv, outside the checkout (the dev `.venv` would resolve the checkout's stubs).
   - The bench `materialise` hook reads every getset descriptor of a view: a new computed ext getter goes into
     `DERIVED` in `benchmarks/adapters/aiogram4.py`, or it runs inside a frozen gate workload.
+- Methods and the encoder (B-09):
+  - a method is data, a `MethodTable` in `generated/methods/<method>.rs` plus one `method!` call;
+  - `crates/aiogram-core/src/methods/` validates the kwargs and builds the frozen pyclass;
+  - `crates/aiogram-core/src/encoder/` (`aiogram._core.encoder`) walks the result: `value.rs` is the shared writer,
+    `defaults.rs` holds the `Defaults` snapshot and the per-type nested `Default` table.
+
+  The rules that come with them:
+  - a new method class goes into `methods::data_of`, or `encode` rejects it;
+  - the `spike.rs` guard counts the files under `generated/`;
+  - the encoder holds no Rust lock while Python runs. The D99 "warned" set is the only lock, and it is released before
+    `warnings.warn`. `tests/test_core/test_encoder_reentry.py` hangs if a lock is held across the render call, so
+    run it with `-o faulthandler_timeout=30 -o faulthandler_exit_on_timeout=true` when you touch that path;
+  - D99 warns once per process for each `(method, name)`. A test that asserts the warning uses a unique keyword name.
+  - the 3x-09 JSON body exists only on the baseline tag. `tests/test_core/test_encoder_differential.py` keeps a copy
+    of the tag's `_build_json_body` as its oracle; its approved differences are listed in `APPROVED`.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.

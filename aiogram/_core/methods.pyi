@@ -1,7 +1,7 @@
-# Hand-written stub of the native submodule `aiogram._core.methods` (crates/aiogram-core/src/methods,
-# the classes in crates/aiogram-core/src/generated/methods), checked against the built module by
-# `make stubtest` (PD-36): the B spike's Bot API methods, not wired into `aiogram.methods` (PD-03),
-# whose name they carry in `__module__`.
+# Hand-written stub of the native submodule `aiogram._core.methods`
+# (crates/aiogram-core/src/methods; the classes are in crates/aiogram-core/src/generated/methods),
+# checked against the built module by `make stubtest` (PD-36): the B spike's Bot API methods,
+# not wired into `aiogram.methods` (PD-03), whose name they carry in `__module__`.
 #
 # Constructors are keyword-only (D100). An unknown keyword is forwarded to Telegram when it is
 # JSON-shaped and warns once per (method, name) with `AiogramUnknownParameterWarning` (D99); the

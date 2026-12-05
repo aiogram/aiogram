@@ -149,4 +149,3 @@ def test_native_json_body_equals_the_3x09_body(case):
         decision, holds = APPROVED[key]
         assert holds(three, four, defaults), f"{key} ({decision})"
     assert four == {k: v for k, v in three.items() if k not in APPROVED}
-

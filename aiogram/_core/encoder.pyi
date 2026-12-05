@@ -1,6 +1,6 @@
-# Hand-written stub of the native submodule `aiogram._core.encoder` (crates/aiogram-core/src/encoder),
-# checked against the built module by `make stubtest` (PD-36): the B spike's request encoder
-# (05 §2.1), not wired (PD-03).
+# Hand-written stub of the native submodule `aiogram._core.encoder`
+# (crates/aiogram-core/src/encoder), checked against the built module by `make stubtest`
+# (PD-36): the B spike's request encoder (05 §2.1), not wired (PD-03).
 from collections.abc import Callable, Sequence
 from typing import Any, final
 

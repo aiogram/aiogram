@@ -18,7 +18,6 @@ from collections.abc import Callable
 from typing import Any, NamedTuple
 
 from aiohttp import ClientSession, FormData
-
 from benchmarks.adapters import aiogram3 as _aiogram3
 from benchmarks.adapters.aiogram3 import *  # noqa: F403  the A-05 cases run on the 3.x API
 from benchmarks.harness import Missing
@@ -201,6 +200,8 @@ GATE |= (
         "remount": lambda update: update.as_(_BOTS[1]),
     }
 )
+
+
 def _build_method(request: dict[str, Any], files: Callable[[str], bytes]) -> Any:
     """B-09: a request fixture as the native method (``sendMessage`` only)."""
     if request["method"] != "sendMessage":
@@ -214,11 +215,7 @@ def _encoder_hook(defaults: dict[str, Any]) -> Callable[[Any], bytes]:
     return lambda method: encode(method, snapshot).data  # type: ignore[no-any-return]
 
 
-GATE |= (
-    {}
-    if _encoder is None
-    else {"build_method": _build_method, "encoder": _encoder_hook}
-)
+GATE |= {} if _encoder is None else {"build_method": _build_method, "encoder": _encoder_hook}
 GATE |= (
     {}
     if _registry is None
