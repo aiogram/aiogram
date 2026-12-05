@@ -1,5 +1,5 @@
 import time
-from asyncio import AbstractEventLoop, Future, get_running_loop
+from asyncio import AbstractEventLoop, Future, Task, current_task, get_running_loop
 from collections import deque
 from collections.abc import Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
@@ -7,8 +7,10 @@ from copy import copy
 from dataclasses import dataclass, field
 from threading import Lock, Thread
 from types import TracebackType
-from typing import Any, overload
+from typing import Any, ClassVar, overload
+from weakref import ref
 
+from aiogram import loggers
 from aiogram.exceptions import DataNotDictLikeError
 from aiogram.fsm.state import State
 from aiogram.fsm.storage.base import (
@@ -188,6 +190,9 @@ _NULL_LOCK: nullcontext[None] = nullcontext()
 class DisabledEventIsolation(BaseEventIsolation):
     """No isolation: updates of one key may run concurrently (the 3.x default)."""
 
+    # state.release_isolation() is a no-op here, not a NotImplementedError (see IsolationScope)
+    _holds_nothing: ClassVar[bool] = True
+
     def lock(self, key: StorageKey) -> AbstractAsyncContextManager[None]:
         return _NULL_LOCK
 
@@ -198,12 +203,27 @@ class DisabledEventIsolation(BaseEventIsolation):
 class _Entry:
     """A held key of :class:`SimpleEventIsolation`: in the table only while the key is held."""
 
-    __slots__ = ("held_since", "holder", "waiters")
+    __slots__ = ("armed", "hold", "held_since", "holder", "waiters", "warned")
 
     def __init__(self, holder: "_IsolationHandle") -> None:
         self.holder: _IsolationHandle | None = holder
         self.held_since = time.monotonic()
         self.waiters: deque[_IsolationHandle] | None = None  # created on the first contention
+        # The hold-time warning, set on the first contention (``_contend``), so the
+        # uncontended path does not pay for them: ``hold`` counts the holds of this entry, so a
+        # timer armed for one hold never reports the next; ``armed`` / ``warned``: a timer
+        # exists / a warning was logged for the current hold.
+        self.hold: int
+        self.armed: bool
+        self.warned: bool
+
+    def contend(self) -> "deque[_IsolationHandle]":
+        """The waiter queue, created with the warning fields on the first contention."""
+        if self.waiters is None:
+            self.waiters = deque()
+            self.hold = 0
+            self.armed = self.warned = False
+        return self.waiters
 
 
 def _wake(future: "Future[None]") -> None:
@@ -225,7 +245,7 @@ class _IsolationHandle:
     for the key, the queued waiter.
     """
 
-    __slots__ = ("_entry", "_future", "_isolation", "_key", "_loop")
+    __slots__ = ("_entry", "_future", "_isolation", "_key", "_loop", "_task")
 
     # Set only when the handle queues as a waiter.
     _loop: AbstractEventLoop
@@ -235,23 +255,45 @@ class _IsolationHandle:
         self._isolation = isolation
         self._key = key
         self._entry: _Entry | None = None
+        # A weak reference: the task holds this handle through its coroutine, and a strong
+        # back reference would keep a finalized holder from releasing on garbage collection.
+        self._task: ref[Task[Any]] | None = None
+
+    @property
+    def held(self) -> bool:
+        entry = self._entry
+        return entry is not None and entry.holder is self
 
     async def __aenter__(self) -> "_IsolationHandle":
         if self._entry is not None:
             msg = "isolation lock already entered"
             raise RuntimeError(msg)
         isolation = self._isolation
+        task = current_task()
+        self._task = None if task is None else ref(task)
         new = _Entry(self)
         with isolation._mutex:
-            entry = self._entry = isolation._locks.setdefault(self._key, new)
+            entry = isolation._locks.setdefault(self._key, new)
             if entry is new:  # uncontended: held, no future, no timer
+                self._entry = entry
                 return self
+            held_by = entry.holder._task  # type: ignore[union-attr]  # in the table => held
+            if task is not None and held_by is not None and held_by() is task:
+                self._task = None
+                msg = (
+                    f"the isolation lock of {self._key} is already held by this task: a nested "
+                    "update of the same FSM key would wait for itself forever. Wrap the wait "
+                    "in `async with state.release_isolation():`"
+                )
+                raise RuntimeError(msg)
             # Queue behind the holder even if it is about to leave: strict FIFO, no barging.
+            self._entry = entry
             self._loop = loop = get_running_loop()
             future = self._future = loop.create_future()
-            if entry.waiters is None:
-                entry.waiters = deque()
-            entry.waiters.append(self)
+            entry.contend().append(self)
+            timer = isolation._arm(entry)
+        if timer is not None:
+            loop.call_later(timer, isolation._overdue, entry, entry.hold)
         try:
             await future
         except GeneratorExit:  # finalized (coroutine closed): leave the queue, or pass the key on
@@ -262,7 +304,22 @@ class _IsolationHandle:
             self._entry = None
             isolation._abandon(entry, self)
             raise
+        if entry.waiters and isolation.warn_after is not None:  # granted with others queued
+            with isolation._mutex:
+                timer = isolation._arm(entry) if entry.holder is self else None
+            if timer is not None:
+                loop.call_later(timer, isolation._overdue, entry, entry.hold)
         return self
+
+    async def _release(self) -> None:
+        """Let the next waiter have the key (:meth:`IsolationScope.release_isolation`)."""
+        entry = self._entry
+        self._entry = None
+        self._isolation._release(entry, self)  # type: ignore[arg-type]  # held => entry set
+
+    async def _reacquire(self) -> None:
+        """Queue for the key again, behind the waiters that came meanwhile."""
+        await self.__aenter__()
 
     async def __aexit__(
         self,
@@ -271,11 +328,13 @@ class _IsolationHandle:
         tb: TracebackType | None,
     ) -> None:
         entry = self._entry
+        if entry is None:  # cancelled while re-acquiring after release_isolation(): holds nothing
+            return
         self._entry = None
         if exc_type is GeneratorExit:  # finalized inside the lock (its loop was closed)
             _off_thread(self._isolation._release, entry, self)
         else:
-            self._isolation._release(entry, self)  # type: ignore[arg-type]  # entered => entry set
+            self._isolation._release(entry, self)
 
 
 class SimpleEventIsolation(BaseEventIsolation):
@@ -299,9 +358,19 @@ class SimpleEventIsolation(BaseEventIsolation):
     loop is closed without cancelling it releases the key when its coroutine is finalized.
     A waiter granted the key just before its loop closed, or whose loop is stopped but not
     closed, keeps the key.
+
+    Acquiring a key that the current task already holds raises :class:`RuntimeError` instead
+    of waiting forever (a nested :code:`feed_update` of the same FSM key); other tasks, child
+    tasks included, wait as usual.
+
+    :param warn_after: log one WARNING on the :code:`aiogram.fsm` logger when a key is held
+        longer than this many seconds (:code:`extra`: :code:`fsm_key`, :code:`held_seconds`).
+        A key someone waits for is reported as soon as the time is up, any other key when it
+        is released. :code:`None` disables the warning.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, warn_after: float | None = 30.0) -> None:
+        self.warn_after = warn_after
         self._locks: dict[StorageKey, _Entry] = {}
         # ponytail: one table lock (PD-21). It caps a free-threaded process at ~0.6 M
         # acquires/s from 4 threads up (F-02, 3.14t); shard the table once the key hash is
@@ -339,6 +408,37 @@ class SimpleEventIsolation(BaseEventIsolation):
                 return
         self._release(entry, handle)
 
+    def _arm(self, entry: _Entry) -> float | None:
+        """
+        Claim the hold-time timer of the entry's current hold. Call with the mutex held; the
+        caller schedules :meth:`_overdue` after the returned delay, if one is returned.
+        """
+        if self.warn_after is None or entry.armed:
+            return None
+        entry.armed = True
+        return max(0.0, self.warn_after - (time.monotonic() - entry.held_since))
+
+    def _overdue(self, entry: _Entry, hold: int) -> None:
+        """The hold-time timer: warn if the hold it was armed for still lasts."""
+        with self._mutex:
+            holder = entry.holder
+            if holder is None or entry.hold != hold or entry.warned:
+                return
+            entry.warned = True
+            held = time.monotonic() - entry.held_since
+        self._warn(holder._key, held)
+
+    def _warn(self, key: StorageKey, held: float) -> None:
+        loggers.fsm.warning(
+            "The isolation lock of %s has been held for %.1f s (warn_after=%s). A handler that "
+            "waits for a later update of the same FSM key must wrap the wait in "
+            "`async with state.release_isolation():`",
+            key,
+            held,
+            self.warn_after,
+            extra={"fsm_key": key, "held_seconds": held},
+        )
+
     def _release(self, entry: _Entry, owner: _IsolationHandle) -> None:
         """
         Hand the key from ``owner`` to the first waiter, or drop the entry.
@@ -348,16 +448,41 @@ class SimpleEventIsolation(BaseEventIsolation):
         wake-up fails (the waiter's loop is closed) releases on the waiter's behalf, unless
         the waiter passed the key on meanwhile: only the current holder releases.
         """
+        key, warn_after = owner._key, self.warn_after
+        with self._mutex:  # the fast path: nobody waits
+            since = None
+            if entry.holder is owner and not entry.waiters:
+                entry.holder = None
+                del self._locks[key]
+                since = entry.held_since
+        if since is not None:
+            if warn_after is not None:
+                held = time.monotonic() - since
+                # ``warned`` exists only if the key was contended; a dropped entry is final
+                if held > warn_after and not getattr(entry, "warned", False):
+                    self._warn(key, held)
+            return
+        overdue: float | None = None
         while True:
+            now = time.monotonic()
             with self._mutex:
                 if entry.holder is not owner:
-                    return
+                    break
+                if (
+                    warn_after is not None
+                    and not entry.warned
+                    and now - entry.held_since > warn_after
+                ):
+                    entry.warned = True
+                    overdue = now - entry.held_since
                 if not entry.waiters:
                     entry.holder = None
-                    del self._locks[owner._key]
-                    return
+                    del self._locks[key]
+                    break
                 owner = entry.holder = entry.waiters.popleft()
-                entry.held_since = time.monotonic()
+                entry.held_since = now
+                entry.hold += 1
+                entry.armed = entry.warned = False
             loop, future = owner._loop, owner._future
             try:
                 same_loop = loop is get_running_loop()
@@ -365,12 +490,14 @@ class SimpleEventIsolation(BaseEventIsolation):
                 same_loop = False
             if same_loop:
                 _wake(future)
-                return
+                break
             try:
                 loop.call_soon_threadsafe(_wake, future)
             except RuntimeError:  # the waiter's loop is closed: release on its behalf
                 continue
-            return
+            break
+        if overdue is not None:
+            self._warn(key, overdue)
 
     async def close(self) -> None:
         # The table empties itself; clearing it under live holders would admit a second

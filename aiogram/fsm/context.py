@@ -1,7 +1,14 @@
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, nullcontext
 from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
 
-from aiogram.fsm.storage.base import BaseStorage, StateType, StorageKey, StorageRecord
+from aiogram.fsm.storage.base import (
+    BaseStorage,
+    IsolationScope,
+    StateType,
+    StorageKey,
+    StorageRecord,
+)
 
 if TYPE_CHECKING:
     from aiogram.fsm.data import DataAdapter, DataMode
@@ -15,16 +22,35 @@ class FSMContext:
         storage: BaseStorage,
         key: StorageKey,
         adapters: Sequence["DataAdapter"] = (),
+        scope: IsolationScope | None = None,
     ) -> None:
         """
         :param storage: FSM storage
         :param key: storage key
         :param adapters: typed-data adapters tried before the built-in ones
             (:code:`FSMData`, stdlib dataclasses)
+        :param scope: the isolation scope of the update (set by the FSM middleware)
         """
         self.storage = storage
         self.key = key
         self.adapters = tuple(adapters)
+        self.scope = scope
+
+    def release_isolation(self) -> AbstractAsyncContextManager[None]:
+        """
+        Let other updates of this FSM key run while the block waits, for example for the
+        user's reply::
+
+            async with state.release_isolation():
+                answer = await wait_for_reply(...)
+            current = await state.get_state()  # may have changed meanwhile
+
+        See :meth:`IsolationScope.release_isolation`. A no-op for a context created without
+        a scope (:code:`FSMContext(storage, key)`).
+        """
+        if self.scope is None:
+            return nullcontext()
+        return self.scope.release_isolation()
 
     async def set_state(self, state: StateType = None) -> None:
         await self.storage.set_state(key=self.key, state=state)

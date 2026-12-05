@@ -1,16 +1,19 @@
 import asyncio
 import json
+import time
 import weakref
-from collections.abc import AsyncGenerator, Callable, Mapping
-from contextlib import asynccontextmanager
+from collections.abc import Callable, Mapping
+from types import TracebackType
 from typing import Any, cast
 
 from redis.asyncio.client import Redis
 from redis.asyncio.cluster import RedisCluster
 from redis.asyncio.connection import ConnectionPool
 from redis.asyncio.lock import Lock
+from redis.exceptions import LockError
 from redis.typing import ExpiryT
 
+from aiogram import loggers
 from aiogram.exceptions import DataNotDictLikeError
 from aiogram.fsm.state import State
 from aiogram.fsm.storage.base import (
@@ -306,6 +309,15 @@ class RedisEventIsolation(_LoopBound, BaseEventIsolation):
 
     Single-loop like :class:`RedisStorage`: a :meth:`lock` from a second running event loop
     raises :class:`RuntimeError`.
+
+    Acquiring a key that the current task already holds (in this process) raises
+    :class:`RuntimeError` instead of waiting until the lock expires. The redis-py lock is
+    not fair: after :meth:`~aiogram.fsm.context.FSMContext.release_isolation` the handler
+    takes the key back when redis-py next succeeds, not in arrival order.
+
+    :param warn_after: log one WARNING on the :code:`aiogram.fsm` logger when a key is held
+        longer than this many seconds; :code:`None` disables it. The lock itself expires
+        after :code:`lock_kwargs["timeout"]` seconds (60 by default), whoever holds it.
     """
 
     def __init__(
@@ -313,6 +325,7 @@ class RedisEventIsolation(_LoopBound, BaseEventIsolation):
         redis: Redis | RedisCluster,
         key_builder: KeyBuilder | None = None,
         lock_kwargs: dict[str, Any] | None = None,
+        warn_after: float | None = 30.0,
     ) -> None:
         if key_builder is None:
             key_builder = DefaultKeyBuilder()
@@ -321,6 +334,9 @@ class RedisEventIsolation(_LoopBound, BaseEventIsolation):
         self.redis = redis
         self.key_builder = key_builder
         self.lock_kwargs = lock_kwargs
+        self.warn_after = warn_after
+        # PD-26: the in-process holder task of each held key
+        self._holders: dict[StorageKey, weakref.ref[asyncio.Task[Any]]] = {}
 
     @classmethod
     def from_url(
@@ -335,15 +351,86 @@ class RedisEventIsolation(_LoopBound, BaseEventIsolation):
         redis = Redis(connection_pool=pool)
         return cls(redis=redis, **kwargs)
 
-    @asynccontextmanager
-    async def lock(
-        self,
-        key: StorageKey,
-    ) -> AsyncGenerator[None, None]:
-        self._check_loop()
-        redis_key = self.key_builder.build(key, "lock")
-        async with self.redis.lock(name=redis_key, **self.lock_kwargs, lock_class=Lock):
-            yield None
+    def lock(self, key: StorageKey) -> "_RedisIsolationHandle":
+        return _RedisIsolationHandle(self, key)
 
     async def close(self) -> None:
         pass
+
+
+class _RedisIsolationHandle:
+    """One acquisition of a :class:`RedisEventIsolation` key, and the handle it yields."""
+
+    def __init__(self, isolation: RedisEventIsolation, key: StorageKey) -> None:
+        self._isolation = isolation
+        self._key = key
+        self._lock: Lock | None = None
+        self._task: weakref.ref[asyncio.Task[Any]] | None = None
+        self._since = 0.0
+        self._timer: asyncio.TimerHandle | None = None
+        self.held = False
+
+    async def __aenter__(self) -> "_RedisIsolationHandle":
+        isolation = self._isolation
+        isolation._check_loop()
+        task = asyncio.current_task()
+        held_by = isolation._holders.get(self._key)
+        if task is not None and held_by is not None and held_by() is task:
+            msg = (
+                f"the isolation lock of {self._key} is already held by this task: a nested "
+                "update of the same FSM key would wait for itself until the lock expires. Wrap "
+                "the wait in `async with state.release_isolation():`"
+            )
+            raise RuntimeError(msg)
+        if self._lock is None:
+            name = isolation.key_builder.build(self._key, "lock")
+            self._lock = isolation.redis.lock(name=name, **isolation.lock_kwargs, lock_class=Lock)
+        if not await self._lock.acquire():
+            msg = "Unable to acquire lock within the time specified"
+            raise LockError(msg)  # type: ignore[no-untyped-call,unused-ignore]
+        self.held = True
+        if task is not None:
+            # weak: the task holds this handle through its coroutine
+            self._task = isolation._holders[self._key] = weakref.ref(task)
+        self._since = time.monotonic()
+        if isolation.warn_after is not None:
+            self._timer = asyncio.get_running_loop().call_later(
+                isolation.warn_after, self._overdue
+            )
+        return self
+
+    def _overdue(self) -> None:
+        self._timer = None
+        loggers.fsm.warning(
+            "The isolation lock of %s has been held for %.1f s (warn_after=%s). A handler that "
+            "waits for a later update of the same FSM key must wrap the wait in "
+            "`async with state.release_isolation():`",
+            self._key,
+            time.monotonic() - self._since,
+            self._isolation.warn_after,
+            extra={"fsm_key": self._key, "held_seconds": time.monotonic() - self._since},
+        )
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        if self.held:
+            await self._release()
+
+    async def _release(self) -> None:
+        self.held = False
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        holders = self._isolation._holders
+        # the lock may have expired and been taken by another task of this process meanwhile
+        if self._task is not None and holders.get(self._key) is self._task:
+            del holders[self._key]
+        self._task = None
+        await self._lock.release()  # type: ignore[union-attr]  # held => created
+
+    async def _reacquire(self) -> None:
+        await self.__aenter__()
