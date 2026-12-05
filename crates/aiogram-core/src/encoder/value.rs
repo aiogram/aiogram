@@ -14,7 +14,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::{
@@ -79,7 +79,9 @@ impl<'py> Writer<'_, 'py> {
         } else if let Ok(dict) = value.cast::<PyDict>() {
             out.push(b'{');
             let mut first = true;
-            for (key, item) in dict.iter() {
+            // a snapshot of the items: `to_dict` / `timestamp` may change the dict meanwhile
+            for pair in dict.items() {
+                let (key, item) = pair.extract::<(Bound<'py, PyAny>, Bound<'py, PyAny>)>()?;
                 let key = key
                     .cast::<PyString>()
                     .map_err(|_| PyTypeError::new_err("dict keys must be str"))?;
@@ -112,7 +114,7 @@ impl<'py> Writer<'_, 'py> {
             }
             out.push(b']');
         } else if value.is_instance_of::<PyDateTime>() || value.is_instance_of::<PyDelta>() {
-            self.time(value, out)?;
+            return self.time(value, out);
         } else if is_default(py, value)? {
             let name = value.getattr(intern!(py, "name"))?;
             return self.resolve(name.cast::<PyString>()?.to_str()?, out, depth);
@@ -143,8 +145,9 @@ impl<'py> Writer<'_, 'py> {
         Ok(true)
     }
 
-    /// A Bot API DateTime: `int`, a `float` rounded half-even, `datetime`, `timedelta`.
-    pub(crate) fn time(&mut self, value: &Bound<'py, PyAny>, out: &mut Vec<u8>) -> PyResult<()> {
+    /// A Bot API DateTime: `int`, a `float` rounded half-even, `datetime`, `timedelta`;
+    /// `false`: nothing was written (as [`value`](Self::value)).
+    pub(crate) fn time(&mut self, value: &Bound<'py, PyAny>, out: &mut Vec<u8>) -> PyResult<bool> {
         let py = value.py();
         let seconds = if let Ok(delta) = value.cast::<PyDelta>() {
             // `total_seconds()` without the call: days and seconds are exact, micros add a fraction
@@ -157,9 +160,9 @@ impl<'py> Writer<'_, 'py> {
         } else if value.is_instance_of::<PyFloat>() {
             value.extract::<f64>()?
         } else {
-            return self.value(value, out, 0).map(drop);
+            return self.value(value, out, 0);
         };
-        write_seconds(seconds, out, "DateTime")
+        write_seconds(seconds, out, "DateTime").map(|()| true)
     }
 
     fn clock(&mut self) -> f64 {
@@ -180,10 +183,12 @@ impl<'py> Writer<'_, 'py> {
                 }
                 None => Ok(false),
             },
-            Resolve::Props(props) => {
-                let value = props.getattr(name)?;
-                self.value(&value, out, depth + 1)
-            }
+            // 3.x `bot.default[name]` is `getattr(self, name, None)`
+            Resolve::Props(props) => match props.getattr(name) {
+                Ok(value) => self.value(&value, out, depth + 1),
+                Err(e) if e.is_instance_of::<PyAttributeError>(props.py()) => Ok(false),
+                Err(e) => Err(e),
+            },
         }
     }
 

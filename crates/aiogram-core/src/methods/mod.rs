@@ -129,7 +129,6 @@ impl MethodData {
                              (str / int / float / bool / None / list / dict) (D99)"
                         )));
                     }
-                    warn_unknown(py, table, &key)?;
                     extras.push((key, value.unbind()));
                 }
             }
@@ -144,6 +143,10 @@ impl MethodData {
             if let (None, Some(name)) = (&slot, p.default) {
                 *slot = Some(default_sentinel(py, name)?.unbind());
             }
+        }
+        // last: a failed call never marks a name as warned about
+        for (key, _) in &extras {
+            warn_unknown(py, table, key)?;
         }
         Ok(Self {
             table,
@@ -340,12 +343,17 @@ static WARNED: Mutex<BTreeSet<(&'static str, String)>> = Mutex::new(BTreeSet::ne
 static UNKNOWN_WARNING: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
 fn warn_unknown(py: Python<'_>, table: &MethodTable, key: &str) -> PyResult<()> {
-    // the lock covers the insert only: `warnings.warn` runs Python (filters, showwarning)
-    let first = WARNED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert((table.class, key.to_owned()));
-    if !first {
+    let pair = (table.class, key.to_owned());
+    // the lock is never held while `warnings.warn` runs Python (filters, showwarning)
+    let seen = |insert: bool| {
+        let mut warned = WARNED.lock().unwrap_or_else(PoisonError::into_inner);
+        if insert {
+            warned.insert(pair.clone())
+        } else {
+            warned.contains(&pair)
+        }
+    };
+    if seen(false) {
         return Ok(());
     }
     let category = UNKNOWN_WARNING.get_or_try_init(py, || {
@@ -361,7 +369,11 @@ fn warn_unknown(py: Python<'_>, table: &MethodTable, key: &str) -> PyResult<()> 
     ))
     .map_err(|e| PyValueError::new_err(e.to_string()))?;
     // stacklevel 1: no Python frame for this constructor, so 1 is the caller's line
-    PyErr::warn(py, category.bind(py), &message, 1)
+    PyErr::warn(py, category.bind(py), &message, 1)?;
+    // recorded once shown: a warning that raised (an `error` filter) shows again next time.
+    // ponytail: two threads may both warn for one new pair; a lock across `warn` would block
+    seen(true);
+    Ok(())
 }
 
 /// The method data of `obj`, if it is a method object.

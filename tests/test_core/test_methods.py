@@ -134,3 +134,17 @@ def test_cycle_through_method_is_collectable():
     del holder
     gc.collect()
     assert ref() is None
+
+
+def test_unknown_kwarg_warns_again_after_a_failed_call():
+    # review fix: the pair is recorded only once the warning was shown and the method built
+    name = f"z_{uuid.uuid4().hex}"
+    with pytest.raises(TypeError, match="missing required"):
+        SendMessage(chat_id=1, **{name: 1})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AiogramUnknownParameterWarning)
+        for _ in range(2):  # an error-filtered warning raises, and keeps raising
+            with pytest.raises(AiogramUnknownParameterWarning):
+                SendMessage(chat_id=1, text="x", **{name: 1})
+    with pytest.warns(AiogramUnknownParameterWarning, match=name):
+        SendMessage(chat_id=1, text="x", **{name: 1})

@@ -257,3 +257,33 @@ def test_lazy_text_conflicts(extra):
 def test_lazy_text_bad_render(result):
     with pytest.raises(TypeError, match="render must return"):
         encode(SendMessage(chat_id=1, text=Lazy(result)))
+
+
+def test_snapshot_drops_an_unknown_nested_default_name():
+    # 3.x `bot.default[name]` is `getattr(self, name, None)`: an unknown name is no value
+    class Model:
+        def model_dump(self, warnings):
+            return {"url": "u", "x": Default("no_such_default")}
+
+    props = DefaultBotProperties()
+    props.link_preview = Model()
+    assert body(SendMessage(chat_id=1, text="x"), Defaults(props))["link_preview_options"] == {
+        "url": "u"
+    }
+
+
+def test_dict_mutated_by_to_dict_during_encode():
+    # review fix: the writer walks a snapshot of the items, so a callback can't break it
+    outer = {}
+
+    class Grows:
+        def to_dict(self):
+            outer["late"] = 1
+            return {"a": 1}
+
+    outer["first"] = Grows()
+    assert probe(value=outer)["value"]["first"] == {"a": 1}
+
+
+def test_time_slot_with_nothing_to_write_is_left_out():
+    assert probe(until_date=None, value=1) == {"value": 1}

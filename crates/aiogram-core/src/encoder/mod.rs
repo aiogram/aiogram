@@ -135,10 +135,7 @@ fn encode<'py>(
                 string::write_str(r.text.to_str()?, &mut out);
                 true
             }
-            (_, P::Time) if !value.is_none() => {
-                writer.time(&value, &mut out)?;
-                true
-            }
+            (_, P::Time) => writer.time(&value, &mut out)?,
             _ => writer.value(&value, &mut out, 0)?,
         };
         if written {
