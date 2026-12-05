@@ -452,7 +452,7 @@ impl<'a> Resolver<'a> {
                 .collect();
             if !unknown.is_empty() {
                 let message = format!(
-                    "column {column}: `{owner}` has members that are not types in the IR: {}",
+                    "column {column}: `{owner}` has members that are not IR types with fields: {}",
                     unknown.join(", ")
                 );
                 self.fail(at, message);

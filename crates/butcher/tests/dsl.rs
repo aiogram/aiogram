@@ -727,7 +727,7 @@ fn a_mixed_union_takes_its_unnamed_members_and_has_no_fields_through_them() {
     let errors = dsl::apply(&mut ir, &overlay, &helpers()).unwrap_err();
     assert!(
         errors[0].to_string().ends_with(
-            "column 15: `MaybeInaccessibleMessage` has members that are not types in the IR: `string`"
+            "column 15: `MaybeInaccessibleMessage` has members that are not IR types with fields: `string`"
         ),
         "{}",
         errors[0]
@@ -816,7 +816,7 @@ fn a_union_member_missing_from_the_ir_is_an_error() {
     });
     assert!(
         errors[0].ends_with(
-            "column 15: `MaybeInaccessibleMessage` has members that are not types in the IR: `Nope`"
+            "column 15: `MaybeInaccessibleMessage` has members that are not IR types with fields: `Nope`"
         ),
         "{errors:?}"
     );

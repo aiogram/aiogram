@@ -359,7 +359,7 @@ impl<'a> Cx<'a> {
                 let (name, envelope) = self.error_response(response, &rat)?;
                 errors.insert(status.to_owned(), name);
                 if skip.insert(envelope) {
-                    raw_refs(self.schema(envelope), &mut envelope_refs);
+                    envelope_refs.extend(self.schema_refs(envelope)?);
                 }
             }
             let Some(returns) = returns else {
@@ -391,8 +391,8 @@ impl<'a> Cx<'a> {
         Ok(Methods {
             methods,
             skip,
-            envelope_refs: self.expand_aliases(envelope_refs),
-            request_refs,
+            envelope_refs: self.expand_aliases(envelope_refs)?,
+            request_refs: self.expand_aliases(request_refs)?,
         })
     }
 
@@ -873,7 +873,6 @@ impl<'a> Cx<'a> {
                 "contentMediaType",
                 "contentSchema",
                 "deprecated",
-                "contentEncoding",
             ]
             .contains(k)
         }) {
@@ -919,6 +918,9 @@ impl<'a> Cx<'a> {
             && t.as_str() != Some("object")
         {
             return Err(self.error(&format!("{at}/type"), "a union with a primitive `type`"));
+        }
+        if items.is_empty() {
+            return Err(self.error(lat, "an empty union"));
         }
         let mut members = Vec::new();
         for (i, item) in items.iter().enumerate() {
@@ -989,7 +991,7 @@ impl<'a> Cx<'a> {
     }
 
     /// Replaces each alias among raw schema names with the names its members refer to.
-    fn expand_aliases(&self, names: Vec<String>) -> Vec<String> {
+    fn expand_aliases(&self, names: Vec<String>) -> Result<Vec<String>, Error> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut todo = names;
@@ -997,10 +999,21 @@ impl<'a> Cx<'a> {
             if !self.aliases.contains(name.as_str()) {
                 out.push(name);
             } else if seen.insert(name.clone()) {
-                raw_refs(self.schema(&name), &mut todo);
+                todo.extend(self.schema_refs(&name)?);
             }
         }
-        out
+        Ok(out)
+    }
+
+    /// The schema names of every `$ref` under a schema, each resolved like any other schema ref.
+    fn schema_refs(&self, name: &str) -> Result<Vec<String>, Error> {
+        let at = pointer("/components/schemas", name);
+        let mut targets = Vec::new();
+        raw_refs(self.schema(name), &mut targets);
+        targets
+            .into_iter()
+            .map(|t| self.schema_ref(t, &at).map(str::to_owned))
+            .collect()
     }
 
     /// Every ref in the IR names a type or a union (not a body, envelope or alias).
@@ -1245,16 +1258,13 @@ fn pointer(at: &str, key: &str) -> String {
     format!("{at}/{}", key.replace('~', "~0").replace('/', "~1"))
 }
 
-/// Every `#/components/schemas/<name>` ref under `node`.
-fn raw_refs(node: &Node, out: &mut Vec<String>) {
+/// Every `$ref` target under `node`.
+fn raw_refs<'n>(node: &'n Node, out: &mut Vec<&'n str>) {
     match node {
         Node::Object(o) => {
             for (key, value) in o.iter() {
-                match (
-                    key.as_str(),
-                    value.as_str().and_then(|r| r.strip_prefix(SCHEMAS)),
-                ) {
-                    ("$ref", Some(name)) => out.push(unescape(name)),
+                match (key.as_str(), value.as_str()) {
+                    ("$ref", Some(target)) => out.push(target),
                     _ => raw_refs(value, out),
                 }
             }

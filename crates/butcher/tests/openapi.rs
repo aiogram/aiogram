@@ -786,6 +786,38 @@ fn openapi_errors() {
         ),
         // code review findings
         (
+            vec![(t(""), Some(json!({"anyOf": []})))],
+            t("/anyOf"),
+            "an empty union",
+        ),
+        (
+            vec![(
+                format!("{S}/Bad/properties/x"),
+                Some(json!({"$ref": "#/components/schemas/Missing"})),
+            )],
+            format!("{S}/Bad"),
+            "unresolved `$ref` `#/components/schemas/Missing`",
+        ),
+        (
+            vec![(
+                format!("{S}/Bad/properties/x"),
+                Some(json!({"$ref": "#/components/schemas/T/properties/a"})),
+            )],
+            format!("{S}/Bad"),
+            "`$ref` `#/components/schemas/T/properties/a` is not a schema",
+        ),
+        (
+            vec![(
+                format!("{S}/MParams/properties/j"),
+                Some(
+                    json!({"type": "string", "contentMediaType": "application/json", "contentEncoding": "base64",
+                    "contentSchema": {"type": "string"}}),
+                ),
+            )],
+            format!("{S}/MParams/properties/j"),
+            "`contentSchema` with `contentEncoding`",
+        ),
+        (
             vec![(
                 "/paths/~1m/parameters".into(),
                 Some(json!([{"name": "x", "in": "query"}])),
@@ -925,6 +957,10 @@ fn openapi_roots_refs_and_json_parts() {
             Some(json!({"$ref": "#/components/schemas/Alias"})),
         ),
         (
+            &format!("{S}/Bad/properties/y"),
+            Some(json!({"$ref": "#/components/schemas/Alias"})),
+        ),
+        (
             &format!("{S}/T/properties/e"),
             Some(json!({"$ref": "#/components/schemas/A~1B"})),
         ),
@@ -932,7 +968,7 @@ fn openapi_roots_refs_and_json_parts() {
             &format!("{S}/MParams/properties/j"),
             Some(
                 json!({"type": "string", "contentMediaType": "application/json", "deprecated": true,
-                "contentEncoding": "base64", "contentSchema": {"type": "array", "items": {"type": "string"}}}),
+                "contentSchema": {"type": "array", "items": {"type": "string"}}}),
             ),
         ),
         (
@@ -962,7 +998,31 @@ fn openapi_roots_refs_and_json_parts() {
         j.ty.value,
         TypeRef::Array(Box::new(TypeRef::Prim(Prim::String)))
     );
-    assert_eq!(parsed.warnings.len(), 2, "{:?}", parsed.warnings);
+    assert_eq!(parsed.warnings.len(), 1, "{:?}", parsed.warnings);
+}
+
+/// Multipart file parts given through an alias: the alias is expanded, its members are request types.
+#[test]
+fn openapi_multipart_parts_through_an_alias() {
+    let doc = patched(&[
+        (
+            &format!("{S}/Files"),
+            Some(json!({"anyOf": [{"$ref": "#/components/schemas/File"}, {"type": "string"}]})),
+        ),
+        (
+            &format!("{S}/File"),
+            Some(json!({"type": "object", "description": "a file"})),
+        ),
+        (
+            &format!("{OP}/requestBody/content"),
+            Some(json!({"multipart/form-data": {"schema": {
+                "allOf": [{"$ref": "#/components/schemas/MParams"}],
+                "unevaluatedProperties": {"$ref": "#/components/schemas/Files"}
+            }}})),
+        ),
+    ]);
+    let parsed = run(&doc).unwrap();
+    assert_eq!(ty(&parsed.ir, "File").direction.value, Direction::Request);
 }
 
 /// A response component name with `/` and `~` goes through JSON pointer escaping both ways.
