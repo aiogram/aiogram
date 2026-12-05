@@ -338,6 +338,11 @@ fn time(value: &Bound<'_, PyAny>, out: &mut Vec<u8>, label: &str) -> PyResult<()
     } else {
         return extra(value, out, label);
     };
+    write_seconds(seconds, out, label)
+}
+
+/// `round(seconds)` half-even as a JSON integer (B17), `ValueError` outside the `i64` range.
+pub(crate) fn write_seconds(seconds: f64, out: &mut Vec<u8>, label: &str) -> PyResult<()> {
     let rounded = seconds.round_ties_even();
     // `i64` range (exclusive bound: 2**63 is exact in a float)
     #[allow(clippy::cast_precision_loss)]
@@ -352,7 +357,7 @@ fn time(value: &Bound<'_, PyAny>, out: &mut Vec<u8>, label: &str) -> PyResult<()
 }
 
 /// JSON of a JSON-shaped value; `false`: it is not JSON-shaped. Depth past 128: `ValueError`.
-fn write_json(
+pub(crate) fn write_json(
     value: &Bound<'_, PyAny>,
     out: &mut Vec<u8>,
     depth: u32,
@@ -415,17 +420,22 @@ fn write_json(
 static DEFAULT: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
 /// `aiogram.client.default.Default`: a bot-level default, resolved by the encoder (B-09).
-fn is_default(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
+pub(crate) fn default_class(py: Python<'_>) -> PyResult<&Bound<'_, PyType>> {
     // a failed import is not cached: `aiogram` may still be importing
-    let class = DEFAULT.get_or_try_init(py, || {
-        py.import("aiogram.client.default")?
-            .getattr("Default")?
-            .cast_into::<PyType>()
-            .map(Bound::unbind)
-            .map_err(PyErr::from)
-    });
-    match class {
-        Ok(class) => value.is_instance(class.bind(py)),
+    DEFAULT
+        .get_or_try_init(py, || {
+            py.import("aiogram.client.default")?
+                .getattr("Default")?
+                .cast_into::<PyType>()
+                .map(Bound::unbind)
+                .map_err(PyErr::from)
+        })
+        .map(|class| class.bind(py))
+}
+
+pub(crate) fn is_default(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
+    match default_class(py) {
+        Ok(class) => value.is_instance(class),
         Err(_) => Ok(false),
     }
 }

@@ -16,19 +16,19 @@
 //! Not wired into `aiogram.types` (PD-03): the classes only claim that module.
 
 mod cache;
-mod canon;
+pub(crate) mod canon;
 mod convert;
 pub(crate) mod decode;
-mod encode;
+pub(crate) mod encode;
 mod error;
 mod html;
-mod model;
+pub(crate) mod model;
 mod node;
 pub(crate) mod registry;
 mod routing;
 #[cfg(test)]
 mod tests;
-mod types;
+pub(crate) mod types;
 
 use pyo3::prelude::*;
 

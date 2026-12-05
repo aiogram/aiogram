@@ -25,16 +25,18 @@ mod user_ext;
 pub(crate) use callback_query::PyCallbackQuery;
 pub(crate) use chat::{PyChat, chat_type};
 pub(crate) use inaccessible_message::{PyInaccessibleMessage, PyMaybeInaccessibleMessage};
-pub(crate) use inline_keyboard::{PyInlineKeyboardButton, PyInlineKeyboardMarkup};
-pub(crate) use link_preview_options::PyLinkPreviewOptions;
-pub(crate) use message::PyMessage;
-pub(crate) use message_entity::PyMessageEntity;
+pub(crate) use inline_keyboard::{
+    INLINE_KEYBOARD_MARKUP_MODEL, PyInlineKeyboardButton, PyInlineKeyboardMarkup,
+};
+pub(crate) use link_preview_options::{LINK_PREVIEW_OPTIONS_MODEL, PyLinkPreviewOptions};
+pub(crate) use message::{MESSAGE_MODEL, PyMessage};
+pub(crate) use message_entity::{MESSAGE_ENTITY_MODEL, PyMessageEntity};
 pub(crate) use message_origin::{
     PyMessageOrigin, PyMessageOriginChannel, PyMessageOriginChat, PyMessageOriginHiddenUser,
     PyMessageOriginUser,
 };
 pub(crate) use photo_size::PyPhotoSize;
-pub(crate) use reply_parameters::PyReplyParameters;
+pub(crate) use reply_parameters::{PyReplyParameters, REPLY_PARAMETERS_MODEL};
 pub(crate) use text_quote::PyTextQuote;
 pub(crate) use update::{PyUpdate, UPDATE_MODEL};
 pub(crate) use user::PyUser;

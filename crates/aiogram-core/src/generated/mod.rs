@@ -5,6 +5,7 @@
 #![allow(dead_code, unused_imports)]
 
 pub(crate) mod enums;
+pub(crate) mod methods;
 pub(crate) mod types;
 pub(crate) mod unions;
 
