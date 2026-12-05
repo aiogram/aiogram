@@ -52,7 +52,7 @@ use crate::ir::{
 };
 
 /// Keywords that change a schema's shape: in a place the adapter does not map, they are an error.
-pub const STRUCTURAL: [&str; 17] = [
+pub const STRUCTURAL: [&str; 18] = [
     "$ref",
     "type",
     "properties",
@@ -70,6 +70,8 @@ pub const STRUCTURAL: [&str; 17] = [
     "const",
     "additionalProperties",
     "unevaluatedProperties",
+    // path / operation level: params the adapter does not map
+    "parameters",
 ];
 
 const SCHEMAS: &str = "#/components/schemas/";
@@ -131,14 +133,7 @@ const ROOT_KEYS: [&str; 11] = [
     "webhooks",
     "components",
 ];
-const PATH_KEYS: [&str; 6] = [
-    "post",
-    "get",
-    "servers",
-    "summary",
-    "description",
-    "parameters",
-];
+const PATH_KEYS: [&str; 5] = ["post", "get", "servers", "summary", "description"];
 const OPERATION_KEYS: [&str; 9] = [
     "operationId",
     "description",
@@ -229,8 +224,19 @@ struct Methods<'a> {
     methods: Vec<Method>,
     /// Schemas that are not entities: request bodies and error envelopes.
     skip: BTreeSet<&'a str>,
-    /// The schema refs inside the error envelopes (response roots).
+    /// The schema refs inside the error envelopes, aliases expanded (response roots).
     envelope_refs: Vec<String>,
+    /// The schemas of the extra multipart file parts (request roots).
+    request_refs: Vec<String>,
+}
+
+struct RequestBody<'a> {
+    /// The body schema.
+    name: &'a str,
+    params: Vec<Prop>,
+    body: Body,
+    /// The `unevaluatedProperties` schema of a multipart body.
+    extra: Option<&'a str>,
 }
 
 /// One property of an object schema or request body.
@@ -270,6 +276,7 @@ impl<'a> Cx<'a> {
             methods,
             skip,
             envelope_refs: mut response,
+            request_refs: request,
         } = self.methods()?;
         let mut types = Vec::new();
         let mut unions = Vec::new();
@@ -302,8 +309,8 @@ impl<'a> Cx<'a> {
             shortcuts: vec![],
             events: vec![],
         };
-        self.check_refs(&ir)?;
-        self.direction(&mut ir, response);
+        self.check_refs(&ir, request.iter().chain(&response))?;
+        self.direction(&mut ir, request, response);
         Ok(ir)
     }
 
@@ -313,6 +320,7 @@ impl<'a> Cx<'a> {
         let mut methods = Vec::new();
         let mut skip = BTreeSet::new();
         let mut envelope_refs = Vec::new();
+        let mut request_refs = Vec::new();
         for (key, item) in paths.iter() {
             let at = pointer("/paths", key);
             let item = self.obj(item, &at)?;
@@ -332,10 +340,10 @@ impl<'a> Cx<'a> {
             let (params, body) = match op.get("requestBody") {
                 None => (vec![], None),
                 Some(rb) => {
-                    let (body_name, params, body) =
-                        self.request_body(rb, &format!("{at}/requestBody"))?;
-                    skip.insert(body_name);
-                    (params, Some(body))
+                    let rb = self.request_body(rb, &format!("{at}/requestBody"))?;
+                    skip.insert(rb.name);
+                    request_refs.extend(rb.extra.map(str::to_owned));
+                    (rb.params, Some(rb.body))
                 }
             };
             let responses_at = format!("{at}/responses");
@@ -349,7 +357,7 @@ impl<'a> Cx<'a> {
                     continue;
                 }
                 let (name, envelope) = self.error_response(response, &rat)?;
-                errors.insert(status.to_owned(), name.to_owned());
+                errors.insert(status.to_owned(), name);
                 if skip.insert(envelope) {
                     raw_refs(self.schema(envelope), &mut envelope_refs);
                 }
@@ -383,15 +391,12 @@ impl<'a> Cx<'a> {
         Ok(Methods {
             methods,
             skip,
-            envelope_refs,
+            envelope_refs: self.expand_aliases(envelope_refs),
+            request_refs,
         })
     }
 
-    fn request_body(
-        &mut self,
-        node: &'a Node,
-        at: &str,
-    ) -> Result<(&'a str, Vec<Prop>, Body), Error> {
+    fn request_body(&mut self, node: &'a Node, at: &str) -> Result<RequestBody<'a>, Error> {
         let rb = self.obj(node, at)?;
         self.keys(rb, at, &["required", "content", "description"])?;
         let content = self.get_obj(rb, at, "content")?;
@@ -404,6 +409,7 @@ impl<'a> Cx<'a> {
         self.keys(mt, &mat, &["schema", "encoding"])?;
         let sat = format!("{mat}/schema");
         let schema = self.get_obj(mt, &mat, "schema")?;
+        let mut extra = None;
         let target = match media_type.as_str() {
             JSON => {
                 self.keys(schema, &sat, &["$ref"])?;
@@ -422,11 +428,11 @@ impl<'a> Cx<'a> {
                 let one_at = format!("{sat}/allOf/0");
                 let one = self.obj(one, &one_at)?;
                 self.keys(one, &one_at, &["$ref"])?;
-                if let Some(extra) = schema.get("unevaluatedProperties") {
+                if let Some(parts) = schema.get("unevaluatedProperties") {
                     let eat = format!("{sat}/unevaluatedProperties");
-                    let extra = self.obj(extra, &eat)?;
-                    self.keys(extra, &eat, &["$ref"])?;
-                    self.schema_ref(self.get_str(extra, &eat, "$ref")?, &eat)?;
+                    let parts = self.obj(parts, &eat)?;
+                    self.keys(parts, &eat, &["$ref"])?;
+                    extra = Some(self.schema_ref(self.get_str(parts, &eat, "$ref")?, &eat)?);
                 }
                 self.get_str(one, &one_at, "$ref")?
             }
@@ -454,7 +460,12 @@ impl<'a> Cx<'a> {
             media_type: media_type.clone(),
             encoding,
         };
-        Ok((name, params, body))
+        Ok(RequestBody {
+            name,
+            params,
+            body,
+            extra,
+        })
     }
 
     /// The `result` of a `200` response.
@@ -481,11 +492,14 @@ impl<'a> Cx<'a> {
     }
 
     /// An error response: the response component name and the envelope schema name.
-    fn error_response(&mut self, node: &'a Node, at: &str) -> Result<(&'a str, &'a str), Error> {
+    fn error_response(&mut self, node: &'a Node, at: &str) -> Result<(String, &'a str), Error> {
         let o = self.obj(node, at)?;
         self.keys(o, at, &["$ref"])?;
         let target = self.get_str(o, at, "$ref")?;
-        let Some(name) = target.strip_prefix("#/components/responses/") else {
+        let Some(name) = target
+            .strip_prefix("#/components/responses/")
+            .filter(|n| !n.contains('/'))
+        else {
             return Err(self.error(
                 at,
                 "an error response must be a `$ref` to a response component",
@@ -496,13 +510,15 @@ impl<'a> Cx<'a> {
         self.keys(response, &rat, &RESPONSE_KEYS)?;
         let cat = format!("{rat}/content");
         let jat = pointer(&cat, JSON);
-        let mt = self.get_obj(self.get_obj(response, &rat, "content")?, &cat, JSON)?;
+        let content = self.get_obj(response, &rat, "content")?;
+        let (mt, jat) = self.follow(self.get(content, &cat, JSON)?, &jat)?;
+        let mt = self.obj(mt, &jat)?;
         self.keys(mt, &jat, &["schema"])?;
         let sat = format!("{jat}/schema");
         let schema = self.get_obj(mt, &jat, "schema")?;
         self.keys(schema, &sat, &["$ref"])?;
         let envelope = self.schema_ref(self.get_str(schema, &sat, "$ref")?, &sat)?;
-        Ok((name, envelope))
+        Ok((unescape(name), envelope))
     }
 
     /// The request bodies of `webhooks`: incoming, so response roots.
@@ -583,7 +599,9 @@ impl<'a> Cx<'a> {
             for (i, item) in self.arr(all, &aat)?.iter().enumerate() {
                 let iat = format!("{aat}/{i}");
                 let item = self.obj(item, &iat)?;
-                if item.keys().all(|k| ["if", "then", "else"].contains(&k)) {
+                if item.get("if").is_some()
+                    && item.keys().all(|k| ["if", "then", "else"].contains(&k))
+                {
                     self.dropped("conditional constraints (`if` / `then` / `else`)", &iat);
                 } else if self.one_of_group(item, &iat)? {
                     self.dropped("exactly-one-of field groups (`oneOf` of `required`)", &iat);
@@ -706,6 +724,19 @@ impl<'a> Cx<'a> {
             if !members.iter().any(|m| m == member) {
                 return Err(self.error(&tat, format!("`{member}` is not a member")));
             }
+            let tag_const = self.schema(member).as_obj().and_then(|o| {
+                o.get("properties")?
+                    .as_obj()?
+                    .get(&field)?
+                    .as_obj()?
+                    .get("const")
+            });
+            if tag_const.and_then(Node::as_str) != Some(tag.as_str()) {
+                return Err(self.error(
+                    &tat,
+                    format!("`{member}.{field}` is not `const: \"{tag}\"`"),
+                ));
+            }
             mapping.insert(tag.clone(), member.to_owned());
         }
         Ok(Discriminator { field, mapping })
@@ -753,7 +784,7 @@ impl<'a> Cx<'a> {
         if let Some((key, list)) = union {
             let lat = format!("{at}/{key}");
             let items = self.arr(list, &lat)?;
-            if items.iter().all(constraint_only) {
+            if !items.is_empty() && items.iter().all(constraint_only) {
                 self.dropped(
                     "alternative constraints (`anyOf` of constraint-only schemas)",
                     &lat,
@@ -791,6 +822,12 @@ impl<'a> Cx<'a> {
     }
 
     fn prim(&mut self, o: &'a Obj, t: &str, at: &str) -> Result<TypeRef, Error> {
+        if o.get("contentSchema").is_some() {
+            return Err(self.error(at, format!("`contentSchema` on `{t}`")));
+        }
+        if o.get("contentMediaType").is_some() {
+            return Err(self.error(at, "`contentMediaType` without `contentSchema`"));
+        }
         let format = o
             .get("format")
             .map(|f| self.str(f, &format!("{at}/format")))
@@ -818,9 +855,6 @@ impl<'a> Cx<'a> {
                 return Err(self.error(&format!("{at}/format"), format!("`{f}` on `{t}`")));
             }
         };
-        if o.get("contentMediaType").is_some() {
-            return Err(self.error(at, "`contentMediaType` without `contentSchema`"));
-        }
         Ok(TypeRef::Prim(prim))
     }
 
@@ -838,6 +872,8 @@ impl<'a> Cx<'a> {
                 "default",
                 "contentMediaType",
                 "contentSchema",
+                "deprecated",
+                "contentEncoding",
             ]
             .contains(k)
         }) {
@@ -952,15 +988,34 @@ impl<'a> Cx<'a> {
         Ok(out)
     }
 
+    /// Replaces each alias among raw schema names with the names its members refer to.
+    fn expand_aliases(&self, names: Vec<String>) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut todo = names;
+        while let Some(name) = todo.pop() {
+            if !self.aliases.contains(name.as_str()) {
+                out.push(name);
+            } else if seen.insert(name.clone()) {
+                raw_refs(self.schema(&name), &mut todo);
+            }
+        }
+        out
+    }
+
     /// Every ref in the IR names a type or a union (not a body, envelope or alias).
-    fn check_refs(&self, ir: &Ir) -> Result<(), Error> {
+    fn check_refs<'r>(
+        &self,
+        ir: &Ir,
+        roots: impl Iterator<Item = &'r String>,
+    ) -> Result<(), Error> {
         let names: BTreeSet<&str> = ir
             .types
             .iter()
             .map(|t| t.name.as_str())
             .chain(ir.unions.iter().map(|u| u.name.as_str()))
             .collect();
-        let mut refs = Vec::new();
+        let mut refs: Vec<&str> = roots.map(String::as_str).collect();
         for t in &ir.types {
             t.fields
                 .iter()
@@ -985,7 +1040,7 @@ impl<'a> Cx<'a> {
         }
     }
 
-    fn direction(&mut self, ir: &mut Ir, response_roots: Vec<String>) {
+    fn direction(&mut self, ir: &mut Ir, request_roots: Vec<String>, response_roots: Vec<String>) {
         let mut edges: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for t in &ir.types {
             let out = edges.entry(t.name.as_str()).or_default();
@@ -996,7 +1051,7 @@ impl<'a> Cx<'a> {
             out.extend(u.members.value.iter().map(String::as_str));
             u.other.iter().for_each(|t| collect(t, out));
         }
-        let mut request = Vec::new();
+        let mut request: Vec<&str> = request_roots.iter().map(String::as_str).collect();
         let mut response: Vec<&str> = response_roots.iter().map(String::as_str).collect();
         for m in &ir.methods {
             m.params
@@ -1061,7 +1116,7 @@ impl<'a> Cx<'a> {
         let mut obj = self.root;
         let mut found = None;
         for seg in path.split('/') {
-            let node = obj.get(&seg.replace("~1", "/").replace("~0", "~"));
+            let node = obj.get(&unescape(seg));
             obj = node.and_then(Node::as_obj).unwrap_or(&EMPTY);
             found = node;
             if found.is_none() {
@@ -1073,13 +1128,16 @@ impl<'a> Cx<'a> {
 
     /// The name of a `#/components/schemas/<name>` ref; the schema must exist.
     fn schema_ref(&self, target: &str, at: &str) -> Result<&'a str, Error> {
-        let Some(name) = target.strip_prefix(SCHEMAS) else {
-            self.resolve(target, at)?;
-            return Err(self.error(at, format!("`$ref` `{target}` is not a schema")));
+        let name = match target.strip_prefix(SCHEMAS) {
+            Some(name) if !name.contains('/') => unescape(name),
+            _ => {
+                self.resolve(target, at)?;
+                return Err(self.error(at, format!("`$ref` `{target}` is not a schema")));
+            }
         };
         self.schemas
             .iter()
-            .find(|(k, _)| *k == name)
+            .find(|(k, _)| **k == name)
             .map(|(k, _)| k.as_str())
             .ok_or_else(|| self.error(at, format!("unresolved `$ref` `{target}`")))
     }
@@ -1167,13 +1225,19 @@ fn json_kind(ty: &TypeRef) -> Option<&'static str> {
 /// A schema with no type of its own (`{minimum: 60, maximum: 86400}`, `{enum: [0]}`).
 fn constraint_only(node: &Node) -> bool {
     node.as_obj().is_some_and(|o| {
-        o.keys()
-            .all(|k| k == "enum" || k == "const" || CONSTRAINTS.contains(&k))
+        o.len() > 0
+            && o.keys()
+                .all(|k| k == "enum" || k == "const" || CONSTRAINTS.contains(&k))
     })
 }
 
 fn facts(constraints: Vec<Constraint>) -> Vec<Fact<Constraint>> {
     constraints.into_iter().map(Fact::explicit).collect()
+}
+
+/// Decodes one JSON pointer segment.
+fn unescape(segment: &str) -> String {
+    segment.replace("~1", "/").replace("~0", "~")
 }
 
 /// Appends a JSON pointer segment.
@@ -1190,7 +1254,7 @@ fn raw_refs(node: &Node, out: &mut Vec<String>) {
                     key.as_str(),
                     value.as_str().and_then(|r| r.strip_prefix(SCHEMAS)),
                 ) {
-                    ("$ref", Some(name)) => out.push(name.to_owned()),
+                    ("$ref", Some(name)) => out.push(unescape(name)),
                     _ => raw_refs(value, out),
                 }
             }

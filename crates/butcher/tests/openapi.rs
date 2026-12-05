@@ -784,6 +784,74 @@ fn openapi_errors() {
             format!("{OP}/requestBody/content/multipart~1form-data/encoding/p"),
             "missing `contentType`",
         ),
+        // code review findings
+        (
+            vec![(
+                "/paths/~1m/parameters".into(),
+                Some(json!([{"name": "x", "in": "query"}])),
+            )],
+            "/paths/~1m/parameters".into(),
+            "unsupported `parameters` here",
+        ),
+        (
+            vec![(format!("{OP}/parameters"), Some(json!([])))],
+            format!("{OP}/parameters"),
+            "unsupported `parameters` here",
+        ),
+        (
+            vec![
+                (t("/type"), Some(json!("integer"))),
+                (t("/contentSchema"), Some(json!({"type": "string"}))),
+            ],
+            t(""),
+            "`contentSchema` on `integer`",
+        ),
+        (
+            vec![
+                (t("/type"), Some(json!("array"))),
+                (t("/items"), Some(json!({"type": "string"}))),
+                (t("/contentMediaType"), Some(json!("application/json"))),
+            ],
+            t(""),
+            "`contentMediaType` without `contentSchema`",
+        ),
+        (
+            vec![(t("/anyOf"), Some(json!([])))],
+            t("/type"),
+            "a union with a primitive `type`",
+        ),
+        (
+            vec![(format!("{S}/T/allOf"), Some(json!([{}])))],
+            format!("{S}/T/allOf/0"),
+            "unsupported `allOf` shape",
+        ),
+        (
+            vec![(
+                t(""),
+                Some(json!({"$ref": "#/components/schemas/T/properties/a"})),
+            )],
+            t(""),
+            "`$ref` `#/components/schemas/T/properties/a` is not a schema",
+        ),
+        (
+            vec![(
+                format!("{S}/Bad/properties/x"),
+                Some(json!({"$ref": "#/components/schemas/MParams"})),
+            )],
+            format!("{S}/MParams"),
+            "referenced as a type, but it is a request body, an error envelope or an alias",
+        ),
+        (
+            vec![(
+                format!("{S}/U"),
+                Some(
+                    json!({"description": "u", "oneOf": [{"$ref": "#/components/schemas/T"}],
+                    "discriminator": {"propertyName": "a", "mapping": {"x": "#/components/schemas/T"}}}),
+                ),
+            )],
+            format!("{S}/U/discriminator/mapping/x"),
+            "`T.a` is not `const: \"x\"`",
+        ),
     ];
     for (patches, at, message) in cases {
         let patches: Vec<(&str, Option<Value>)> = patches
@@ -831,6 +899,72 @@ fn openapi_union_constraints_move_and_defaults_keep_json() {
     assert_eq!(*default, json!([null, -1, 1.5, {"k": "v"}]));
 }
 
+/// Code review findings: roots through error envelopes (aliases expanded) and through multipart file parts, a
+/// media type `$ref` on an error response, an escaped schema name, and the dropped-fact keys of a JSON part.
+#[test]
+fn openapi_roots_refs_and_json_parts() {
+    let doc = patched(&[
+        (
+            &format!("{S}/A~1B"),
+            Some(json!({"type": "object", "description": "escaped"})),
+        ),
+        (
+            &format!("{S}/Parts"),
+            Some(json!({"type": "object", "description": "file parts"})),
+        ),
+        (
+            &format!("{S}/Alias"),
+            Some(json!({"anyOf": [{"$ref": "#/components/schemas/Inner"}, {"type": "string"}]})),
+        ),
+        (
+            &format!("{S}/Inner"),
+            Some(json!({"type": "object", "description": "via an alias"})),
+        ),
+        (
+            &format!("{S}/Bad/properties/x"),
+            Some(json!({"$ref": "#/components/schemas/Alias"})),
+        ),
+        (
+            &format!("{S}/T/properties/e"),
+            Some(json!({"$ref": "#/components/schemas/A~1B"})),
+        ),
+        (
+            &format!("{S}/MParams/properties/j"),
+            Some(
+                json!({"type": "string", "contentMediaType": "application/json", "deprecated": true,
+                "contentEncoding": "base64", "contentSchema": {"type": "array", "items": {"type": "string"}}}),
+            ),
+        ),
+        (
+            &format!("{OP}/requestBody/content"),
+            Some(json!({"multipart/form-data": {"schema": {
+                "allOf": [{"$ref": "#/components/schemas/MParams"}],
+                "unevaluatedProperties": {"$ref": "#/components/schemas/Parts"}
+            }}})),
+        ),
+        (
+            "/components/mediaTypes",
+            Some(json!({"Bad": {"schema": {"$ref": "#/components/schemas/Bad"}}})),
+        ),
+        (
+            "/components/responses/Bad/content/application~1json",
+            Some(json!({"$ref": "#/components/mediaTypes/Bad"})),
+        ),
+    ]);
+    let parsed = run(&doc).unwrap();
+    let direction = |name: &str| ty(&parsed.ir, name).direction.value;
+    assert_eq!(direction("Inner"), Direction::Response);
+    assert_eq!(direction("Parts"), Direction::Request);
+    assert_eq!(direction("A/B"), Direction::Both);
+    let params = &parsed.ir.methods[0].params;
+    let j = params.iter().find(|p| p.name == "j").unwrap();
+    assert_eq!(
+        j.ty.value,
+        TypeRef::Array(Box::new(TypeRef::Prim(Prim::String)))
+    );
+    assert_eq!(parsed.warnings.len(), 2, "{:?}", parsed.warnings);
+}
+
 /// A response component name with `/` and `~` goes through JSON pointer escaping both ways.
 #[test]
 fn openapi_pointer_escapes() {
@@ -847,7 +981,7 @@ fn openapi_pointer_escapes() {
         ),
     ]);
     let ir = run(&doc).unwrap().ir;
-    assert_eq!(ir.methods[0].errors["400"], "Bad~1Request~0x");
+    assert_eq!(ir.methods[0].errors["400"], "Bad/Request~x");
 }
 
 fn sha256(bytes: &[u8]) -> String {
