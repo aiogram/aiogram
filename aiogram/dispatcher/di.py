@@ -19,28 +19,34 @@ Protocol:
 Rules:
 
 - Resolvers are asked in ``param_resolvers`` order and the first claim of a marker wins.
-  A parameter with two claimed markers raises :class:`TypeError` at compile, naming both
-  resolvers.
+  A parameter with two claimed markers raises :class:`TypeError` at compile, naming both.
 - A claimed parameter gets the resolved value, even when ``data`` holds its name.
 - A claimed positional-only parameter, or a claimed first positional parameter (it receives the
   event), raises :class:`TypeError` at compile.
-- Only a top-level ``Annotated`` counts (``Annotated[T, m] | None`` is a plain union). With
-  ``from __future__ import annotations`` names the module cannot resolve become
-  :class:`typing.ForwardRef`, so ``Annotated[T, m]`` with a ``TYPE_CHECKING``-only ``T`` still
-  finds ``m``; a marker that itself cannot be evaluated leaves the parameter to the by-name lookup.
-- Resolvers apply to handlers, their filters, observer root filters and error handlers. Scene
-  handlers and actions, startup / shutdown callbacks, filters nested in ``and_f`` / ``or_f`` /
-  ``invert_f`` and middlewares use the by-name lookup only.
+- Only a top-level ``Annotated`` counts (``Annotated[T, m] | None`` is a plain union); a PEP 695
+  alias of an ``Annotated`` form counts. String annotations (``from __future__ import
+  annotations``) are evaluated in the module of the callable: a ``T`` that does not resolve there
+  (a ``TYPE_CHECKING``-only import) becomes a :class:`typing.ForwardRef` and the markers are still
+  found; a marker that does not evaluate there (a name local to a function) leaves the parameter
+  to the by-name lookup.
+- Resolvers apply to handlers, their filters, observer root filters and error handlers. Error
+  handlers are routed by ``propagate_event``, which compiles on every error from the dispatcher's
+  current configuration, as the rest of the error path does. Scene handlers and actions,
+  startup / shutdown callbacks, filters nested in ``and_f`` / ``or_f`` / ``invert_f`` and
+  middlewares use the by-name lookup only.
 """
 
 from __future__ import annotations
 
-import builtins
+import ast
 import functools
 import inspect
+import sys
 import typing
 from collections.abc import Awaitable, Iterable, Mapping
 from typing import TYPE_CHECKING, Annotated, Any, Protocol
+
+import typing_extensions
 
 if TYPE_CHECKING:
     from .event.handler import CallableObject
@@ -116,51 +122,89 @@ class AnnotatedParams:
         return self._evaluated
 
 
+_ALIAS_TYPES: tuple[type, ...] = tuple(
+    {
+        typing_extensions.TypeAliasType,
+        getattr(typing, "TypeAliasType", typing_extensions.TypeAliasType),
+    }
+)
+"""PEP 695 alias classes (``type X = ...``); their ``__value__`` is lazy and may raise."""
+
+
 def may_be_annotated(annotation: Any) -> bool:
-    """True for an annotation that is, or may evaluate to, an ``Annotated`` form."""
-    return (
-        isinstance(annotation, str)
-        or typing.get_origin(annotation) is Annotated
-        or hasattr(annotation, "__value__")  # a PEP 695 alias or a 3.14 ForwardRef-like alias
+    """True if ``annotation`` is, or may evaluate to, ``Annotated`` (nothing is evaluated)."""
+    return isinstance(annotation, (str, typing.ForwardRef, *_ALIAS_TYPES)) or (
+        typing.get_origin(annotation) is Annotated
     )
 
 
 def _globals(callback: Any) -> dict[str, Any]:
+    """The module namespace string annotations of ``callback`` are evaluated in."""
     target = inspect.unwrap(callback)
     while isinstance(target, functools.partial):
         target = inspect.unwrap(target.func)
     target = getattr(target, "__func__", target)
-    if not inspect.isfunction(target):
-        target = getattr(type(target).__call__, "__func__", type(target).__call__)
-    return getattr(target, "__globals__", {})
+    namespace = getattr(target, "__globals__", None)
+    if namespace is not None:
+        return namespace  # type: ignore[no-any-return]
+    # A class (its __init__ signature) or a callable object: the module that defines it
+    module = sys.modules.get(getattr(target, "__module__", None) or "")
+    return vars(module) if module is not None else {}
 
 
-class _Namespace(dict[str, Any]):
-    """``eval`` locals: names from the module, then builtins, else a :class:`typing.ForwardRef`."""
+def _eval_node(node: ast.expr, namespace: dict[str, Any]) -> Any:
+    return eval(compile(ast.Expression(node), "<annotation>", "eval"), namespace)  # noqa: S307
 
-    def __init__(self, module: dict[str, Any]) -> None:
-        super().__init__()
-        self.module = module
 
-    def __missing__(self, key: str) -> Any:
-        if key in self.module:
-            return self.module[key]
-        if hasattr(builtins, key):
-            return getattr(builtins, key)
-        return typing.ForwardRef(key)
+def _evaluate_source(source: str, namespace: dict[str, Any]) -> Any:
+    """
+    A string annotation's value; ``None`` when it cannot be evaluated.
+
+    For ``Annotated[T, *markers]`` only ``Annotated`` and the markers must evaluate: an
+    unresolvable ``T`` (a ``TYPE_CHECKING``-only import) becomes a :class:`typing.ForwardRef`.
+    """
+    try:
+        return _eval_node(ast.parse(source, mode="eval").body, namespace)
+    except Exception:  # noqa: BLE001 - retried part by part below
+        pass
+    try:
+        node = ast.parse(source, mode="eval").body
+    except SyntaxError:
+        return None
+    if not (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.slice, ast.Tuple)
+        and len(node.slice.elts) >= 2  # noqa: PLR2004 - a type and a marker
+    ):
+        return None
+    type_node, *marker_nodes = node.slice.elts
+    try:
+        if _eval_node(node.value, namespace) is not Annotated:
+            return None
+        markers = tuple(_eval_node(marker, namespace) for marker in marker_nodes)
+    except Exception:  # noqa: BLE001 - an unresolvable marker: the by-name lookup
+        return None
+    try:
+        type_ = _eval_node(type_node, namespace)
+    except Exception:  # noqa: BLE001
+        type_ = typing.ForwardRef(ast.unparse(type_node))
+    return Annotated[(type_, *markers)]
 
 
 def _evaluate(annotation: Any, namespace: dict[str, Any]) -> Any:
-    if isinstance(annotation, str):
+    """The ``Annotated`` form ``annotation`` stands for, else ``None``."""
+    for _ in range(3):  # a quoted annotation under postponed evaluation is a string in a string
+        if isinstance(annotation, typing.ForwardRef):
+            annotation = annotation.__forward_arg__
+        if not isinstance(annotation, str):
+            break
+        annotation = _evaluate_source(annotation, namespace)
+    if isinstance(annotation, _ALIAS_TYPES):
         try:
-            annotation = eval(annotation, namespace, _Namespace(namespace))  # noqa: S307
-        except Exception:  # noqa: BLE001 - an unresolvable marker: the by-name lookup
+            annotation = annotation.__value__  # type: ignore[attr-defined,unused-ignore]
+        except Exception:  # noqa: BLE001 - a lazy alias value that cannot be evaluated
             return None
-    if typing.get_origin(annotation) is not Annotated:
-        value = getattr(annotation, "__value__", None)  # PEP 695 `type X = Annotated[...]`
-        if typing.get_origin(value) is Annotated:
-            return value
-    return annotation
+    return annotation if typing.get_origin(annotation) is Annotated else None
 
 
 def _name(obj: Any) -> str:
@@ -184,14 +228,14 @@ def bind(callable_: CallableObject, resolvers: Iterable[ParamResolver]) -> Resol
             for resolver in resolvers:
                 resolved = resolver.claim(param, param.annotation.__origin__, marker)
                 if resolved is not None:
-                    claims.append((resolver, resolved))
+                    claims.append((resolver, resolved, marker))
                     break
         if not claims:
             continue
         where = f"parameter {param.name!r} of {_name(callable_.callback)}"
         if len(claims) > 1:
-            names = " and ".join(repr(resolver) for resolver, _ in claims)
-            msg = f"{where} has markers claimed by two resolvers: {names}"
+            names = " and ".join(f"{marker!r} by {resolver!r}" for resolver, _, marker in claims)
+            msg = f"{where} has more than one claimed marker: {names}"
             raise TypeError(msg)
         if param.kind is inspect.Parameter.POSITIONAL_ONLY:
             msg = f"{where} is claimed by {claims[0][0]!r} but positional-only"

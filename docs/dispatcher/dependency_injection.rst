@@ -134,7 +134,8 @@ Rules:
   :code:`and_f` / :code:`or_f` / :code:`invert_f` and middlewares use the by-name lookup only.
 - The marker must be the top-level annotation: :code:`Annotated[T, m] | None` is a plain union.
   With :code:`from __future__ import annotations` a type the module imports only under
-  :code:`TYPE_CHECKING` is fine, but the marker itself must be importable at runtime.
+  :code:`TYPE_CHECKING` is fine, but the marker must evaluate in the module's namespace: a marker
+  that uses a name local to a function leaves the parameter to the by-name lookup.
 - A change to :code:`dp.param_resolvers` applies to the next :code:`feed_update`; a running
   polling loop sees it after :code:`runner.refresh()` or a restart.
 

@@ -1,8 +1,11 @@
 import functools
 import inspect
+import sys
 import threading
+import typing
 import warnings
 from collections.abc import Iterator, Mapping
+from types import SimpleNamespace
 from typing import Annotated, Any
 
 import pytest
@@ -146,7 +149,16 @@ class TestBind:
         assert (
             "test_two_claimed_markers_raise_naming_both_resolvers.<locals>.conflicted" in message
         )
-        assert "<answers> and <others>" in message
+        assert "Answer() by <answers> and " in message
+        assert "by <others>" in message
+
+    def test_one_resolver_claiming_two_markers_names_the_markers(self):
+        async def stacked(event: Any, value: Annotated[int, Answer(), Answer()]) -> None: ...
+
+        with pytest.raises(
+            TypeError, match="Answer\\(\\) by <answers> and Answer\\(\\) by <answers>"
+        ):
+            bind(CallableObject(stacked), (AnswerResolver(),))
 
     def test_two_markers_one_claimed_is_fine(self):
         async def handler(event: Any, value: Annotated[int, Answer(), Other()]) -> None: ...
@@ -199,9 +211,31 @@ class TestAnnotations:
 
         # TYPE_CHECKING-only Decimal still finds its marker; `| None` and an unresolvable
         # marker are not claimed
-        assert sorted(plan) == ["alias", "direct", "hidden"]
-        hidden = next(p for p, _, _ in resolver.claims if p.name == "hidden")
-        assert hidden.annotation.__origin__.__forward_arg__ == "Decimal"
+        assert sorted(plan) == ["alias", "direct", "hidden", "qualified", "quoted"]
+        types = {param.name: annotation for param, annotation, _ in resolver.claims}
+        assert types["hidden"].__forward_arg__ == "Decimal"
+        assert types["qualified"].__forward_arg__ == "decimal.Decimal | None"
+        assert types["quoted"] is int
+
+    def test_marker_local_to_a_function_is_by_name(self):
+        resolver = AnswerResolver(marker=future.Answer)
+        assert bind(CallableObject(future.factory()), (resolver,)) == ()
+
+    def test_explicit_forward_ref(self):
+        async def handler(event: Any, value: typing.ForwardRef("AnswerInt")) -> None:  # type: ignore[valid-type]
+            ...
+
+        assert len(bind(CallableObject(handler), (AnswerResolver(),))) == 1
+
+    @pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 syntax")
+    def test_lazy_alias_that_does_not_evaluate_registers_and_is_by_name(self):
+        namespace: dict[str, Any] = {}
+        exec(  # noqa: S102 - PEP 695 syntax, a SyntaxError on 3.11
+            "type Lazy = NotDefined\nasync def handler(event, value: Lazy): ...", namespace
+        )
+        handler_object = HandlerObject(namespace["handler"])
+        assert handler_object.annotated is not None
+        assert bind(handler_object, (AnswerResolver(),)) == ()
 
     def test_pep_695_alias(self):
         Alias = TypeAliasType("Alias", Annotated[int, Answer()])
@@ -240,8 +274,29 @@ class TestAnnotations:
         assert len(bind(CallableObject(Target().method), (AnswerResolver(),))) == 1
         assert len(bind(CallableObject(Target()), (AnswerResolver(),))) == 1
 
-    def test_callable_without_globals_is_by_name(self):
-        assert di._globals(len) == {}
+    def test_class_based_handler_finds_the_module(self):
+        class ClassHandler:
+            def __init__(self, event: Any, value: "AnswerInt") -> None: ...
+
+        assert len(bind(CallableObject(ClassHandler), (AnswerResolver(),))) == 1
+
+    def test_callable_without_a_module_has_no_namespace(self):
+        assert di._globals(SimpleNamespace(__module__=None)) == {}
+
+    def test_unparsable_string_is_by_name(self):
+        async def handler(event: Any, value: "not valid python (") -> None: ...  # noqa: F722
+
+        assert bind(CallableObject(handler), (AnswerResolver(),)) == ()
+
+    def test_unresolvable_non_annotated_string_is_by_name(self):
+        async def handler(
+            event: Any,
+            value: "Missing[int, Answer()]",  # noqa: F821
+            other: "Missing",  # noqa: F821
+            mapping: "dict[str, Missing]",  # noqa: F821
+        ) -> None: ...
+
+        assert bind(CallableObject(handler), (AnswerResolver(),)) == ()
 
 
 class TestDispatch:

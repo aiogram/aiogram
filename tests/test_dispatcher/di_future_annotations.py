@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Annotated, Any
 
 if TYPE_CHECKING:
+    import decimal
     from decimal import Decimal
 
 
@@ -22,6 +23,8 @@ async def handler(
     hidden: Annotated[Decimal, Answer()],
     plain: Decimal,
     broken: Annotated[int, NotDefined()],  # noqa: F821 - an unresolvable marker
+    qualified: Annotated[decimal.Decimal | None, Answer()],
+    quoted: "Annotated[int, Answer()]",  # noqa: UP037 - a string in a string
     optional: Annotated[int, Answer()] | None = None,
 ) -> dict[str, Any]:
     return {
@@ -30,5 +33,16 @@ async def handler(
         "hidden": hidden,
         "plain": plain,
         "broken": broken,
+        "qualified": qualified,
+        "quoted": quoted,
         "optional": optional,
     }
+
+
+def factory() -> Any:
+    local = Answer()
+
+    async def closure(event: Any, value: Annotated[int, local]) -> Any:
+        return value
+
+    return closure
