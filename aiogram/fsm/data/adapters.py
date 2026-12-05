@@ -25,7 +25,6 @@ serializers) run on the load that ``update_data`` returns.
 
 from __future__ import annotations
 
-import functools
 import importlib
 import json
 from collections.abc import Mapping
@@ -70,8 +69,11 @@ def _unknown(tp: type, name: str) -> TypeError:
 class PydanticAdapter:
     """``pydantic.BaseModel`` subclasses.
 
-    Stored keys are the serialization aliases (``model_dump(by_alias=True)``). JSON-mode loads
-    go through ``model_validate_json``, so strict models accept the JSON forms they wrote.
+    Stored keys are the serialization aliases (``model_dump(by_alias=True)``); a field loaded
+    from another key (a different ``validation_alias``, an ``AliasPath``) is a ``TypeError``,
+    because its value would not come back. JSON-mode loads go through ``model_validate_json``,
+    so strict models accept the JSON forms they wrote. ``extra="forbid"`` models ignore the
+    other keys stored with them.
     """
 
     def __init__(self) -> None:
@@ -82,6 +84,9 @@ class PydanticAdapter:
 
     def load(self, tp: type[_T], data: Mapping[str, Any], *, mode: DataMode = "json") -> _T:
         model = cast(Any, tp)
+        info = self._info(tp)
+        if info.forbid:
+            data = {key: value for key, value in data.items() if key in info.stored}
         try:
             if mode == "json":
                 return cast(_T, model.model_validate_json(json.dumps(data)))
@@ -92,6 +97,7 @@ class PydanticAdapter:
     def dump(
         self, obj: Any, *, exclude_unset: bool = False, mode: DataMode = "json"
     ) -> dict[str, Any]:
+        self._info(type(obj))
         include = obj.model_fields_set if exclude_unset else None
         dumped: dict[str, Any] = obj.model_dump(mode=mode, by_alias=True, include=include)
         return dumped
@@ -99,40 +105,78 @@ class PydanticAdapter:
     def dump_fields(
         self, tp: type, values: Mapping[str, Any], *, mode: DataMode = "json"
     ) -> dict[str, Any]:
-        fields = cast(Any, tp).model_fields
+        info = self._info(tp)
         dumped: dict[str, Any] = {}
         errors: list[ErrorDetail] = []
         for name, value in values.items():
-            info = fields.get(name)
-            if info is None:
+            if name not in info.keys:
                 raise _unknown(tp, name)
-            patch = _patch_model(tp, name)
+            patch = info.patch(tp, name)
             try:
-                # a one-field model with the field's type, constraints and the model config;
-                # validate_assignment needs no other field
                 checked = patch.__pydantic_validator__.validate_assignment(
                     patch.model_construct(), name, value
                 )
             except self._pydantic.ValidationError as error:
-                errors.extend(_pydantic_error("", error).errors)
+                errors.extend(
+                    detail._replace(loc=(info.keys[name], *detail.loc[1:]))
+                    for detail in _pydantic_error("", error).errors
+                )
                 continue
-            key = info.serialization_alias or name
-            dumped[key] = checked.model_dump(mode=mode, include={name})[name]
+            # the model's dump of this one field: its alias, its exclude=
+            dumped.update(checked.model_dump(mode=mode, by_alias=True, include={name}))
         if errors:
             raise ConversionError(f"dumping {tp.__qualname__}", errors)
         return dumped
 
+    def _info(self, tp: type) -> _PydanticInfo:
+        info = vars(tp).get("__aiogram_pydantic__")
+        if info is None:
+            info = _PydanticInfo(self._pydantic, tp)
+            setattr(tp, "__aiogram_pydantic__", info)  # noqa: B010
+        return cast(_PydanticInfo, info)
 
-@functools.cache
-def _patch_model(tp: type, name: str) -> Any:
-    # ponytail: cached for the life of the process, like the converter schemas on the classes
-    pydantic = importlib.import_module("pydantic")
-    info = cast(Any, tp).model_fields[name]
-    return pydantic.create_model(
-        f"{tp.__qualname__}.{name}",
-        __config__=cast(Any, tp).model_config,
-        **{name: (info.annotation, copy(info))},
-    )
+
+class _PydanticInfo:
+    """What the adapter needs of one model class, stored on the class: stored keys, the
+    ``extra="forbid"`` flag and the typed-patch models."""
+
+    def __init__(self, pydantic: Any, tp: Any) -> None:
+        self.pydantic = pydantic
+        config = tp.model_config
+        by_name = bool(config.get("populate_by_name") or config.get("validate_by_name"))
+        self.keys: dict[str, str] = {}
+        for name, field in tp.model_fields.items():
+            key = field.serialization_alias or name
+            read = field.validation_alias or field.alias or name
+            accepted = read.choices if isinstance(read, pydantic.AliasChoices) else [read]
+            if key not in accepted and not (by_name and key == name):
+                msg = (
+                    f"{tp.__qualname__}.{name}: stored under {key!r} (its serialization alias) "
+                    f"but loaded from {read!r}, which is not supported"
+                )
+                raise TypeError(msg)
+            self.keys[name] = key
+        self.stored = frozenset(self.keys.values())
+        self.forbid = config.get("extra") == "forbid"
+        self.patches: dict[str, Any] = {}
+
+    def patch(self, tp: Any, name: str) -> Any:
+        """A one-field model with the field's type, constraints, alias and the model config:
+        ``validate_assignment`` checks a value without the other fields. Not frozen, and
+        required, so ``model_construct()`` runs no default factory."""
+        model = self.patches.get(name)
+        if model is None:
+            field = copy(tp.model_fields[name])
+            field.default = importlib.import_module("pydantic_core").PydanticUndefined
+            field.default_factory = None
+            field.frozen = None
+            model = self.pydantic.create_model(
+                f"{tp.__qualname__}.{name}",
+                __config__=tp.model_config,
+                **{name: (field.annotation, field)},
+            )
+            self.patches[name] = model
+        return model
 
 
 def _pydantic_error(title: str, error: Any) -> ConversionError:
@@ -232,13 +276,25 @@ class MsgspecAdapter:
         return isinstance(tp, type) and issubclass(tp, self._msgspec.Struct)
 
     def load(self, tp: type[_T], data: Mapping[str, Any], *, mode: DataMode = "json") -> _T:
-        # convert reads the JSON forms (strings for datetime, Decimal, ...) and the objects alike
-        return cast(_T, self._msgspec.convert(dict(data), tp))
+        config = cast(Any, tp).__struct_config__
+        if config.forbid_unknown_fields:  # the protocol ignores keys the type does not declare
+            declared = {spec.encode_name for spec in self._msgspec.structs.fields(tp)}
+            declared.add(config.tag_field)
+            data = {key: value for key, value in data.items() if key in declared}
+        # convert reads the JSON forms (strings for datetime, Decimal, ...) and the objects
+        # alike; str_keys: JSON turned the keys of a dict[int, ...] into strings
+        return cast(_T, self._msgspec.convert(dict(data), tp, str_keys=mode == "json"))
 
     def dump(
         self, obj: Any, *, exclude_unset: bool = False, mode: DataMode = "json"
     ) -> dict[str, Any]:
-        # UNSET fields are never written: exclude_unset needs nothing more (see the module doc)
+        if exclude_unset:
+            # every field that is not UNSET, whatever omit_defaults says (see the module doc)
+            return {
+                spec.encode_name: self._to_builtins(value, mode)
+                for spec in self._msgspec.structs.fields(obj)
+                if (value := getattr(obj, spec.name)) is not self._msgspec.UNSET
+            }
         dumped = self._to_builtins(obj, mode)
         if not isinstance(dumped, dict):
             msg = f"{type(obj).__qualname__} is an array_like Struct, which is not supported"

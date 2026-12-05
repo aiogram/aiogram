@@ -268,3 +268,84 @@ def test_lazy_import():
         "assert not {m.split('.')[0] for m in new} & {'pydantic', 'attrs', 'attr', 'msgspec'}, new"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+class TestReviewRound:
+    async def test_pydantic_patch_keeps_nested_aliases(self, state: FSMContext):
+        class Address(pydantic.BaseModel):
+            city_name: str = pydantic.Field(alias="cityName")
+
+        class Form(pydantic.BaseModel):
+            model_config = pydantic.ConfigDict(serialize_by_alias=True)
+            address: Address | None = None
+
+        await state.set_data(Form(address=Address(cityName="Kyiv")))
+        patched = await state.update_data(Form, address=Address(cityName="Lviv"))
+        assert patched.address == Address(cityName="Lviv")
+        assert (await state.get_data())["address"] == {"cityName": "Lviv"}
+
+    async def test_pydantic_patch_skips_default_factory(self, state: FSMContext):
+        class Form(pydantic.BaseModel):
+            x: int = 0
+            y: int = pydantic.Field(default_factory=lambda: 1 // 0)
+
+        await state.set_data({"x": 1, "y": 1})
+        assert (await state.update_data(Form, y=2)).y == 2
+
+    async def test_msgspec_int_keys(self, state: FSMContext):
+        class Counts(msgspec.Struct):
+            counts: dict[int, int]
+
+        await state.set_data(Counts({1: 2}))
+        assert await state.get_data(Counts) == Counts({1: 2})
+
+    async def test_msgspec_patch_ignores_omit_defaults(self, state: FSMContext):
+        class Form(msgspec.Struct, omit_defaults=True):
+            qty: int = 1
+
+        await state.set_data({"qty": 5})
+        assert await state.update_data(Form(qty=1)) == Form(qty=1)
+
+    async def test_forbid_unknown_keys(self, state: FSMContext):
+        class PStrict(pydantic.BaseModel):
+            model_config = pydantic.ConfigDict(extra="forbid")
+            x: int
+
+        class MStrict(msgspec.Struct, forbid_unknown_fields=True, tag=True):
+            x: int
+
+        await state.set_data({"x": 1, "other": 2, "type": "MStrict"})
+        assert await state.get_data(PStrict) == PStrict(x=1)
+        assert await state.get_data(MStrict) == MStrict(x=1)
+
+    async def test_pydantic_field_options(self, state: FSMContext):
+        class Form(pydantic.BaseModel):
+            locked: int = pydantic.Field(0, frozen=True)
+            hidden: str = pydantic.Field("", exclude=True)
+            either: int = pydantic.Field(
+                0, alias="e", validation_alias=pydantic.AliasChoices("e", "x")
+            )
+            note: str = pydantic.Field("", alias="noteText")
+
+        assert (await state.update_data(Form, locked=1, hidden="h", either=2)).locked == 1
+        assert await state.get_data() == {"locked": 1, "e": 2}  # exclude= is not stored
+        with pytest.raises(ConversionError) as info:
+            await state.update_data(Form, note=1)
+        assert info.value.errors[0].loc == ("noteText",)  # the stored key, as on load
+
+    def test_pydantic_alias_mismatch(self):
+        class Ser(pydantic.BaseModel):
+            x: int = pydantic.Field(0, serialization_alias="xx")
+
+        class Val(pydantic.BaseModel):
+            x: int = pydantic.Field(0, validation_alias="vx")
+
+        class ByName(pydantic.BaseModel):
+            model_config = pydantic.ConfigDict(populate_by_name=True)
+            x: int = pydantic.Field(0, validation_alias="vx")
+
+        adapter = PydanticAdapter()
+        for model in (Ser, Val):
+            with pytest.raises(TypeError, match="not supported"):
+                adapter.dump(model())
+        assert adapter.dump(ByName()) == {"x": 0}
