@@ -354,3 +354,14 @@ class TestReviewRound:
             with pytest.raises(TypeError, match="not supported"):
                 adapter.dump(model())
         assert adapter.dump(ByName()) == {"x": 0}
+
+    async def test_forbid_keeps_every_key_the_model_reads(self, state: FSMContext):
+        class Form(pydantic.BaseModel):
+            model_config = pydantic.ConfigDict(extra="forbid", populate_by_name=True)
+            qty: int = pydantic.Field(0, alias="q")
+            either: int = pydantic.Field(
+                0, alias="e", validation_alias=pydantic.AliasChoices("e", "x")
+            )
+
+        await state.set_data({"qty": 2, "x": 3, "other": 4})  # written through the dict API
+        assert await state.get_data(Form) == Form(q=2, e=3)

@@ -86,7 +86,7 @@ class PydanticAdapter:
         model = cast(Any, tp)
         info = self._info(tp)
         if info.forbid:
-            data = {key: value for key, value in data.items() if key in info.stored}
+            data = {key: value for key, value in data.items() if key in info.readable}
         try:
             if mode == "json":
                 return cast(_T, model.model_validate_json(json.dumps(data)))
@@ -137,14 +137,15 @@ class PydanticAdapter:
 
 
 class _PydanticInfo:
-    """What the adapter needs of one model class, stored on the class: stored keys, the
-    ``extra="forbid"`` flag and the typed-patch models."""
+    """What the adapter needs of one model class, stored on the class: stored keys, the keys a
+    load reads (for ``extra="forbid"``) and the typed-patch models."""
 
     def __init__(self, pydantic: Any, tp: Any) -> None:
         self.pydantic = pydantic
         config = tp.model_config
         by_name = bool(config.get("populate_by_name") or config.get("validate_by_name"))
         self.keys: dict[str, str] = {}
+        readable: set[str] = set()  # every key a load reads, for the extra="forbid" filter
         for name, field in tp.model_fields.items():
             key = field.serialization_alias or name
             read = field.validation_alias or field.alias or name
@@ -156,7 +157,10 @@ class _PydanticInfo:
                 )
                 raise TypeError(msg)
             self.keys[name] = key
-        self.stored = frozenset(self.keys.values())
+            readable.update(choice for choice in accepted if isinstance(choice, str))
+            if by_name:
+                readable.add(name)
+        self.readable = frozenset(readable)
         self.forbid = config.get("extra") == "forbid"
         self.patches: dict[str, Any] = {}
 
