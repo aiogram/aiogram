@@ -628,8 +628,27 @@ fn openapi_errors() {
                     json!({"anyOf": [{"type": "string", "minLength": 1}, {"type": "string", "minLength": 2}]}),
                 ),
             )],
-            t("/anyOf/1"),
-            "members with clashing constraints",
+            t("/anyOf/0"),
+            "constraints on one of several `string` members",
+        ),
+        (
+            vec![
+                (t(""), Some(json!({"$ref": "#/components/schemas/A"}))),
+                (
+                    format!("{S}/A"),
+                    Some(
+                        json!({"anyOf": [{"$ref": "#/components/schemas/B"}, {"type": "boolean"}]}),
+                    ),
+                ),
+                (
+                    format!("{S}/B"),
+                    Some(
+                        json!({"anyOf": [{"type": "integer"}, {"type": "string", "minLength": 1}]}),
+                    ),
+                ),
+            ],
+            format!("{S}/A/anyOf/0"),
+            "constraints on a member they cannot apply to",
         ),
         (
             vec![(
@@ -779,14 +798,20 @@ fn openapi_errors() {
     }
 }
 
-/// Equal member constraints merge; any JSON value is kept as a default.
+/// Each member's constraints move to the field when it is the only member of its JSON type (codex review: two
+/// string members would merge into a narrower field); any JSON value is kept as a default.
 #[test]
-fn openapi_union_constraints_merge_and_defaults_keep_json() {
+fn openapi_union_constraints_move_and_defaults_keep_json() {
     let a = format!("{S}/T/properties/a");
     let doc = patched(&[(
         &a,
         Some(json!({
-            "anyOf": [{"type": "string", "minLength": 1}, {"type": "string", "minLength": 1, "maxLength": 2}],
+            "anyOf": [
+                {"type": "string", "minLength": 1, "maxLength": 2},
+                {"type": "integer", "minimum": -5},
+                {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+                {"type": "boolean"}
+            ],
             "default": [null, -1, 1.5, {"k": "v"}]
         })),
     )]);
@@ -795,7 +820,12 @@ fn openapi_union_constraints_merge_and_defaults_keep_json() {
     let constraints: Vec<&Constraint> = f.constraints.iter().map(|c| &c.value).collect();
     assert_eq!(
         constraints,
-        [&Constraint::MinLength(1), &Constraint::MaxLength(2)]
+        [
+            &Constraint::MinLength(1),
+            &Constraint::MaxLength(2),
+            &Constraint::Minimum((-5).into()),
+            &Constraint::MaxItems(3)
+        ]
     );
     let default = &f.response.as_ref().unwrap().default.as_ref().unwrap().value;
     assert_eq!(*default, json!([null, -1, 1.5, {"k": "v"}]));

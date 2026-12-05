@@ -18,7 +18,8 @@
 //! An **alias** is a schema without a description that is only a `oneOf` / `anyOf` (`ChatId`, `FileInput`,
 //! `UploadInput`, `ReplyMarkup`). It is not an entity: every use is inlined as a [`TypeRef::Union`], and the
 //! constraints of its members move to the using field (JSON Schema applies `minLength` / `pattern` only to strings,
-//! `minimum` only to numbers, so the result means the same). A documented union with members that are not refs
+//! `minimum` only to numbers, so the result means the same). That holds only while the constrained member is the one
+//! member of its JSON type: two string members with constraints are an error. A documented union with members that are not refs
 //! (`RichText`: `string`, `array`) keeps them in [`Union::other`](crate::ir::Union).
 //!
 //! **Direction.** Request roots: every method's request body. Response roots: every method's `200` result, the
@@ -38,7 +39,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::mem::discriminant;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -884,30 +884,40 @@ impl<'a> Cx<'a> {
         {
             return Err(self.error(&format!("{at}/type"), "a union with a primitive `type`"));
         }
-        let mut tys = Vec::new();
-        let mut constraints: Vec<Constraint> = Vec::new();
+        let mut members = Vec::new();
         for (i, item) in items.iter().enumerate() {
             let iat = format!("{lat}/{i}");
             let m = self.value(item, &iat)?;
             if m.values.is_some() || m.constant.is_some() || m.default.is_some() {
                 return Err(self.error(&iat, "`enum`, `const` or `default` in a union member"));
             }
-            for c in m.constraints {
-                match constraints
-                    .iter()
-                    .find(|have| discriminant(*have) == discriminant(&c))
-                {
-                    Some(have) if *have != c => {
-                        return Err(self.error(&iat, "members with clashing constraints"));
-                    }
-                    Some(_) => {}
-                    None => constraints.push(c),
-                }
+            members.push((iat, m));
+        }
+        // A constraint keyword applies to one JSON type, so a member's constraints mean the same on the field only
+        // when no other member has that type.
+        let mut constraints = Vec::new();
+        for (iat, m) in &members {
+            if m.constraints.is_empty() {
+                continue;
             }
-            tys.push(m.ty);
+            let Some(kind) = json_kind(&m.ty) else {
+                return Err(self.error(iat, "constraints on a member they cannot apply to"));
+            };
+            if members
+                .iter()
+                .filter(|(_, other)| json_kind(&other.ty) == Some(kind))
+                .count()
+                > 1
+            {
+                return Err(self.error(
+                    iat,
+                    format!("constraints on one of several `{kind}` members"),
+                ));
+            }
+            constraints.extend(m.constraints.iter().cloned());
         }
         Ok(Mapped {
-            ty: TypeRef::Union(tys),
+            ty: TypeRef::Union(members.into_iter().map(|(_, m)| m.ty).collect()),
             values: None,
             constraints,
             constant: None,
@@ -1141,6 +1151,16 @@ impl<'a> Cx<'a> {
     fn str(&self, node: &'a Node, at: &str) -> Result<&'a str, Error> {
         node.as_str()
             .ok_or_else(|| self.error(at, "expected a string"))
+    }
+}
+
+/// The JSON type the constraint keywords of a value of `ty` apply to; `None` for refs, booleans and unions.
+fn json_kind(ty: &TypeRef) -> Option<&'static str> {
+    match ty {
+        TypeRef::Prim(Prim::String) => Some("string"),
+        TypeRef::Prim(Prim::Int | Prim::Int32 | Prim::Int64 | Prim::Float) => Some("number"),
+        TypeRef::Array(_) => Some("array"),
+        _ => None,
     }
 }
 
