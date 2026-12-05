@@ -7,7 +7,9 @@ import pickle
 import random
 import sys
 import threading
+import types
 import weakref
+from collections.abc import Generator
 from contextlib import nullcontext
 from unittest.mock import AsyncMock, patch
 
@@ -735,6 +737,26 @@ class TestReleaseHooks:
         with pytest.raises(asyncio.CancelledError):
             await scope.run_release_hooks()
         assert ran == ["good", "good"]
+
+    def test_closed_coroutine_stops_at_once(self):
+        """A coroutine closed inside a hook (task finalized) must not await the next hook."""
+        scope = IsolationScope()
+        ran: list[str] = []
+
+        @types.coroutine
+        def pause() -> Generator[None, None, None]:
+            yield
+
+        async def suspend() -> None:
+            ran.append("suspend")
+            await pause()
+
+        scope.add_release_hook(suspend)
+        scope.add_release_hook(suspend)
+        coro = scope.run_release_hooks()
+        coro.send(None)
+        coro.close()  # raised "coroutine ignored GeneratorExit" before the fix
+        assert ran == ["suspend"]
 
     async def test_failing_hook_is_logged_by_default(self, caplog):
         scope = IsolationScope()

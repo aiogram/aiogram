@@ -381,6 +381,8 @@ class IsolationScope:
                 await hook()
             except Exception as error:  # noqa: BLE001  # reported, the next hook still runs
                 reporter(error)
+            except GeneratorExit:  # the coroutine is being closed: it must not await again
+                raise
             except BaseException as error:  # a cancellation: finish the cleanup, then raise
                 if interrupted is None:
                     interrupted = error
