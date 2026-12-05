@@ -362,6 +362,11 @@ class TestReviewRound:
             either: int = pydantic.Field(
                 0, alias="e", validation_alias=pydantic.AliasChoices("e", "x")
             )
+            deep: int = pydantic.Field(
+                0,
+                alias="d",
+                validation_alias=pydantic.AliasChoices("d", pydantic.AliasPath("p", 0)),
+            )
 
-        await state.set_data({"qty": 2, "x": 3, "other": 4})  # written through the dict API
-        assert await state.get_data(Form) == Form(q=2, e=3)
+        await state.set_data({"qty": 2, "x": 3, "p": [5], "other": 4})  # the dict API
+        assert await state.get_data(Form) == Form(q=2, e=3, d=5)

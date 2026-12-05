@@ -157,7 +157,10 @@ class _PydanticInfo:
                 )
                 raise TypeError(msg)
             self.keys[name] = key
-            readable.update(choice for choice in accepted if isinstance(choice, str))
+            readable.update(  # an AliasPath reads its first key
+                choice.path[0] if isinstance(choice, pydantic.AliasPath) else choice
+                for choice in accepted
+            )
             if by_name:
                 readable.add(name)
         self.readable = frozenset(readable)
