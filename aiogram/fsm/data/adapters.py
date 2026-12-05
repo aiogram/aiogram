@@ -322,6 +322,6 @@ class MsgspecAdapter:
         return dumped
 
     def _to_builtins(self, value: Any, mode: DataMode) -> Any:
-        if mode == "json":
-            return self._msgspec.to_builtins(value)
+        if mode == "json":  # str_keys: JSON (and BSON) objects have string keys only
+            return self._msgspec.to_builtins(value, str_keys=True)
         return self._msgspec.to_builtins(value, builtin_types=self._objects)

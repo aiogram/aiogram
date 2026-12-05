@@ -261,11 +261,13 @@ async def test_dispatcher(bot):
 
 
 def test_lazy_import():
+    # the module imports with none of the libraries present (pydantic and attrs are already
+    # loaded by aiogram itself and aiohttp, so they are blocked rather than looked for)
     code = (
-        "import sys, aiogram.fsm.data; before = set(sys.modules); "
-        "import aiogram.fsm.data.adapters; "
-        "new = set(sys.modules) - before; "
-        "assert not {m.split('.')[0] for m in new} & {'pydantic', 'attrs', 'attr', 'msgspec'}, new"
+        "import sys, aiogram.fsm.data\n"
+        "for name in ('pydantic', 'attrs', 'attr', 'msgspec'):\n"
+        "    sys.modules[name] = None\n"
+        "import aiogram.fsm.data.adapters\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -298,6 +300,8 @@ class TestReviewRound:
 
         await state.set_data(Counts({1: 2}))
         assert await state.get_data(Counts) == Counts({1: 2})
+        stored = {1: 2} if state.storage.stores_objects else {"1": 2}
+        assert await state.get_data() == {"counts": stored}
 
     async def test_msgspec_patch_ignores_omit_defaults(self, state: FSMContext):
         class Form(msgspec.Struct, omit_defaults=True):
