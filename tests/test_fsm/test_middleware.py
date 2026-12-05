@@ -1,14 +1,19 @@
+import asyncio
+import logging
 from datetime import datetime
 
 import pytest
 
 from aiogram import Dispatcher
 from aiogram.dispatcher.middlewares.user_context import EVENT_CONTEXT_KEY, EventContext
+from aiogram.fsm.context import FSMContext
 from aiogram.fsm.middleware import FSMContextMiddleware
+from aiogram.fsm.storage.base import IsolationScope
 from aiogram.fsm.storage.memory import DisabledEventIsolation, MemoryStorage
 from aiogram.fsm.strategy import FSMStrategy
-from aiogram.types import Chat, Message, Update, User
+from aiogram.types import Chat, Message, Poll, PollOption, Update, User
 from tests.mocked_bot import MockedBot
+from tests.test_fsm.storage.test_isolation import turns
 
 CHANNEL_ID = -1001234567890
 THREAD_ID = 42
@@ -279,3 +284,243 @@ class TestResolveKey:
 
         assert context is not None
         assert context.key.destiny == "custom"
+
+
+def message_update(update_id: int, text: str = "hi", user_id: int = 100, chat_id: int = 1):
+    return Update(
+        update_id=update_id,
+        message=Message(
+            message_id=update_id,
+            date=datetime.now(),
+            chat=Chat(id=chat_id, type="private"),
+            from_user=User(id=user_id, is_bot=False, first_name="Test"),
+            text=text,
+        ),
+    )
+
+
+POLL = Poll(
+    id="1",
+    question="?",
+    options=[PollOption(persistent_id="o", text="a", voter_count=0)],
+    total_voter_count=0,
+    is_closed=False,
+    is_anonymous=True,
+    type="regular",
+    allows_multiple_answers=False,
+    allows_revoting=False,
+    members_only=False,
+)
+
+
+async def wait_waiters(dispatcher: Dispatcher, count: int) -> None:
+    """Wait until `count` updates queue behind the one that holds the (single) key."""
+    isolation = dispatcher.fsm.events_isolation
+    async with asyncio.timeout(1):
+        while (
+            not isolation._locks
+            or len(next(iter(isolation._locks.values())).waiters or ()) < count
+        ):
+            await asyncio.sleep(0.001)
+
+
+class TestIsolationScopeInDispatcher:
+    async def test_nested_feed_update_raises_at_once(self, dispatcher: Dispatcher, bot: MockedBot):
+        @dispatcher.message()
+        async def handler(message: Message):
+            async with asyncio.timeout(1):
+                await dispatcher.feed_update(bot, message_update(2))
+
+        with pytest.raises(RuntimeError, match="release_isolation"):
+            async with asyncio.timeout(1):
+                await dispatcher.feed_update(bot, message_update(1))
+        assert dispatcher.fsm.events_isolation._locks == {}
+
+    async def test_nested_feed_update_inside_release_isolation(
+        self, dispatcher: Dispatcher, bot: MockedBot
+    ):
+        seen: list[str] = []
+
+        @dispatcher.message()
+        async def handler(message: Message, state: FSMContext):
+            seen.append(message.text)
+            if message.text == "outer":
+                async with state.release_isolation():
+                    await dispatcher.feed_update(bot, message_update(2, "inner"))
+
+        async with asyncio.timeout(1):
+            await dispatcher.feed_update(bot, message_update(1, "outer"))
+        assert seen == ["outer", "inner"]
+        assert dispatcher.fsm.events_isolation._locks == {}
+
+    async def test_ask_and_wait(self, dispatcher: Dispatcher, bot: MockedBot):
+        answer = asyncio.get_running_loop().create_future()
+        order: list[str] = []
+
+        @dispatcher.message()
+        async def handler(message: Message, state: FSMContext):
+            order.append(f"{message.text} start")
+            if message.text == "A":
+                async with state.release_isolation():
+                    await answer
+                order.append("A resumed")
+                await asyncio.sleep(0.05)
+            elif message.text == "B":
+                answer.set_result("answer")
+                await asyncio.sleep(0.05)  # holds the key while A queues to take it back
+            order.append(f"{message.text} end")
+
+        async with asyncio.timeout(1):
+            first = asyncio.create_task(dispatcher.feed_update(bot, message_update(1, "A")))
+            await turns()
+            second = asyncio.create_task(dispatcher.feed_update(bot, message_update(2, "B")))
+            await wait_waiters(dispatcher, 1)  # A is back in the queue
+            third = asyncio.create_task(dispatcher.feed_update(bot, message_update(3, "C")))
+            await asyncio.gather(first, second, third)
+
+        assert answer.result() == "answer"
+        # A queued before C arrived: it resumes first, C runs only after A returned
+        assert order == [
+            "A start",
+            "B start",
+            "B end",
+            "A resumed",
+            "A end",
+            "C start",
+            "C end",
+        ]
+        assert dispatcher.fsm.events_isolation._locks == {}
+
+    async def test_update_queued_before_the_wait_ends_runs_first(
+        self, dispatcher: Dispatcher, bot: MockedBot
+    ):
+        answer_ready = asyncio.Event()
+        order: list[str] = []
+
+        @dispatcher.message()
+        async def handler(message: Message, state: FSMContext):
+            order.append(f"{message.text} start")
+            if message.text == "A":
+                async with state.release_isolation():
+                    await answer_ready.wait()
+                order.append("A resumed")
+            elif message.text == "B":
+                await wait_waiters(dispatcher, 1)  # C is queued behind B
+                answer_ready.set()
+                await turns()
+
+        async with asyncio.timeout(1):
+            first = asyncio.create_task(dispatcher.feed_update(bot, message_update(1, "A")))
+            await turns()
+            second = asyncio.create_task(dispatcher.feed_update(bot, message_update(2, "B")))
+            await turns()
+            third = asyncio.create_task(dispatcher.feed_update(bot, message_update(3, "C")))
+            await asyncio.gather(first, second, third)
+
+        assert order == ["A start", "B start", "C start", "A resumed"]
+
+    async def test_scope_for_updates_with_and_without_a_key(
+        self, dispatcher: Dispatcher, bot: MockedBot
+    ):
+        scopes: dict[str, tuple[IsolationScope, FSMContext | None]] = {}
+
+        @dispatcher.message()
+        async def on_message(message: Message, isolation_scope: IsolationScope, state: FSMContext):
+            scopes["message"] = (isolation_scope, state)
+
+        @dispatcher.poll()
+        async def on_poll(poll: Poll, isolation_scope: IsolationScope, **data):
+            scopes["poll"] = (isolation_scope, data.get("state"))
+
+        poll = POLL
+        await dispatcher.feed_update(bot, message_update(1))
+        await dispatcher.feed_update(bot, Update(update_id=2, poll=poll))
+
+        scope, state = scopes["message"]
+        assert state.scope is scope
+        assert scope._isolation is dispatcher.fsm.events_isolation
+        assert scope._handle is not None
+        scope, state = scopes["poll"]
+        assert state is None
+        assert scope._isolation is None
+        assert scope._handle is None
+
+    async def test_hooks_run_lifo_inside_the_lock(self, dispatcher: Dispatcher, bot: MockedBot):
+        order: list[str] = []
+        go = asyncio.Event()
+
+        @dispatcher.message()
+        async def handler(message: Message, isolation_scope: IsolationScope):
+            order.append(f"{message.text} handler")
+            if message.text == "first":
+
+                async def hook(name: str, pause: float = 0) -> None:
+                    await asyncio.sleep(pause)
+                    order.append(name)
+
+                isolation_scope.add_release_hook(lambda: hook("hook1"))
+                isolation_scope.add_release_hook(lambda: hook("hook2", 0.05))
+                await go.wait()
+
+        async with asyncio.timeout(2):
+            first = asyncio.create_task(dispatcher.feed_update(bot, message_update(1, "first")))
+            await turns()
+            second = asyncio.create_task(dispatcher.feed_update(bot, message_update(2, "second")))
+            await wait_waiters(dispatcher, 1)
+            go.set()
+            await asyncio.gather(first, second)
+
+        assert order == ["first handler", "hook2", "hook1", "second handler"]
+
+    async def test_failing_hook_is_logged_and_the_lock_released(
+        self, dispatcher: Dispatcher, bot: MockedBot, caplog
+    ):
+        order: list[str] = []
+
+        @dispatcher.message()
+        async def handler(message: Message, isolation_scope: IsolationScope):
+            order.append(message.text)
+            if message.text == "first":
+
+                async def good() -> None:
+                    order.append("good")
+
+                async def bad() -> None:
+                    raise ValueError("boom")
+
+                isolation_scope.add_release_hook(good)
+                isolation_scope.add_release_hook(bad)
+                await wait_waiters(dispatcher, 1)
+
+        with caplog.at_level(logging.ERROR, logger="aiogram.fsm"):
+            async with asyncio.timeout(2):
+                first = asyncio.create_task(
+                    dispatcher.feed_update(bot, message_update(1, "first"))
+                )
+                await turns()
+                second = asyncio.create_task(
+                    dispatcher.feed_update(bot, message_update(2, "second"))
+                )
+                await asyncio.gather(first, second)
+
+        assert order == ["first", "good", "second"]
+        records = [r for r in caplog.records if r.name == "aiogram.fsm"]
+        assert len(records) == 1
+        assert isinstance(records[0].exc_info[1], ValueError)
+        assert dispatcher.fsm.events_isolation._locks == {}
+
+    async def test_hooks_run_for_an_update_without_a_key(
+        self, dispatcher: Dispatcher, bot: MockedBot
+    ):
+        ran: list[str] = []
+
+        @dispatcher.poll()
+        async def on_poll(poll: Poll, isolation_scope: IsolationScope):
+            async def hook() -> None:
+                ran.append("hook")
+
+            isolation_scope.add_release_hook(hook)
+
+        poll = POLL
+        await dispatcher.feed_update(bot, Update(update_id=2, poll=poll))
+        assert ran == ["hook"]

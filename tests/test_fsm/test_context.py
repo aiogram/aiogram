@@ -54,3 +54,8 @@ class TestFSMContext:
 
     async def test_get_record(self, state: FSMContext):
         assert await state.get_record() == StorageRecord(state="test", data={"foo": "bar"})
+
+    async def test_release_isolation_without_a_scope_is_a_noop(self, state: FSMContext):
+        assert state.scope is None
+        async with state.release_isolation():
+            assert await state.get_state() == "test"

@@ -401,14 +401,15 @@ class _RedisIsolationHandle:
 
     def _overdue(self) -> None:
         self._timer = None
+        held = time.monotonic() - self._since
         loggers.fsm.warning(
             "The isolation lock of %s has been held for %.1f s (warn_after=%s). A handler that "
             "waits for a later update of the same FSM key must wrap the wait in "
             "`async with state.release_isolation():`",
             self._key,
-            time.monotonic() - self._since,
+            held,
             self._isolation.warn_after,
-            extra={"fsm_key": self._key, "held_seconds": time.monotonic() - self._since},
+            extra={"fsm_key": self._key, "held_seconds": held},
         )
 
     async def __aexit__(
@@ -432,5 +433,4 @@ class _RedisIsolationHandle:
         self._task = None
         await self._lock.release()  # type: ignore[union-attr]  # held => created
 
-    async def _reacquire(self) -> None:
-        await self.__aenter__()
+    _reacquire = __aenter__  # takes the key again when redis-py next succeeds

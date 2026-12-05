@@ -317,9 +317,8 @@ class _IsolationHandle:
         self._entry = None
         self._isolation._release(entry, self)  # type: ignore[arg-type]  # held => entry set
 
-    async def _reacquire(self) -> None:
-        """Queue for the key again, behind the waiters that came meanwhile."""
-        await self.__aenter__()
+    # Queue for the key again, behind the waiters that came meanwhile (an alias: no extra frame)
+    _reacquire = __aenter__
 
     async def __aexit__(
         self,
