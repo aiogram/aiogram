@@ -7,7 +7,8 @@ bodies are compared as parsed JSON. Cases: the A-09 ``SendMessage`` request case
 the ``differential/sides/aiogram3/request.py`` probes) plus the 05 §1 input (3×3 keyboard + 3
 entities), which A-04 does not pin.
 
-Approved differences (R26: a decision id and a narrow assertion each) are in ``APPROVED``.
+Approved differences (R26: a decision id and a narrow assertion each) are in ``APPROVED``, and
+the nested one (an explicit ``None`` on a defaulted nested field) in its own test below.
 """
 
 from __future__ import annotations
@@ -149,3 +150,32 @@ def test_native_json_body_equals_the_3x09_body(case):
         decision, holds = APPROVED[key]
         assert holds(three, four, defaults), f"{key} ({decision})"
     assert four == {k: v for k, v in three.items() if k not in APPROVED}
+
+
+@pytest.mark.parametrize(
+    ("param", "value", "field", "prop"),
+    [
+        ("reply_parameters", {"message_id": 1}, "quote_parse_mode", {"parse_mode": "HTML"}),
+        (
+            "link_preview_options",
+            {"url": "https://example.com"},
+            "prefer_small_media",
+            {"link_preview_prefer_small_media": True},
+        ),
+    ],
+)
+def test_approved_explicit_none_on_a_nested_default(param, value, field, prop):
+    """Approved difference: an explicit ``None`` on a nested defaulted field gets the bot default.
+
+    Decision: the native side treats it as absent, because a B-06 view stores an explicit
+    ``None`` as unset, so the two cannot be told apart; 3.x drops the field instead.
+    """
+    kwargs = {"chat_id": CHAT_ID, "text": "x", param: {**value, field: None}}
+    bot = Bot("42:DIFFERENTIAL", default=DefaultBotProperties(**prop))
+    three = json.loads(build_json_body(bot, methods.SendMessage(**kwargs)))
+    body = encoder.encode(
+        native.SendMessage(**kwargs), encoder.Defaults(DefaultBotProperties(**prop))
+    )
+    four = json.loads(body.data)
+    assert field not in three[param]
+    assert four[param] == {**three[param], field: next(iter(prop.values()))}

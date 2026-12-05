@@ -455,9 +455,11 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   - the encoder holds no Rust lock while Python runs. The D99 "warned" set is the only lock, and it is released before
     `warnings.warn`. `tests/test_core/test_encoder_reentry.py` hangs if a lock is held across the render call, so
     run it with `-o faulthandler_timeout=30 -o faulthandler_exit_on_timeout=true` when you touch that path;
-  - D99 warns once per process for each `(method, name)`. A test that asserts the warning uses a unique keyword name.
+  - D99 warns once per process for each `(method, name)`, recorded only after the warning was shown and the method
+    built (an `error` filter or a failed call warns again). A test that asserts the warning uses a unique keyword name.
   - the 3x-09 JSON body exists only on the baseline tag. `tests/test_core/test_encoder_differential.py` keeps a copy
-    of the tag's `_build_json_body` as its oracle; its approved differences are listed in `APPROVED`.
+    of the tag's `_build_json_body` as its oracle; its approved differences are in `APPROVED` (top-level keys) and
+    `test_approved_explicit_none_on_a_nested_default`.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.
