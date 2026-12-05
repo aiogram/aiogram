@@ -283,7 +283,12 @@ class MsgspecAdapter:
             data = {key: value for key, value in data.items() if key in declared}
         # convert reads the JSON forms (strings for datetime, Decimal, ...) and the objects
         # alike; str_keys: JSON turned the keys of a dict[int, ...] into strings
-        return cast(_T, self._msgspec.convert(dict(data), tp, str_keys=mode == "json"))
+        try:
+            return cast(_T, self._msgspec.convert(dict(data), tp, str_keys=mode == "json"))
+        except self._msgspec.ValidationError as error:  # not a ValueError before msgspec 0.21
+            raise ConversionError(
+                f"loading {tp.__qualname__}", [ErrorDetail((), str(error))]
+            ) from None
 
     def dump(
         self, obj: Any, *, exclude_unset: bool = False, mode: DataMode = "json"

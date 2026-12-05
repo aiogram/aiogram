@@ -224,6 +224,7 @@ class TestMsgspec:
         with pytest.raises(FSMDataError) as info:
             await state.get_data(MForm)
         assert info.value.raw == {"item_id": "x"}
+        assert "Expected `int`, got `str`" in str(info.value.__cause__)
 
     async def test_array_like(self):
         class Row(msgspec.Struct, array_like=True):
