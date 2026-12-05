@@ -299,6 +299,31 @@ class TestAnnotations:
 
         assert len(bind(CallableObject(ClassHandler), (AnswerResolver(),))) == 1
 
+    def test_inherited_signature_uses_the_defining_module(self):
+        class SubFilter(future.BaseFilter):  # defined here, signature from the other module
+            pass
+
+        resolver = AnswerResolver(marker=future.Answer)
+        instance = object.__new__(SubFilter)
+        assert len(bind(CallableObject(instance), (resolver,))) == 1
+        assert len(bind(CallableObject(SubFilter), (resolver,))) == 1
+
+    def test_rebuild_failure_is_by_name(self):
+        # A tuple is not a type: Annotated raises, so the rebuild fails too (on 3.11 so does
+        # `Annotated[5, m]`)
+        assert di._evaluate_source("Annotated[(1, 2), 5]", {"Annotated": Annotated}) is None
+
+    def test_leading_whitespace_in_a_string_annotation(self):
+        async def handler(event: Any, value: " AnswerInt") -> None: ...  # noqa: F722
+
+        assert len(bind(CallableObject(handler), (AnswerResolver(),))) == 1
+
+    def test_evaluation_does_not_write_into_the_module(self):
+        namespace = {"Annotated": Annotated, "Answer": Answer}
+        evaluated = di._evaluate_source("Annotated[Missing, (marker := Answer())]", namespace)
+        assert typing.get_origin(evaluated) is Annotated
+        assert "marker" not in namespace
+
     def test_callable_without_a_module_has_no_namespace(self):
         assert di._globals(SimpleNamespace(__module__=None)) == {}
 

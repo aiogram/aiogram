@@ -23,8 +23,9 @@ Rules:
 - A claimed parameter gets the resolved value, even when ``data`` holds its name.
 - A claimed positional-only parameter, or a claimed first positional parameter (it receives the
   event), raises :class:`TypeError` at compile.
-- Only a top-level ``Annotated`` counts (``Annotated[T, m] | None`` is a plain union); a PEP 695
-  alias of an ``Annotated`` form counts. String annotations (``from __future__ import
+- Only a top-level ``Annotated`` counts (``Annotated[T, m] | None`` is a plain union); a direct,
+  non-generic PEP 695 alias of an ``Annotated`` form counts (an alias of an alias or a
+  subscripted generic alias does not). String annotations (``from __future__ import
   annotations``) are evaluated in the module of the callable: a ``T`` that does not resolve there
   (a ``TYPE_CHECKING``-only import) becomes a :class:`typing.ForwardRef` and the markers are still
   found; a marker that does not evaluate there (a name local to a function) leaves the parameter
@@ -144,16 +145,23 @@ def _globals(callback: Any) -> dict[str, Any]:
     while isinstance(target, functools.partial):
         target = inspect.unwrap(target.func)
     target = getattr(target, "__func__", target)
+    if not inspect.isfunction(target):
+        # A class (its __init__ signature) or a callable object (its __call__): the function
+        # that defines the signature, which a base class in another module may provide
+        defining = target.__init__ if inspect.isclass(target) else type(target).__call__
+        if inspect.isfunction(defining):
+            target = defining
     namespace = getattr(target, "__globals__", None)
     if namespace is not None:
         return namespace  # type: ignore[no-any-return]
-    # A class (its __init__ signature) or a callable object: the module that defines it
     module = sys.modules.get(getattr(target, "__module__", None) or "")
     return vars(module) if module is not None else {}
 
 
 def _eval_node(node: ast.expr, namespace: dict[str, Any]) -> Any:
-    return eval(compile(ast.Expression(node), "<annotation>", "eval"), namespace)  # noqa: S307
+    # A separate locals mapping: an assignment expression must not write into the module
+    code = compile(ast.Expression(node), "<annotation>", "eval")
+    return eval(code, namespace, {})  # noqa: S307
 
 
 def _evaluate_source(source: str, namespace: dict[str, Any]) -> Any:
@@ -164,11 +172,11 @@ def _evaluate_source(source: str, namespace: dict[str, Any]) -> Any:
     unresolvable ``T`` (a ``TYPE_CHECKING``-only import) becomes a :class:`typing.ForwardRef`.
     """
     try:
-        return _eval_node(ast.parse(source, mode="eval").body, namespace)
+        return _eval_node(ast.parse(source.strip(), mode="eval").body, namespace)
     except Exception:  # noqa: BLE001 - retried part by part below
         pass
     try:
-        node = ast.parse(source, mode="eval").body
+        node = ast.parse(source.strip(), mode="eval").body
     except SyntaxError:
         return None
     if not (
@@ -188,7 +196,10 @@ def _evaluate_source(source: str, namespace: dict[str, Any]) -> Any:
         type_ = _eval_node(type_node, namespace)
     except Exception:  # noqa: BLE001
         type_ = typing.ForwardRef(ast.unparse(type_node))
-    return Annotated[(type_, *markers)]
+    try:
+        return Annotated[(type_, *markers)]
+    except Exception:  # noqa: BLE001 - not a valid Annotated form after all
+        return None
 
 
 def _evaluate(annotation: Any, namespace: dict[str, Any]) -> Any:

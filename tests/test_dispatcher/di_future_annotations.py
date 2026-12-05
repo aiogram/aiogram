@@ -46,3 +46,11 @@ def factory() -> Any:
         return value
 
     return closure
+
+
+class BaseFilter:
+    """Its ``__call__`` / ``__init__`` annotations name this module's ``Answer``."""
+
+    def __init__(self, event: Any, value: Annotated[int, Answer()]) -> None: ...
+
+    async def __call__(self, event: Any, value: Annotated[int, Answer()]) -> None: ...
