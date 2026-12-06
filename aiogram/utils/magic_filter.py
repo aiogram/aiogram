@@ -10,6 +10,7 @@ class AsFilterResultOperation(BaseOperation):
     __slots__ = ("name",)
 
     def __init__(self, name: str) -> None:
+        super().__init__()
         self.name = name
 
     def resolve(self, value: Any, initial_value: Any) -> Any:
