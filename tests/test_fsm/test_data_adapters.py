@@ -1,4 +1,5 @@
 import dataclasses
+import importlib
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -9,7 +10,7 @@ import pytest
 
 from aiogram import Dispatcher
 from aiogram.fsm.context import FSMContext
-from aiogram.fsm.data import FSMDataError
+from aiogram.fsm.data import FSMDataError, adapters
 from aiogram.fsm.data.adapters import AttrsAdapter, MsgspecAdapter, PydanticAdapter
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.utils.converters import ConversionError, Converter
@@ -244,16 +245,6 @@ def test_supports(adapter):
     assert not adapter().supports(1)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize(
-    ("adapter", "module"),
-    [(PydanticAdapter, "pydantic"), (AttrsAdapter, "attrs"), (MsgspecAdapter, "msgspec")],
-)
-def test_missing_library(monkeypatch, adapter, module):
-    monkeypatch.setitem(sys.modules, module, None)
-    with pytest.raises(ImportError, match=f"needs {module}: pip install {module}"):
-        adapter()
-
-
 async def test_dispatcher(bot):
     dp = Dispatcher(fsm_data_adapters=[PydanticAdapter()])
     state = dp.fsm.get_context(bot=bot, chat_id=1, user_id=1)
@@ -268,9 +259,28 @@ def test_lazy_import():
         "import sys, aiogram.fsm.data\n"
         "for name in ('pydantic', 'attrs', 'attr', 'msgspec'):\n"
         "    sys.modules[name] = None\n"
-        "import aiogram.fsm.data.adapters\n"
+        "from aiogram.fsm.data import adapters\n"
+        "assert adapters.__all__ == ['AttrsAdapter', 'MsgspecAdapter', 'PydanticAdapter']\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+@pytest.mark.parametrize(
+    ("module", "adapter"),
+    [("pydantic", "PydanticAdapter"), ("attrs", "AttrsAdapter"), ("msgspec", "MsgspecAdapter")],
+)
+def test_missing_library(monkeypatch: pytest.MonkeyPatch, module: str, adapter: str):
+    monkeypatch.setitem(sys.modules, module, None)
+    monkeypatch.delitem(sys.modules, f"aiogram.fsm.data.adapters.{module}")
+    with pytest.raises(ImportError, match=rf"^{adapter} needs {module}: pip install {module}$"):
+        getattr(adapters, adapter)
+    with pytest.raises(ImportError, match=rf"^{adapter} needs {module}: pip install {module}$"):
+        importlib.import_module(f"aiogram.fsm.data.adapters.{module}")
+
+
+def test_unknown_name():
+    with pytest.raises(AttributeError, match="has no attribute 'Missing'"):
+        adapters.Missing  # noqa: B018
 
 
 class TestReviewRound:
