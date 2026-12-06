@@ -104,8 +104,12 @@ class _ConverterAdapter:
     def supports(self, tp: type) -> bool:
         return isinstance(tp, type) and (issubclass(tp, FSMData) or dataclasses.is_dataclass(tp))
 
+    def schema(self, tp: type[_T]) -> JsonSchema[_T]:
+        """The JSON schema of ``tp`` (also the RedisStorage JSON-bytes path)."""
+        return json_schema(tp)
+
     def load(self, tp: type[_T], data: Mapping[str, Any], *, mode: DataMode = "json") -> _T:
-        schema = json_schema(tp)
+        schema = self.schema(tp)
         if mode == "json":
             return schema.load(data)
         # python mode: the stored values are objects, which the JSON load rejects. They go to
@@ -130,11 +134,11 @@ class _ConverterAdapter:
         tp = type(obj)
         if exclude_unset and not isinstance(obj, ModelBase):
             msg = (
-                f"{tp.__qualname__} is a dataclass, which does not record the fields set "
-                f"explicitly: use update_data({tp.__qualname__}, **patch) or set_data(obj)"
+                f"{tp.__qualname__} does not record the fields set explicitly: use "
+                f"update_data({tp.__qualname__}, **patch) or set_data(obj)"
             )
             raise TypeError(msg)
-        schema = json_schema(tp)
+        schema = self.schema(tp)
         if mode == "json":
             return schema.dump(obj, exclude_unset=exclude_unset)
         names = fields_set(obj) if exclude_unset else schema.keys.keys()
@@ -144,7 +148,7 @@ class _ConverterAdapter:
     def dump_fields(
         self, tp: type, values: Mapping[str, Any], *, mode: DataMode = "json"
     ) -> dict[str, Any]:
-        schema: JsonSchema[Any] = json_schema(tp)
+        schema: JsonSchema[Any] = self.schema(tp)
         dumped = schema.dump_fields(values)  # checks the values in both modes
         if mode == "json":
             return dumped

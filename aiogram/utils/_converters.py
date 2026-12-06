@@ -606,28 +606,32 @@ class _Compiler:
                     conv.Field(name, kind, required=self.required(hint, name in required_keys))
                 )
             return fields
-        if _is_namedtuple(tp):
-            defaults = tp._field_defaults  # type: ignore[attr-defined]
-            items = [(name, defaults.get(name, MISSING), MISSING) for name in tp._fields]  # type: ignore[attr-defined]
-        else:
-            for name, (raw, _) in hints.items():
-                if (
-                    isinstance(raw, dataclasses.InitVar)
-                    or _INITVAR_TEXT.match(_text_of(raw) or "")
-                ) and getattr(tp, name, MISSING) is MISSING:
-                    msg = f"{tp.__qualname__}.{name}: required InitVar is not supported"
-                    raise TypeError(msg)
-            items = [
-                (spec.name, spec.default, spec.default_factory)
-                for spec in dataclasses.fields(tp)
-                if spec.init
-            ]
-        for name, default, factory in items:
+        for name, default, factory in self.foreign_items(tp, hints):
             if name not in hints:  # an untyped collections.namedtuple field
                 msg = f"{tp.__qualname__}.{name}: the field has no annotation"
                 raise TypeError(msg)
             fields.append(_field(name, resolve(name)[1], default=default, factory=factory))
         return fields
+
+    def foreign_items(
+        self, tp: type, hints: Mapping[str, tuple[Any, type]]
+    ) -> list[tuple[str, Any, Any]]:
+        """The constructor fields of a dataclass or NamedTuple: ``(name, default, factory)``,
+        ``MISSING`` for none (the attrs FSM adapter overrides it)."""
+        if _is_namedtuple(tp):
+            defaults = tp._field_defaults  # type: ignore[attr-defined]
+            return [(name, defaults.get(name, MISSING), MISSING) for name in tp._fields]  # type: ignore[attr-defined]
+        for name, (raw, _) in hints.items():
+            if (
+                isinstance(raw, dataclasses.InitVar) or _INITVAR_TEXT.match(_text_of(raw) or "")
+            ) and getattr(tp, name, MISSING) is MISSING:
+                msg = f"{tp.__qualname__}.{name}: required InitVar is not supported"
+                raise TypeError(msg)
+        return [
+            (spec.name, spec.default, spec.default_factory)
+            for spec in dataclasses.fields(tp)
+            if spec.init
+        ]
 
     @staticmethod
     def required(hint: Any, default: bool) -> bool:
