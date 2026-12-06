@@ -10,6 +10,7 @@ from aiogram.fsm.storage.base import (
     DEFAULT_DESTINY,
     BaseEventIsolation,
     BaseStorage,
+    IsolationScope,
     StorageKey,
 )
 from aiogram.fsm.strategy import FSMStrategy, apply_strategy
@@ -54,10 +55,22 @@ class FSMContextMiddleware(BaseMiddleware[TelegramObject, dict[str, Any]]):
         if context:
             # Bugfix: https://github.com/aiogram/aiogram/issues/1317
             # State should be loaded after lock is acquired
-            async with self.events_isolation.lock(key=context.key):
+            async with self.events_isolation.lock(key=context.key) as handle:
+                scope = context.scope = IsolationScope(self.events_isolation, handle)
+                data["isolation_scope"] = scope
                 data.update({"state": context, "raw_state": await context.get_state()})
-                return await ctx.next()
-        return await ctx.next()
+                try:
+                    return await ctx.next()
+                finally:
+                    # PD-04: release hooks run inside the lock (E-11's close_point moves here)
+                    if scope._hooks:
+                        await scope.run_release_hooks()
+        scope = data["isolation_scope"] = IsolationScope()
+        try:
+            return await ctx.next()
+        finally:
+            if scope._hooks:
+                await scope.run_release_hooks()
 
     def resolve_event_context(
         self,

@@ -135,15 +135,51 @@ longer race on :code:`state.update_data(...)`. Updates of different keys still r
   :class:`~aiogram.fsm.storage.redis.RedisStorage`. A dispatcher built with
   such a storage and no :code:`events_isolation` logs a warning on the :code:`aiogram.fsm` logger.
 - A handler that waits for a *later* update of its own key ("ask and wait" helpers, a nested
-  :code:`feed_update` of the same user and chat) waits forever, because that update queues behind it.
+  :code:`feed_update` of the same user and chat) must release the lock while it waits, or that
+  update queues behind it forever. A nested :code:`feed_update` of the same key in the same task
+  raises :class:`RuntimeError` instead of waiting.
+- A key held longer than 30 seconds logs a WARNING on the :code:`aiogram.fsm` logger, with
+  :code:`fsm_key` and :code:`held_seconds` in the record
+  (:code:`SimpleEventIsolation(warn_after=...)`, :code:`None` disables it).
 - :code:`Dispatcher(events_isolation=DisabledEventIsolation())` restores the 3.x behaviour, where updates
   of one key may run concurrently.
+
+Wrap such a wait in :meth:`~aiogram.fsm.context.FSMContext.release_isolation`: other updates of
+the key run meanwhile, and the handler takes the lock back after the block, behind the updates
+that queued. The state may have changed by then, so read it again instead of trusting
+:code:`raw_state`:
+
+.. code-block:: python
+
+    @router.message(Form.confirm)
+    async def confirm(message: Message, state: FSMContext) -> None:
+        await message.answer("Send the code")
+        async with state.release_isolation():
+            code = await wait_for_reply(message.chat.id)
+        if await state.get_state() != Form.confirm.state:
+            return  # another update moved the user on meanwhile
+        ...
 
 .. code-block:: python
 
     from aiogram.fsm.storage.memory import DisabledEventIsolation
 
     dp = Dispatcher(events_isolation=DisabledEventIsolation())
+
+Integrations that must finish their work before the next update of the key starts (closing a
+session opened for the update) register a hook on the update's
+:class:`~aiogram.fsm.storage.base.IsolationScope`, available as :code:`isolation_scope`:
+
+.. code-block:: python
+
+    async def middleware(ctx: MiddlewareContext) -> Any:
+        session = await open_session()
+        ctx.data["isolation_scope"].add_release_hook(session.close)
+        return await ctx.next()
+
+Hooks run last in, first out, when the update's handlers are done and before the lock is
+released; every update gets a scope, with or without an FSM key (a dispatcher created with
+:code:`disable_fsm=True` has none).
 
 
 Typed data
