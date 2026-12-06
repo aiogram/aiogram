@@ -1,1 +1,1 @@
-Added Uzbek (``uz``) translation of the documentation: index and installation pages.
+Added Uzbek (``uz``) translation of the documentation: index, installation and contributing pages.
