@@ -45,7 +45,8 @@ class TelegramObject:
     """The shared value surface of every type (B-06, D91–D95, D108)."""
 
     def to_json(self) -> bytes:
-        """Wire JSON: wire names, unix ints, no ``null``, canonical key order (D93)."""
+        """Wire JSON: wire names, unix ints, canonical key order, no ``null`` (D93) but the
+        explicit one of a field with a bot default."""
     def to_dict(self) -> dict[str, Any]:
         """The wire shape as builtins, a fresh ``dict`` (D93)."""
     @classmethod
@@ -55,7 +56,8 @@ class TelegramObject:
     def from_dict(cls, data: dict[str, Any], *, bot: Any = None) -> Self:
         """Validates a wire-shaped ``dict`` (``from`` or ``from_user``)."""
     def replace(self, **changes: Any) -> Self:
-        """A validated copy with ``changes``; ``None`` unsets a field; same bot (D108)."""
+        """A validated copy with ``changes``; same bot (D108). ``None`` unsets a field, except on
+        a field with a bot default, where it is an explicit null (``Default(...)`` unsets)."""
     @property
     def bot(self) -> Any:
         """The bot this view is bound to, else ``None``; its children carry the same one."""

@@ -173,6 +173,25 @@ def test_an_explicit_none_without_bot_defaults_is_left_out():
     ] == {"message_id": 1}
 
 
+def test_an_explicit_none_in_a_view_nested_deeper_is_left_out():
+    # 3.x `prepare_value` drops None at every level; only the parameter's own view gets defaults
+    nested = views.Message(
+        message_id=1,
+        date=0,
+        chat=views.Chat(id=1, type="private"),
+        link_preview_options=views.LinkPreviewOptions(url="u", is_disabled=None),
+    )
+    got = body(
+        SendMessage(chat_id=1, text="hi", suggested_post_parameters=nested),
+        Defaults(DefaultBotProperties(**ALL_PROPS)),
+    )
+    assert got["suggested_post_parameters"]["link_preview_options"] == {"url": "u"}
+    assert json.loads(nested.to_json())["link_preview_options"] == {
+        "is_disabled": None,
+        "url": "u",
+    }
+
+
 def test_multipart_single_and_two_files():
     f0 = types3.BufferedInputFile(b"a", "a.txt")
     f1 = types3.BufferedInputFile(b"b", "b.txt")

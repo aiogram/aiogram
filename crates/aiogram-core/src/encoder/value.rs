@@ -196,12 +196,18 @@ impl<'py> Writer<'_, 'py> {
     /// A view: its canonical bytes, with the bot defaults of its absent defaulted fields
     /// (3.x resolves `Default(...)` inside nested objects, `ReplyParameters.quote_parse_mode`).
     /// An explicit `null` there cancels the default: the member is not sent, as 3.x drops it.
-    // ponytail: the view passed as a parameter only, not views nested in it; C-20 for the rest
+    /// Views nested in it keep no explicit `null` (3.x drops `None` at every level).
+    // ponytail: defaults resolve on the view passed as a parameter only, not on views nested in
+    // it; C-20 for the rest
     fn view(&mut self, value: &Bound<'py, PyAny>, out: &mut Vec<u8>) -> PyResult<()> {
         let (model, view) = state(value).ok_or_else(|| {
             PyTypeError::new_err("TelegramObject is abstract: use a concrete type")
         })?;
-        let bytes = canonical(model, view)?;
+        let mut bytes = canonical(model, view)?;
+        // a nested explicit `null` needs the request walk; a plain byte search rules it out
+        if bytes.windows(4).any(|w| w == b"null") {
+            bytes = canon::request(model, &bytes).map_err(value_error)?.into();
+        }
         if model.bot_defaults.is_empty() {
             out.extend_from_slice(&bytes);
             return Ok(());

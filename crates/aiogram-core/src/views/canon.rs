@@ -47,9 +47,25 @@ fn json(e: jiter::JiterError) -> CanonError {
 /// The canonical bytes of an object of type `model`, and the first unhashable field
 /// (`Type.field`), if any.
 pub(crate) fn canonical(model: &Model, data: &[u8]) -> CResult<(Vec<u8>, Option<String>)> {
+    walk_typed(model, data, true)
+}
+
+/// Canonical bytes for a request body: an explicit `null` of a bot-default field is kept at the
+/// top level only (the encoder decides there), and dropped in nested objects, as 3.x
+/// `prepare_value` drops a `None` at every level.
+pub(crate) fn request(model: &Model, data: &[u8]) -> CResult<Vec<u8>> {
+    walk_typed(model, data, false).map(|(bytes, _)| bytes)
+}
+
+fn walk_typed(
+    model: &Model,
+    data: &[u8],
+    nested_nulls: bool,
+) -> CResult<(Vec<u8>, Option<String>)> {
     let mut walk = Walk {
         unhashable: None,
         depth: 0,
+        nested_nulls,
     };
     let mut jiter = Jiter::new(data);
     let mut out = Vec::with_capacity(data.len());
@@ -89,6 +105,8 @@ pub(crate) fn members(model: &Model, data: &[u8]) -> CResult<Vec<Member>> {
 struct Walk {
     unhashable: Option<String>,
     depth: u32,
+    /// keep an explicit `null` of a bot-default field below the top level too
+    nested_nulls: bool,
 }
 
 /// Where one member sorts: a field by id, an extra after every field by key.
@@ -151,10 +169,12 @@ impl Walk {
                 }
                 Some(id) => {
                     let written = self.field(j, peek, model, id, &mut scratch)?;
-                    if !written && model.bot_default(id).is_some() {
+                    let null =
+                        model.bot_default(id).is_some() && (self.nested_nulls || self.depth == 1);
+                    if !written && null {
                         scratch.extend_from_slice(b"null");
                     }
-                    written || model.bot_default(id).is_some()
+                    written || null
                 }
                 None => {
                     if matches!(peek, Peek::Array | Peek::Object) {
@@ -385,6 +405,7 @@ pub(crate) fn selector(member: &[u8], key: &str) -> Option<Vec<u8>> {
     let mut walk = Walk {
         unhashable: None,
         depth: 0,
+        nested_nulls: true,
     };
     let mut scalar = Jiter::new(raw);
     let mut canonical = Vec::new();
