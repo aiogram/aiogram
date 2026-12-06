@@ -68,10 +68,9 @@ class FSMContext:
             await self.storage.set_data(key=self.key, data=cast(Mapping[str, Any], data))
             return
         if self._raw(adapter, "_raw_writes"):
-            from aiogram.utils._converters import json_schema
-
             raw_storage = cast(Any, self.storage)
-            await raw_storage._set_data_raw(self.key, json_schema(type(data)).dump_json(data))
+            schema = cast(Any, adapter).schema(type(data))
+            await raw_storage._set_data_raw(self.key, schema.dump_json(data))
             return
         await self.storage.set_data(key=self.key, data=adapter.dump(data, mode=self._mode))
 
@@ -90,7 +89,7 @@ class FSMContext:
             return await self.storage.get_data(key=self.key)
         adapter = self._adapter(tp)
         if self._raw(adapter, "_raw_reads"):
-            return await self._load_raw(tp)
+            return await self._load_raw(adapter, tp)
         return self._load(adapter, tp, await self.storage.get_data(key=self.key))
 
     async def get_record(self) -> StorageRecord:
@@ -178,7 +177,8 @@ class FSMContext:
         raise TypeError(msg)
 
     def _raw(self, adapter: "DataAdapter", flag: str) -> bool:
-        """The RedisStorage JSON-bytes path (PD-36): built-in adapter, stdlib json codec."""
+        """The RedisStorage JSON-bytes path (PD-36): a converter-core adapter (the built-in one,
+        ``AttrsAdapter``), stdlib json codec."""
         from aiogram.fsm.data import _ConverterAdapter
 
         return isinstance(adapter, _ConverterAdapter) and getattr(self.storage, flag, False)
@@ -193,15 +193,14 @@ class FSMContext:
             errors = error.errors if isinstance(error, ConversionError) else []
             raise FSMDataError(tp, data, errors) from error
 
-    async def _load_raw(self, tp: type[_T]) -> _T:
+    async def _load_raw(self, adapter: "DataAdapter", tp: type[_T]) -> _T:
         from aiogram.fsm.data import FSMDataError
-        from aiogram.utils._converters import json_schema
         from aiogram.utils.converters import ConversionError
 
         raw_storage = cast(Any, self.storage)
         raw = await raw_storage._get_data_raw(self.key)
         try:
-            return json_schema(tp).load_json(raw or b"{}")
+            return cast(_T, cast(Any, adapter).schema(tp).load_json(raw or b"{}"))
         except ConversionError as error:
             try:
                 data = raw_storage._decode_data(raw) if raw else {}
