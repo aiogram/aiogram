@@ -4,7 +4,8 @@
 #
 # Fields outside the spike set (and `Unknown…` union members, C-19) raise `NotImplementedError`.
 # Constructors (B-06) are keyword-only; unknown keywords are extras, which must be JSON-shaped
-# (D87).
+# (D87). On a field with a bot default (`... | Default | None`), `None` is an explicit null that
+# cancels the default and `Default(...)` (the default) leaves the field unset.
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, NoReturn, Self, final
@@ -44,7 +45,8 @@ class TelegramObject:
     """The shared value surface of every type (B-06, D91–D95, D108)."""
 
     def to_json(self) -> bytes:
-        """Wire JSON: wire names, unix ints, no ``null``, canonical key order (D93)."""
+        """Wire JSON: wire names, unix ints, canonical key order, no ``null`` (D93) but the
+        explicit one of a field with a bot default."""
     def to_dict(self) -> dict[str, Any]:
         """The wire shape as builtins, a fresh ``dict`` (D93)."""
     @classmethod
@@ -54,7 +56,8 @@ class TelegramObject:
     def from_dict(cls, data: dict[str, Any], *, bot: Any = None) -> Self:
         """Validates a wire-shaped ``dict`` (``from`` or ``from_user``)."""
     def replace(self, **changes: Any) -> Self:
-        """A validated copy with ``changes``; ``None`` unsets a field; same bot (D108)."""
+        """A validated copy with ``changes``; same bot (D108). ``None`` unsets a field, except on
+        a field with a bot default, where it is an explicit null (``Default(...)`` unsets)."""
     @property
     def bot(self) -> Any:
         """The bot this view is bound to, else ``None``; its children carry the same one."""
@@ -363,11 +366,11 @@ class LinkPreviewOptions(TelegramObject):
     def __new__(
         cls,
         *,
-        is_disabled: bool | None = ...,
+        is_disabled: bool | Default | None = ...,
         url: str | None = None,
-        prefer_small_media: bool | None = ...,
-        prefer_large_media: bool | None = ...,
-        show_above_text: bool | None = ...,
+        prefer_small_media: bool | Default | None = ...,
+        prefer_large_media: bool | Default | None = ...,
+        show_above_text: bool | Default | None = ...,
         **extras: Any,
     ) -> Self: ...
     @property
@@ -979,9 +982,9 @@ class ReplyParameters(TelegramObject):
         *,
         message_id: int | None = None,
         chat_id: int | str | None = None,
-        allow_sending_without_reply: bool | None = ...,
+        allow_sending_without_reply: bool | Default | None = ...,
         quote: str | None = None,
-        quote_parse_mode: str | None = ...,
+        quote_parse_mode: str | Default | None = ...,
         quote_entities: Sequence[MessageEntity | dict[str, Any]] | None = None,
         quote_position: int | None = None,
         checklist_task_id: int | None = None,

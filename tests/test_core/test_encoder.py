@@ -122,6 +122,78 @@ def test_nested_defaults_match_3x(v4, v3):
     assert got == three_x(props, chat_id=1, text="hi", **v3)
 
 
+DEFAULTED = {
+    "reply_parameters": (
+        "ReplyParameters",
+        {"message_id": 1},
+        (
+            "allow_sending_without_reply",
+            "quote_parse_mode",
+        ),
+    ),
+    "link_preview_options": (
+        "LinkPreviewOptions",
+        {"url": "u"},
+        (
+            "is_disabled",
+            "prefer_small_media",
+            "prefer_large_media",
+            "show_above_text",
+        ),
+    ),
+}
+ALL_PROPS = PROPS | {
+    "link_preview_prefer_small_media": True,
+    "link_preview_prefer_large_media": False,
+    "link_preview_show_above_text": True,
+}
+
+
+@pytest.mark.parametrize(
+    ("param", "field"),
+    [(param, field) for param, (_, _, fields) in DEFAULTED.items() for field in fields],
+)
+def test_an_explicit_none_cancels_a_nested_default_as_in_3x(param, field):
+    name, required, _ = DEFAULTED[param]
+    v4 = {param: getattr(views, name)(**required, **{field: None})}
+    v3 = {param: getattr(types3, name)(**required, **{field: None})}
+    got = body(
+        SendMessage(chat_id=1, text="hi", **v4), Defaults(DefaultBotProperties(**ALL_PROPS))
+    )
+    assert got == three_x(ALL_PROPS, chat_id=1, text="hi", **v3)
+    assert field not in got[param]
+    # the other defaulted fields still get the bot value
+    assert len(got[param]) == len(required) + len(DEFAULTED[param][2]) - 1
+
+
+def test_an_explicit_none_without_bot_defaults_is_left_out():
+    params = views.ReplyParameters(message_id=1, quote_parse_mode=None)
+    assert body(SendMessage(chat_id=1, text="hi", reply_parameters=params))[
+        "reply_parameters"
+    ] == {"message_id": 1}
+
+
+def test_an_explicit_none_in_a_view_nested_deeper_is_left_out():
+    # 3.x `prepare_value` drops None at every level; only the parameter's own view gets defaults.
+    # No SendMessage parameter nests a bot-default type two levels deep, so a Message goes into
+    # the generic `suggested_post_parameters` (3.x would reject the type: no oracle here)
+    nested = views.Message(
+        message_id=1,
+        date=0,
+        chat=views.Chat(id=1, type="private"),
+        link_preview_options=views.LinkPreviewOptions(url="u", is_disabled=None),
+    )
+    got = body(
+        SendMessage(chat_id=1, text="hi", suggested_post_parameters=nested),
+        Defaults(DefaultBotProperties(**ALL_PROPS)),
+    )
+    assert got["suggested_post_parameters"]["link_preview_options"] == {"url": "u"}
+    assert json.loads(nested.to_json())["link_preview_options"] == {
+        "is_disabled": None,
+        "url": "u",
+    }
+
+
 def test_multipart_single_and_two_files():
     f0 = types3.BufferedInputFile(b"a", "a.txt")
     f1 = types3.BufferedInputFile(b"b", "b.txt")

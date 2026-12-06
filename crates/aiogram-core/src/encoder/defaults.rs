@@ -1,5 +1,5 @@
-//! The per-bot snapshot of `DefaultBotProperties` (05 §2.1, PD-20) and the bot defaults of the
-//! spike types' fields.
+//! The per-bot snapshot of `DefaultBotProperties` (05 §2.1, PD-20). The fields that take a bot
+//! default are listed per type in `Model::bot_defaults`.
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
@@ -56,24 +56,5 @@ impl Defaults {
         Ok(Self {
             values: values.into(),
         })
-    }
-}
-
-/// The bot defaults of the spike types' fields (`defaults.toml`): `(wire name, Default name)`.
-/// An absent field gets the bot value, as 3.x resolves the `Default(...)` its models hold.
-// ponytail: hand-written for the two spike types that have any; C-20 emits it from the overlay
-pub(crate) fn type_defaults(model: &str) -> &'static [(&'static str, &'static str)] {
-    match model {
-        "ReplyParameters" => &[
-            ("allow_sending_without_reply", "allow_sending_without_reply"),
-            ("quote_parse_mode", "parse_mode"),
-        ],
-        "LinkPreviewOptions" => &[
-            ("is_disabled", "link_preview_is_disabled"),
-            ("prefer_small_media", "link_preview_prefer_small_media"),
-            ("prefer_large_media", "link_preview_prefer_large_media"),
-            ("show_above_text", "link_preview_show_above_text"),
-        ],
-        _ => &[],
     }
 }

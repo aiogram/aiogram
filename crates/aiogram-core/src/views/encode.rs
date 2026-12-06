@@ -8,7 +8,9 @@
 //! - `datetime` → `round(dt.timestamp())` (naive = local time, half-even, as 3.x); a fractional
 //!   number in a date field rounds half-even; `timedelta` in a date field is a `TypeError`
 //!   (plan answer 8: method parameters are B-09's);
-//! - an explicit `Default(...)` is unset (plan answer 15);
+//! - an explicit `Default(...)` is unset (plan answer 15), and so is `None`, except on a field
+//!   with a bot default ([`Model::bot_defaults`]): there `None` is an explicit `null`, which
+//!   cancels the bot default (3.x keeps `None` apart from `Default(...)`);
 //! - extras must be JSON-shaped (`str` / `int` / `float` / `bool` / `None` / `list` / `dict`),
 //!   at most 128 levels deep (`ValueError`), else `TypeError` naming the key.
 
@@ -90,6 +92,10 @@ pub(crate) fn build<'py>(
         members.retain(|(k, _)| *k != slot);
         // the last of `from` / `from_user` wins, for the seed as for the bytes
         seeds.retain(|(seeded, _)| Some(*seeded) != id);
+        if value.is_none() && id.is_some_and(|id| model.bot_default(id).is_some()) {
+            members.push((slot, b"null".to_vec()));
+            continue;
+        }
         if value.is_none() || is_default(py, &value)? {
             continue;
         }
@@ -296,18 +302,20 @@ fn object(
             .map_err(|_| PyTypeError::new_err(format!("{label}: keys must be str")))?
             .to_str()?
             .to_owned();
-        if value.is_none() || is_default(dict.py(), &value)? {
+        let id = model.table.lookup(key.as_bytes());
+        let null = value.is_none() && id.is_some_and(|id| model.bot_default(id).is_some());
+        if !null && (value.is_none() || is_default(dict.py(), &value)?) {
             continue;
         }
         if !first {
             out.push(b',');
         }
         first = false;
-        let id = model.table.lookup(key.as_bytes());
         string::write_str(id.map_or(key.as_str(), |id| model.table.wire(id)), out);
         out.push(b':');
         let label = format!("{label}.{key}");
         match id {
+            Some(_) if null => out.extend_from_slice(b"null"),
             Some(id) => match (model.kind(id), model.kid(id)) {
                 (Some(Kind::Object | Kind::Array), Some(k)) => {
                     kid(k, &value, out, &label, &mut false, depth)?;

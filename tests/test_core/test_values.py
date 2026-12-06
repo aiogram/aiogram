@@ -381,6 +381,75 @@ def test_default_sentinels_are_unset():
     assert params.to_dict() == {"message_id": 1}
 
 
+# an explicit None on a field with a bot default is part of the value (3.x: it cancels the default)
+NULLABLE = [
+    (views.ReplyParameters, {"message_id": 1}, "allow_sending_without_reply"),
+    (views.ReplyParameters, {"message_id": 1}, "quote_parse_mode"),
+    (views.LinkPreviewOptions, {"url": "u"}, "is_disabled"),
+    (views.LinkPreviewOptions, {"url": "u"}, "prefer_small_media"),
+    (views.LinkPreviewOptions, {"url": "u"}, "prefer_large_media"),
+    (views.LinkPreviewOptions, {"url": "u"}, "show_above_text"),
+]
+
+
+@pytest.mark.parametrize(("cls", "base", "field"), NULLABLE)
+def test_an_explicit_none_on_a_defaulted_field_is_kept(cls, base, field):
+    null = cls(**base, **{field: None})
+    unset = cls(**base)
+    assert getattr(null, field) is None
+    assert null.to_dict() == {**base, field: None}
+    assert json.loads(null.to_json()) == {**base, field: None}
+    assert null.raw_json == null.to_json()
+    assert null != unset
+    assert hash(null) != hash(unset)
+    assert null == cls.from_dict({**base, field: None})
+    assert null == cls.from_json(json.dumps({field: None, **base}))
+    assert hash(null) == hash(cls.from_json(json.dumps({field: None, **base})))
+    assert f"{field}=None" in repr(null)
+    # pickle, copy and replace keep it; Default(...) unsets it again
+    assert pickle.loads(pickle.dumps(null)) == null
+    assert copy.copy(null) is null
+    assert copy.deepcopy(null) is null
+    assert null.replace(**base) == null
+    assert unset.replace(**{field: None}) == null
+    assert null.replace(**{field: Default("x")}) == unset
+
+
+def test_an_explicit_none_elsewhere_still_unsets():
+    params = views.ReplyParameters(message_id=1, quote_position=None, quote=None)
+    assert params == views.ReplyParameters(message_id=1)
+    assert params.to_json() == b'{"message_id":1}'
+    wire = views.ReplyParameters.from_json(b'{"message_id":1,"quote":null}')
+    assert wire == params
+    assert wire.to_json() == b'{"message_id":1}'
+    assert views.ReplyParameters(message_id=1, quote_parse_mode="HTML").replace(
+        quote_parse_mode=None
+    ).to_dict() == {"message_id": 1, "quote_parse_mode": None}
+
+
+def test_an_explicit_none_survives_re_mounting():
+    options = views.LinkPreviewOptions(url="u", is_disabled=None)
+    # a view passed to a constructor, a nested dict, and wire bytes: one canonical form
+    mounted = message(link_preview_options=options)
+    from_dict = message(link_preview_options={"url": "u", "is_disabled": None})
+    wire = views.Message.from_json(mounted.to_json())
+    for msg in (mounted, from_dict, wire):
+        assert msg.link_preview_options == options
+        assert msg.link_preview_options.to_dict() == {"is_disabled": None, "url": "u"}
+        assert json.loads(msg.to_json())["link_preview_options"] == {
+            "is_disabled": None,
+            "url": "u",
+        }
+    assert mounted == from_dict == wire
+    assert hash(mounted) == hash(wire)
+    assert mounted != message(link_preview_options=views.LinkPreviewOptions(url="u"))
+    assert pickle.loads(pickle.dumps(wire)).link_preview_options == options
+    # the child view of a parent re-mounted into a new parent
+    again = message(link_preview_options=wire.link_preview_options)
+    assert again == mounted
+    assert again.replace(link_preview_options=None).to_dict().get("link_preview_options") is None
+
+
 def test_reply_parameters_view():
     entity = views.MessageEntity(type="bold", offset=0, length=1)
     params = views.ReplyParameters(
