@@ -1,10 +1,11 @@
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
-from contextlib import AbstractAsyncContextManager, nullcontext
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, ClassVar, Final, Literal, overload
 
+from aiogram import loggers
 from aiogram.fsm.state import State
 
 StateType = str | State | None
@@ -312,3 +313,109 @@ class BaseEventIsolation(ABC):
     @abstractmethod
     async def close(self) -> None:
         pass
+
+
+ReleaseHook = Callable[[], Awaitable[None]]
+
+
+def _holds_nothing(isolation: BaseEventIsolation) -> bool:
+    """Whether the class that defines the isolation's ``lock`` locks nothing."""
+    for cls in type(isolation).__mro__:  # pragma: no branch  # BaseEventIsolation defines lock
+        if "lock" in cls.__dict__:
+            return bool(cls.__dict__.get("_holds_nothing", False))
+    return False  # pragma: no cover
+
+
+def _log_hook_error(error: Exception) -> None:
+    loggers.fsm.error("A release hook failed", exc_info=error)
+
+
+class IsolationScope:
+    """
+    The isolation scope of one update, available to handlers, middlewares and integrations
+    as :code:`isolation_scope` (:code:`data["isolation_scope"]`).
+
+    The FSM middleware creates one for every update, with an FSM key or without one. For an
+    update with a key it wraps the handle of the key's isolation lock.
+    """
+
+    __slots__ = ("_handle", "_hooks", "_isolation")
+
+    def __init__(self, isolation: BaseEventIsolation | None = None, handle: Any = None) -> None:
+        """
+        :param isolation: the isolation that holds the update's key, :code:`None` without a key
+        :param handle: what :code:`isolation.lock(key)` yielded
+        """
+        self._isolation = isolation
+        self._handle = handle
+        self._hooks: list[ReleaseHook] | None = None
+
+    def add_release_hook(self, hook: ReleaseHook) -> None:
+        """
+        Run :code:`await hook()` when the update ends, before its isolation lock is released
+        (the next update of the key waits for it). Hooks run last in, first out. One that
+        raises is logged on the :code:`aiogram.fsm` logger and neither stops the others nor
+        keeps the lock; a :class:`BaseException` (a cancellation) is re-raised after the other
+        hooks ran. Temporary releases by :meth:`release_isolation` do not run hooks. A
+        handler cancelled while :meth:`release_isolation` takes the lock back ends without
+        it, and its hooks then run without the lock.
+
+        Until the error model of 4.0 lands, hooks run before the :code:`errors` handlers.
+        """
+        if self._hooks is None:
+            self._hooks = []
+        self._hooks.append(hook)
+
+    async def run_release_hooks(
+        self, reporter: Callable[[Exception], None] = _log_hook_error
+    ) -> None:
+        """
+        Run and forget the registered hooks, last in first out (the dispatcher calls it).
+
+        :param reporter: called with the exception of each hook that raises
+        """
+        hooks, self._hooks = self._hooks, None
+        interrupted: BaseException | None = None
+        for hook in reversed(hooks or ()):
+            try:
+                await hook()
+            except Exception as error:  # noqa: BLE001  # reported, the next hook still runs
+                reporter(error)
+            except GeneratorExit:  # the coroutine is being closed: it must not await again
+                raise
+            except BaseException as error:  # a cancellation: finish the cleanup, then raise
+                if interrupted is None:
+                    interrupted = error
+        if interrupted is not None:
+            raise interrupted
+
+    @asynccontextmanager
+    async def release_isolation(self) -> AsyncIterator[None]:
+        """
+        Release the update's isolation lock for the block and take it back after it (behind
+        the updates that queued meanwhile), so the handler can wait for a later update of its
+        own FSM key. The state may change while the lock is released: read it again
+        afterwards (:code:`await state.get_state()`).
+
+        A no-op for an update without an FSM key and for
+        :class:`~aiogram.fsm.storage.memory.DisabledEventIsolation`. Raises
+        :class:`NotImplementedError` for an isolation whose lock cannot be released, and
+        :class:`RuntimeError` when this scope does not hold the lock (a nested block, or a
+        scope used after its update ended). If the task is cancelled while it takes the lock
+        back, it ends without the lock.
+        """
+        handle, isolation = self._handle, self._isolation
+        if isolation is None or _holds_nothing(isolation):
+            yield
+            return
+        if not hasattr(handle, "_reacquire"):
+            msg = f"{type(isolation).__name__} does not support release_isolation()"
+            raise NotImplementedError(msg)
+        if not handle.held:
+            msg = "release_isolation(): this update does not hold its isolation lock"
+            raise RuntimeError(msg)
+        await handle._release()
+        try:
+            yield
+        finally:
+            await handle._reacquire()

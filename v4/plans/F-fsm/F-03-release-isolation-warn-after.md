@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | F — FSM & scenes |
 | Target branch | `dev-4.x` |
 | Depends on | [F-02](F-02-isolation-lock-table-default-on.md), [A-11](../A-contracts/A-11-migration-registry.md), [H-01](../H-testing-observability/H-01-logger-hierarchy.md) |

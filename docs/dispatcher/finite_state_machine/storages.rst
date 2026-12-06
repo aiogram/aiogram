@@ -19,6 +19,10 @@ Event isolation in one process
 
 .. autoclass:: aiogram.fsm.storage.memory.DisabledEventIsolation
 
+.. autoclass:: aiogram.fsm.storage.base.IsolationScope
+    :members: add_release_hook, release_isolation, run_release_hooks
+    :member-order: bysource
+
 RedisStorage
 ------------
 
@@ -48,6 +52,10 @@ The lock of :class:`RedisEventIsolation` is a redis-py lock with :code:`timeout=
 (:code:`DEFAULT_REDIS_LOCK_KWARGS`): a handler that holds the lock for longer than 60 seconds
 loses it, and the next update of the same key can run alongside. Pass
 :code:`lock_kwargs` to :meth:`RedisStorage.create_isolation` to change it.
+Both isolations log a WARNING on the :code:`aiogram.fsm` logger when a key is held longer than
+:code:`warn_after` seconds (30 by default; :code:`storage.create_isolation(warn_after=None)`
+disables it). After :code:`state.release_isolation()` the Redis lock is taken back when redis-py
+next succeeds, not in arrival order.
 
 **Scenes** keep their history under a separate destiny, so a storage used with scenes needs
 :code:`DefaultKeyBuilder(with_destiny=True)`.
