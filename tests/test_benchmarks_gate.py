@@ -382,7 +382,7 @@ def test_rss_estimator_reads_a_known_allocation():
     side = local("aiogram3")
     try:
         side.call("prepare", case="memory.selfcheck.bytes-100mb", variant={})
-        per_object_bytes = side.call("sample")
+        per_object_bytes = gate.selfcheck_reading(lambda: side.call("sample"))
         extra = side.call("finish")
     finally:
         side.close()

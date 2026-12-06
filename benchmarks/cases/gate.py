@@ -216,6 +216,18 @@ for _workload in SPEC["workload"]:
     register(_workload)
 
 SELFCHECK_BYTES = 100 << 20
+SELFCHECK_PAIRS = 3
+
+
+def selfcheck_reading(sample: Callable[[], float]) -> float:
+    """Median of ``SELFCHECK_PAIRS`` fresh empty/full pairs: the estimator's reading of 100 MB.
+
+    Each pair is two fresh interpreters, and the empty one's residual heap after import is not
+    fixed: on a CI ubuntu 3.11 runner a pair read +11 MB (10.6%, `shared` equal to 0.4 MB, so
+    anonymous memory) twice in a week, while 340 pairs in an idle and a CPU-loaded Linux 3.11
+    container stayed within +-0.3 MB. The median of three drops one such pair; the 5% bound stays.
+    """
+    return sorted(sample() for _ in range(SELFCHECK_PAIRS))[SELFCHECK_PAIRS // 2]
 
 
 @REGISTRY.case("memory.selfcheck.bytes-100mb", kind="rss", n=1, prime=False)
