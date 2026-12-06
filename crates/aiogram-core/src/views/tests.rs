@@ -25,6 +25,43 @@ fn a_losing_publish_returns_the_winner() {
 }
 
 #[test]
+fn racing_publishes_share_one_value_and_free_the_losers() {
+    // B-11 (R03): every thread publishes its own object into one slot; all get the winner's,
+    // and each loser's object is back to the one reference its thread holds
+    use std::sync::{Arc, Barrier};
+
+    const THREADS: usize = 16;
+    Python::initialize();
+    let slot = Arc::new(PySlot::new(None));
+    let barrier = Arc::new(Barrier::new(THREADS));
+    let results: Vec<(usize, usize, isize)> = (0..THREADS)
+        .map(|_| {
+            let (slot, barrier) = (Arc::clone(&slot), Arc::clone(&barrier));
+            std::thread::spawn(move || {
+                barrier.wait(); // outside `attach`: a GIL build would deadlock on it
+                Python::attach(|py| {
+                    let mine = pyo3::types::PyList::empty(py).into_any();
+                    let got = slot.publish(mine.clone()).as_ptr() as usize;
+                    (mine.as_ptr() as usize, got, mine.get_refcnt())
+                })
+            })
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|handle| handle.join().unwrap())
+        .collect();
+    let winner = results[0].1;
+    assert!(results.iter().all(|&(_, got, _)| got == winner));
+    let winners = results.iter().filter(|&&(mine, _, _)| mine == winner).count();
+    assert_eq!(winners, 1);
+    for &(mine, _, refs) in &results {
+        // `mine` plus the slot's reference for the winner; a leaked loser would show 2
+        assert_eq!(refs, if mine == winner { 2 } else { 1 });
+    }
+    slot.clear();
+}
+
+#[test]
 fn cached_mask_marks_non_scalar_fields() {
     // User: first_name, last_name, username (ids 2..=4); MessageEntity: url, user, language,
     // custom_emoji_id, date_time_format (3, 4, 5, 6, 8)
