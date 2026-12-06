@@ -402,3 +402,16 @@ class TestCodexRound:
         form = await state.get_data(Form)
         assert form == Form(qty=2)
         assert form.model_extra == {}
+
+    async def test_pydantic_computed_fields_not_stored(self, state: FSMContext):
+        class Form(pydantic.BaseModel):
+            qty: int = 0
+
+            @pydantic.computed_field  # type: ignore[prop-decorator]
+            @property
+            def double(self) -> int:
+                return self.qty * 2
+
+        await state.set_data(Form(qty=2))
+        assert await state.get_data() == {"qty": 2}
+        assert (await state.get_data(Form)).double == 4

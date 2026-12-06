@@ -33,10 +33,10 @@ class PydanticAdapter:
     Stored keys are the serialization aliases (``model_dump(by_alias=True)``); a field loaded
     from another key (a different ``validation_alias``, an ``AliasPath``) is a ``TypeError``,
     because its value would not come back. JSON-mode loads go through ``model_validate_json``,
-    so strict models accept the JSON forms they wrote; dumps use ``round_trip=True``, so a
-    ``Json[T]`` field is stored as the JSON string it loads from. ``extra="forbid"`` and
-    ``extra="allow"`` models ignore the other keys stored with them: an ``allow`` model's extras
-    are written, but not read back.
+    so strict models accept the JSON forms they wrote. Dumps use ``round_trip=True``: a
+    ``Json[T]`` field is stored as the JSON string it loads from, and computed fields are not
+    stored. ``extra="forbid"`` and ``extra="allow"`` models ignore the other keys stored with
+    them: an ``allow`` model's extras are written, but not read back.
     """
 
     def supports(self, tp: type) -> bool:
