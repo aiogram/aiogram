@@ -135,6 +135,9 @@ test = [
     "aresponses==3.0.0",
     "pytz>=2026,<2027",
     "pycryptodomex==3.23.0",
+    "pydantic>=2.8.0",
+    "attrs>=22.2.0",
+    "msgspec>=0.20.0",
 ]
 
 [project.scripts]

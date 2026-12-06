@@ -232,7 +232,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [F-07](F-fsm/F-07-mongo-remove-motor-key-validation.md) | Mongo: remove motor `MongoStorage`; `PyMongoStorage` key validation, batching, single-loop | `done` | no | M | A-11, F-05 |
 | [F-08](F-fsm/F-08-shared-converter-core.md) | Shared converter core (FSMData + CallbackData) | `done` | no | L | A-01 |
 | [F-09](F-fsm/F-09-fsmdata-typed-fsmcontext.md) | `FSMData` and the typed `FSMContext` API (typed patches, adapters protocol) | `done` | no | L | F-08 |
-| [F-10](F-fsm/F-10-pydantic-attrs-msgspec-adapters.md) | Optional `PydanticAdapter`, `AttrsAdapter`, `MsgspecAdapter` | `todo` | no | M | F-09 |
+| [F-10](F-fsm/F-10-pydantic-attrs-msgspec-adapters.md) | Optional `PydanticAdapter`, `AttrsAdapter`, `MsgspecAdapter` | `done` | no | M | F-09 |
 | [F-11](F-fsm/F-11-callbackdata-without-pydantic.md) | `CallbackData` without pydantic (D14) | `todo` | yes * | M | A-11, B-13, F-08 |
 | [F-12](F-fsm/F-12-aiogram-types-in-fsmdata.md) | aiogram types inside FSM data; opt-in core JSON codec for storages | `todo` | yes * | S | B-06, B-13, D-07, F-09 |
 | [F-13](F-fsm/F-13-scenes-d33.md) | Scenes (D33): batched history, copy-on-write, action warning, registry snapshot hook | `todo` | no | M | E-03, F-01, F-03, F-05, F-06, F-07 |
