@@ -26,14 +26,14 @@ TOLERANCE = 0.05  # the B-02 self-check: 100 MB reads 100 MB +- 5%
 
 def selfcheck(out: Any) -> bool:
     """The memory estimators on known allocations (B-02 acceptance): RSS and ``_alloc_stats``."""
-    from benchmarks.cases.gate import SELFCHECK_BYTES
+    from benchmarks.cases.gate import SELFCHECK_BYTES, selfcheck_reading
     from benchmarks.runner import LocalSide
 
     side = LocalSide()
     try:
         side.call("init", settings=asdict(Settings()))
         side.call("prepare", case="memory.selfcheck.bytes-100mb", variant={})
-        rss = side.call("sample")
+        rss = selfcheck_reading(lambda: side.call("sample"))
         side.call("finish")
     finally:
         side.close()
