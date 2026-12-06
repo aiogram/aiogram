@@ -9,6 +9,8 @@ aiogram does not depend on these libraries (D14): importing this package imports
 Each adapter lives in a module named after its library (``adapters.pydantic``, ``adapters.attrs``,
 ``adapters.msgspec``), which imports the library and raises ``ImportError`` with an install hint
 when it is missing; the package loads that module on the first access to the adapter's name.
+``from aiogram.fsm.data.adapters import *`` therefore needs all three libraries: import the
+adapters by name.
 
 What a typed patch writes (``update_data(form)``, D115) differs per library, because each one
 records "explicitly set" differently:
