@@ -195,95 +195,11 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 
 ## Benchmark corpus (`benchmarks/corpus/`)
 
-- Pinned inputs for benchmarks and differential oracles; schema in `benchmarks/corpus/README.md`. `benchmarks/` is dev tooling, excluded from the sdist and wheel.
-- Append-only: never edit a pinned file, add a new id. Every file needs a `MANIFEST.toml` entry with its sha256; `tests/test_corpus_manifest.py` enforces this and rejects anything matching a bot-token pattern. Corpus files are `-text` in `.gitattributes` so Windows checkouts keep the hashed bytes; keep new corpus paths under that rule rather than normalising line endings in the hash.
-- `on_3x` records whether current 3.x decodes each update/response input. A change that makes 3.x accept or reject one (e.g. a forward-compat fallback) updates that field in the same PR.
-- A corpus input that a 4.x plan needs is still authored on `dev-3.x` (PD-12). Land it there, then add the same
-  `MANIFEST.toml` entry on the 4.x branch at the same position, byte for byte (B-00). The next sync then merges
-  without a conflict.
-- The B gate spec `benchmarks/b_gate/gate.toml` (B-00) is frozen: a threshold or workload changes only through a
-  decision recorded before a re-run. `tests/test_core/test_gate_spec.py` pins each input's sha256 and decodes every
-  gated update/response fixture with the 3.x models, which must stay within its `[types]` list.
-- Real traces: record with `benchmarks/record/recorder.py` into the gitignored `benchmarks/record/raw/`, commit only the output of `benchmarks/record/redact.py`, after a manual review.
-- Harness (A-05): `uv run python -m benchmarks run|compare|report`; the method, the CLI and how to read `compare` are
-  in `benchmarks/README.md`. Cases are keyed by corpus ids and reach aiogram only through
-  `benchmarks/adapters/aiogram3.py`. `compare` caches exported trees and venvs per sha in the gitignored `.benchmarks/`
-  (delete it to rebuild), and `make bench` runs every case (about 10 minutes).
-- B gate side (B-02): `benchmarks/cases/gate.py` registers one case per `gate.toml` workload, which calls only the
-  adapter's `GATE` hooks. A spike plan registers a native workload by adding its hook to `adapters/aiogram4.py`
-  `GATE`; never let a 3.x function stand in there, since an absent hook is what reports `missing`. `adapters.load()`
-  picks `aiogram4` by `find_spec("aiogram._core")`, because dev-4.x still reports a 3.x `__version__`.
-- `make bench` builds with the `alloc-stats` cargo feature (a counting `#[global_allocator]`, `_core._alloc_stats()`),
-  and a plain `uv run` afterwards rebuilds the extension without it: use `uv run --no-sync`. The feature replaces the
-  test-only allocator of `decode/tests/alloc.rs` (two global allocators can't coexist), so run
-  `cargo test -p aiogram-core --features alloc-stats` too after touching either.
-- RSS self-checks retain written bytes (`b"x" * n`): zero pages are not resident and read 0. On macOS, uv's
-  CPython 3.15 keeps a freed 100 MB block in `phys_footprint` (Homebrew's 3.14 releases it), so a probe that
-  allocates and frees a large block before the measured one reads near 0.
-  Below pydantic 2.11 `import aiogram` alone is ~500 MB RSS, and two fresh children differ by ±6.5 MB: the
-  self-check test skips there (lowest-direct-deps CI job).
-- The bench builds every `routing/*.toml` topology, and its adapter knows only `command`, `text_eq` and `pass`. A
-  topology using any other kind (all the A-10 oracle scenarios) carries `bench = false`;
-  `tests/test_differential_routing.py` enforces both sides. The PR CI does not run the bench, so a missed key only
-  shows in the weekly Benchmarks run.
+- Moved to `benchmarks/AGENTS.md`: pinned corpus rules, `on_3x`, the B gate spec, real traces, the harness, `make bench` and RSS checks, the bench topology rule. Read it before touching `benchmarks/`.
 
 ## Differential harness (`differential/`)
 
-- `uv run python -m differential run --kind <smoke|model|request|routing> --left <side> --right <side> [--poison right]` compares two aiogram installs case by case; concepts, manifest schema and how to add an approved difference are in `differential/README.md`. Dev tooling: excluded from the sdist, never imported by `aiogram`.
-- A new top-level dev directory is linted only if it is added to the Makefile `lint` paths and the pre-commit ruff `files` regex, and shipped unless it is in the hatch sdist `exclude`; `differential/` is in all three.
-- Side scripts (`differential/sides/<adapter>/<kind>.py`) run under `python -I` in their own venv: stdlib + aiogram (and its runtime dependencies, such as pydantic) only, `differential/trace.py` (and `wire.py`, its sibling) loaded by path. Do not import other repository code from them.
-- Side venvs live in the gitignored `.differential/`; `pypi:`/`git:` venvs are reused, so delete it to pick up a new release.
-- `differential/sides/aiogram3/` is the 3.x reference and keeps 3.x APIs that 4.x deprecates: where the side uses
-  one, silence that one warning at the call (`warnings.catch_warnings()`) and add a commented `type: ignore` rather
-  than port the side; `tests/test_differential_*.py` run it in-process against this checkout (D-06, AG4062).
-- A manifest entry without `when` is active in 3.x-vs-3.x runs too; list it in `THREE_X_ENTRIES` of `tests/test_differential_framework.py`, which otherwise requires `when = "aiogram4"`.
-- A probe compared against `pypi:aiogram<4` must not record every optional field (`model_dump()` / `model_dump_json()`
-  with their `None`s): after a Bot API bump the tree has fields the release lacks, and the weekly run fails until the
-  next release. Record `exclude_unset` / `exclude_none` dumps, or strip the nulls. A new corpus input of kind `update`
-  needs an access list in `differential/manifests/model.access.toml` (`tests/test_differential_model.py`).
-- A comparator decides on what the left side (the 3.x reference) records in `meta`, never on "what the right side
-  did". The routing side puts its reference facts there (surviving candidates, raise paths, same-case
-  registrations), and that is how its comparators stay narrow. A record matches one manifest entry, so a difference
-  that holds everywhere (D12, D34, D111) is applied inside every comparator of the kind, not by a second entry.
-- A concurrent routing case (`group`) must not depend on thread timing: a sync filter hops to `asyncio.to_thread`,
-  so use `command` (async) filters there.
-- A dev-4.x tree still reports a 3.x `__version__`, so both sides get the `aiogram3` adapter and the
-  `when = "aiogram4"` entries stay inert. The routing kind therefore runs only for dev-3.x (E-01 already
-  removed the D12 keys), and `tests/test_differential_routing.py` skips the checks that need a 3.x record there.
-  With the compiled dispatch table (E-02, `aiogram/dispatcher/table.py`) a router or handler registered while an
-  update runs applies from the next update (D114), so the late-registration checks there key on `COMPILED`, not on
-  `ON_4X`. Run the routing kind on dev-4.x by hand with `--adapter-right aiogram4` to activate the 4.0 entries;
-  only the D48 entries still mismatch there (24, the `routing.errors.*` cases) until E-11 lands.
-- Sync filters on dev-4.x (E-07): `compile_table` turns each `FilterObject` into a `Step` (`dispatcher/table.py`), choosing
-  inline or thread from `Dispatcher.sync_filters` and the `inline()` / `blocking()` marker (`aiogram/filters/execution.py`).
-  Only filters registered on a handler or observer are compiled: a sync filter nested in `and_f` / `or_f` / `invert_f`
-  still goes through `FilterObject.call` (a thread unless marked `inline()`). The D36 overwrite warning dedupes on the
-  `FilterObject` (`warned_keys`), not on the `Step`, because every recompile builds new `Step`s.
-- Routing snapshot (E-03, `aiogram/dispatcher/snapshot.py`): `feed_update` reuses the `DispatchTable` cached in
-  `dp._snapshot` until the process-wide topology epoch moves. A new routing-relevant mutable attribute on a router or
-  dispatcher is an `EpochList` / `EpochDict` or calls `touch(owner)` after it changes, or the cache goes stale
-  silently; add it to `mutations()` in `tests/test_dispatcher/test_snapshot.py`. A test that builds a
-  `SnapshotHolder` closes it (the `holders` fixture), or later mutations in the same process warn.
-  Another plan's per-snapshot data goes through `register_snapshot_capture(name, fn(dp, table))` (`captures[name]`).
-- Dispatch on dev-4.x: a router's outer middlewares for an event type run only if its subtree has a handler for that
-  type (D111): a test that puts an outer middleware on a router also registers a handler there.
-- Router graph on dev-4.x (E-04): a router may have several parents, so code that walks up the tree reads the
-  compiled path (`RouterFrame.parent`), never `parent_router` / `chain_head`, which raise for a shared router.
-  `data["handler"]` is a per-path copy of the registered `HandlerObject` (router flags merged): compare
-  `.callback`, not identity; tests that read flags off `observer.handlers[...]` see only the handler's own.
-  Child-to-parent links are weak, because a module-level router meets a fresh `Dispatcher` per test: a new
-  back-reference from a shared object to its owner needs a leak test (`weakref` + `gc.collect()`).
-- Router middlewares (E-06) take one `MiddlewareContext` (`async def m(ctx)`, `await ctx.next()`); a test calls one
-  directly as `await m(MiddlewareContext(event, data, terminal))`. A 3.x `(handler, event, data)` middleware still
-  runs, through an adapter, but warns AG4072 at registration, which fails under `filterwarnings = error`: write test
-  middlewares on the protocol. Anchors (`before=` / `after=`) resolve in `compile_table` and in
-  `Dispatcher.emit_startup`; the resolver (`aiogram/utils/_middleware_order.py`) is shared with the session manager
-  and stays stdlib-only.
-- Flag specs (E-10): the `@flag_spec` registry (`aiogram.dispatcher.flags._SPECS`) is process-wide and starts validating
-  `flags.<name>(...)` everywhere once a name is registered, so a test that defines a spec restores the registry in a
-  fixture (`tests/test_flags/test_spec.py`) and avoids names other tests use as plain flags.
-- `Dispatcher(**kwargs)` becomes `workflow_data`, so a new named `Dispatcher` parameter changes what an existing
-  keyword meant (`flags=`, E-04): it needs a migration-registry entry.
+- Moved to `differential/AGENTS.md`: harness commands, side scripts, manifests and comparators, routing-kind notes. Read it before touching `differential/`.
 
 ## 4.0 planning tree (`v4/`)
 
@@ -353,115 +269,7 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   `aiogram.types`; list it in `PUBLIC_HOMES` in `test_build.py`). Nothing else: `test_build.py` derives the
   submodule list from the stub files and imports each in a fresh process. Consumers import names directly
   (`from aiogram._core.<name> import X`); the root holds no flat aliases.
-- Converter core (PD-36, F-08 plan-10): `aiogram/utils/converters.py` is the public, stdlib-only declaration API
-  (`field`, `Key`, `Discriminator`, `Converter`, ready-made converters, `ConversionError`); `aiogram/utils/_converters.py`
-  resolves annotations and holds `ModelBase`; `crates/aiogram-core/src/conv/` does every conversion. `import aiogram`
-  must not import `_converters` (it loads `_core`); `tests/test_core/test_build.py` checks it.
-  - The Python -> Rust interface is the typed constructors in `conv/ir.rs` (`Kind`, `Field`, `KindCell`) and
-    `ModelCore`, declared in `aiogram/_core/conv.pyi`. Rust never reads resolver attributes by name. A new kind needs a
-    constructor (and its stub), a `Data` variant, and its arm in `json/load.rs`, `json/parse.rs`, `json/dump.rs`,
-    `json/write.rs`, `check.rs` and `flat/` (or a "no flat form" there).
-  - Errors stay Rust `Line`s until `errors::materialize` builds one `ConversionError`; message text and locs are
-    checked by the contract suite (`tests/test_utils/test_converters.py`), so change both together.
-  - `conv/native/` is pure Rust, tested against CPython-generated vectors; keep it free of the Python API.
-  - Rebuild before testing a crate change (`make dev`, then `uv run --no-sync pytest`): a stale `_core.*.so` makes
-    tests fail, crash or pass for the wrong reason.
-  - A build outside the worktree (a scratch copy, an older commit from `git archive`) goes through
-    `maturin build -i <python>` and the wheel's `_core*.so`: a plain `cargo build` cdylib segfaults at import.
-  - The JSON `load` is strict: it rejects a `datetime`, `Decimal` or model *object* where it expects the JSON
-    form. Typed FSM data (F-09, `aiogram/fsm/data/`) therefore has two adapter modes: `"json"` and `"python"`
-    (MemoryStorage, `BaseStorage.stores_objects`: values kept as objects; a read turns them into the JSON
-    form with `dump_fields` and runs the JSON `load`, so `init=False` / `__post_init__` behave as on
-    Redis). A new adapter or storage implements both; the storage parity tests are in
-    `tests/test_fsm/test_data.py` (dict-backed Redis / Mongo fakes). `aiogram/fsm/context.py` imports
-    `aiogram.fsm.data` only inside methods: it is on the `import aiogram` path.
-- Decode core of the Telegram types (B-03): `crates/aiogram-core/src/decode/`, pure Rust with no Python surface.
-  `decode/tests/types.rs` holds hand-written types in the shape B-04 writes and C-18 emits. The corpus tests read
-  `benchmarks/corpus/wire/<id>.json` from disk. jiter checks `\u` escapes even in skipped values (`known_skip`), so a
-  lone surrogate anywhere in the input is a decode error, not only in decoded strings.
-- B-14 on top of it:
-  - unions (`decode/union.rs`), the depth guard in `Decode::decode` (128 objects, stacker re-entry), the
-    `Unknown…` hook (`Cursor::report`, `decode/seen.rs`) and the envelope / `getUpdates` entry points
-    (`decode/envelope.rs`);
-  - jiter's `known_skip` also stops at 200 nested levels relative to where it starts. A failure path that must find
-    a value's end after jiter failed (a batch element, an absorbed union member) uses `decode/scan.rs`, which checks
-    only strings and bracket balance;
-  - a `\uXXXX` escape typed into an agent's tool call can arrive decoded in the written file: build such test
-    input at runtime (`format!("{}u0075", '\\')`) and grep the file afterwards.
-- Spike types (B-04): `crates/aiogram-core/src/generated/{types,unions,enums}/`, hand-written in the shape C-18 /
-  C-19 emit (PD-30), so a change there is a change to C-18's golden reference.
-  - Files hold only data and trait impls, and `decode/tests/spike.rs` greps them for any other `fn` or an inherent
-    `impl`. A helper goes into `*_ext.rs` (B-10), a class-independent one into `decode/`.
-  - Out-of-set fields are `Kind::Opaque` raw ranges. Wide types (`Message`, `Update`) keep their non-hot fields in a
-    cold vec sorted by id: read them with `cold_get(&m.cold, message_field::X)`. `Update` keeps every update type
-    there, so `decode::event` (the first entry, else the first unknown key) is `event_type` / `event`.
-  - Every table is in `generated::TABLES`. A new type is added there, or the reserved-name (D109) and table checks
-    skip it.
-- Python views (B-05): `crates/aiogram-core/src/views/`, hand-written (not a C-18 golden).
-  - A view is `View<T>`: a `Node<T>` (the document's `Arc<Doc>` plus a pointer into its immutable tree), the bot and
-    a sparse cache of `PySlot`s (`AtomicPtr`, compare-and-set publish). A slot exists per set bit of
-    `present & CACHED`, so a getter's field id must be its table id. `tests/test_core/test_views.py` reads every
-    getter of a kitchen-sink update and compares each with the 3.x pydantic model, which catches a wrong id.
-  - `views/types/message.rs` (123 getters) was written once by a script over the `MESSAGE` table and is
-    maintained by hand now. Don't put a macro call inside a `#[pymethods]` block: pyo3 reads the block before
-    the macro expands, so the getters it would produce are missing.
-  - pyo3 0.30 facts measured there: `__getattr__` costs every attribute hit about 3.5 ns (it replaces
-    `tp_getattro`); `freelist` reuses an object without `PyObject_GC_Track`, so a GC class must not use it (a
-    cycle through a reused view leaks; `test_build.py` rejects `freelist` in the crate); `gc.get_referents(obj)` lists the heap type first.
-  - Calling `tp_clear` from a test goes through `ctypes.PYFUNCTYPE`: `CFUNCTYPE` releases the GIL, and the clear
-    then segfaults.
-- Value semantics (B-06): every view `extends` the zero-size `TelegramObject` (`views/model.rs`), which holds
-  `to_json` / `to_dict` / `from_*` / `replace` / `==` / `hash` / `repr` / pickle once. A class finds its vtable
-  (`Model`: table + child graph `kids` + `consts`) through the `_aiogram_model` capsule. A new view class goes
-  through `view!` (model, `kids`, `consts`, `sig`) and into `types::MODELS`, or `_load` cannot unpickle it.
-  - Constructor, `from_dict` and `replace` write canonical JSON (`views/encode.rs` → `views/canon.rs`) and
-    decode it with the B-03 decoder: a validation rule belongs in the decoder, not in the encoder.
-  - `None` unsets a field, except on a field listed in `bot_defaults` of `view!` (`Model::bot_defaults`): there it
-    is a `null` member, kept by the canonical walk, so it shows in `to_json` / `==` / `hash` and cancels the bot
-    default in the encoder, as in 3.x; `Default(...)` unsets it. A type that gains a bot default gets the list entry.
-  - `text_signature` literals (`...` for a `Default(...)` default, `**extras`) and the stub `__new__` lines were
-    generated once from the tables and are maintained by hand; `make stubtest` compares the two.
-  - The classes claim `aiogram.types` (PD-03), where 3.x pydantic classes still live, so pickling a class by
-    reference fails: `__reduce__` goes through `aiogram._core.views._load` until C-18 / I-17 wire them.
-- Bound views (B-07, D103): `TelegramObject.as_(bot)` builds a new view through the `Model.rebind` vtable entry
-  (`ViewClass::rebind`, hand-written for `Update`): same `Node`, empty cache, the new bot; the object itself when
-  `bot is obj.bot`. A path that builds an instance of a view class (B-08's subclass instantiation) covers `rebind`
-  too, or `as_` drops the class. The R02 gate test name is pinned in `gate.toml`.
-- Subclassing (B-08): every view class is `subclass`; a Bot API base is a zero-size pyclass between
-  `TelegramObject` and the type (`extends = <base>` in `view!`, `impl Parent`), a secondary base an ABC that
-  `register`s the type (D83). Every object goes through `model::instantiate`, the one `unsafe` call of pyo3's
-  `tp_new_impl` (a Python subclass without its `__new__` / `__init__`): never `Bound::new` a view directly, or
-  `_core.registry` and the subclass of `from_json` / `replace` / pickle / copy are skipped.
-  - The registry is process-wide (one `AtomicPtr` slot per `Model`): a test that registers restores it with
-    `register(cls, cls)` in a fixture (`tests/test_core/test_registry.py`), a bench case with `ctx.on_close`.
-  - A subclassable pyclass needs `@disjoint_base` in the stub instead of `@final`, or stubtest fails.
-- Type helpers (D11, B-10): `views/types/<type>_ext.rs`, one `#[pymethods] impl Py<Type>` block each
-  (pyo3 `multiple-pymethods`), with a sibling `<type>_ext.pyi` class stub whose body is copied verbatim into
-  `aiogram/_core/views.pyi` (`tests/test_core/test_views_ext.py` checks it; C-14 automates the merge). A helper
-  shared by several ext files goes into `views/` (`views/html.rs`), not into another `*_ext.rs`.
-  - pyo3 rejects a collision only by Rust name (E0592; `tests/ext_collision.rs` builds a `cfg(aiogram_ext_collision)`
-    probe). A renamed member (`#[getter(x)]`, `name = "x"`) compiles and silently replaces the generated one, so ext
-    files never rename, and `test_build.py` fails on a Python name defined twice for one class.
-  - `tests/test_packaging/test_wheel_typing.py` runs mypy on `tests/typing/test_views_ext.py` against the wheel
-    installed in a temp venv, outside the checkout (the dev `.venv` would resolve the checkout's stubs).
-  - The bench `materialise` hook reads every getset descriptor of a view: a new computed ext getter goes into
-    `DERIVED` in `benchmarks/adapters/aiogram4.py`, or it runs inside a frozen gate workload.
-- Methods and the encoder (B-09):
-  - a method is data, a `MethodTable` in `generated/methods/<method>.rs` plus one `method!` call;
-  - `crates/aiogram-core/src/methods/` validates the kwargs and builds the frozen pyclass;
-  - `crates/aiogram-core/src/encoder/` (`aiogram._core.encoder`) walks the result: `value.rs` is the shared writer,
-    `defaults.rs` holds the `Defaults` snapshot and the per-type nested `Default` table.
-
-  The rules that come with them:
-  - a new method class goes into `methods::data_of`, or `encode` rejects it;
-  - the `spike.rs` guard counts the files under `generated/`;
-  - the encoder holds no Rust lock while Python runs. The D99 "warned" set is the only lock, and it is released before
-    `warnings.warn`. `tests/test_core/test_encoder_reentry.py` hangs if a lock is held across the render call, so
-    run it with `-o faulthandler_timeout=30 -o faulthandler_exit_on_timeout=true` when you touch that path;
-  - D99 warns once per process for each `(method, name)`, recorded only after the warning was shown and the method
-    built (an `error` filter or a failed call warns again). A test that asserts the warning uses a unique keyword name.
-  - the 3x-09 JSON body exists only on the baseline tag. `tests/test_core/test_encoder_differential.py` keeps a copy
-    of the tag's `_build_json_body` as its oracle; its approved differences are in `APPROVED` (top-level keys).
+- Moved to `crates/aiogram-core/AGENTS.md`: converter core, decode core, spike types, Python views, value semantics, bound views, subclassing, type helpers, methods and the encoder. Read it before touching `crates/aiogram-core/` or `aiogram/utils/converters.py`.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.
@@ -474,41 +282,7 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 
 ## Butcher (`dev-4.x`)
 
-- The 4.x generator is the pure-Rust `crates/butcher` (no pyo3), run as `cargo xtask butcher <cmd>`; the Python
-  `.butcher/` flow above is 3.x only. `butcher/` holds its committed data: `snapshots/<api_version>/` (current API
-  version only, git history is the archive), `overlay/`, `ledger.toml`.
-- The IR (`crates/butcher/src/ir.rs`) is the contract of every C plan. It only grows by optional fields (`Option` /
-  `Vec`, omitted when empty; or a `bool` that defaults to and is omitted when `false`, as `Step.chain` and
-  `Header.preview`), so older snapshots still load; a rename or removal regenerates the committed
-  snapshots in the same PR. Files under `butcher/` are compared byte for byte (`.gitattributes` keeps them LF).
-- `sources/errors.rs` (C-05) turns `errors.json` into `ir.errors.json`. Its templates overlap (`entity %s` matches the longer
-  entity messages), so a lookup is the exact message first, then the matching template with the longest literal
-  (`literal_len`). The live check is `BUTCHER_LIVE=1 cargo test -p butcher errors_counts -- --ignored`; it pins the
-  message and template counts of the current file, so a routine Telegram addition fails it until the numbers are updated.
-- `sources/html.rs` (C-03) ports the legacy HTML parser; every rule id is listed in its module doc. Telegram edits the
-  live page between releases (wording that moves a return-type regex too), so the legacy parity test runs on the exact
-  page legacy parsed: a raw Web Archive copy (`web.archive.org/web/<timestamp>id_/<url>`) whose URL and sha256 are in
-  `tests/fixtures/html/legacy-10.5.json`. Fetch it with `cargo xtask butcher fetch --html <url>`, then
-  `BUTCHER_LIVE=1 cargo test -p butcher html_parity -- --ignored`. Mutation check: dropping any rule fails `--test html`.
-- `sources/openapi.rs` (C-04) reads `api.json` into `ir.openapi.json`; its module doc lists the mapping, the direction
-  roots and the facts it drops with a warning. The workspace `serde_json` has no `preserve_order` (`Value` sorts keys),
-  so the adapter parses into its own order-keeping `Node`: don't enable the feature, it would unify into
-  `aiogram-core`. `openapi_counts` pins its counts on a Web Archive copy of 10.4 (URL and sha256 in
-  `tests/openapi.rs`): `cargo xtask butcher fetch --openapi <url>`, then
-  `BUTCHER_LIVE=1 cargo test -p butcher openapi_counts -- --ignored`. A raw `id_` copy is served gzip-compressed:
-  plain `curl` needs `--compressed` to match the sha256.
-- `overlay/` (C-06): `Overlay::load` enforces the schema (`deny_unknown_fields`, no stray files), `Overlay::check` the
-  references into the IR. Completeness rules (every method has `idempotent`, ...) are `butcher check`'s (C-23), not the
-  loader's. Avoid `#[serde(untagged)]` in schemas loaded through `serde_path_to_error`: it replaces the inner
-  "unknown field" error with "did not match any variant" (the fill value has a hand-written `Deserialize` instead).
-- Fill-DSL (C-07, `src/dsl.rs`): `dsl::apply` resolves shortcut fills, guards and `events.toml` into `Ir.shortcuts` /
-  `Ir.events`; grammar and rules in `butcher/overlay/README.md`. Paths use Python names (`names.toml`), steps store
-  wire names. `tests/fixtures/dsl/` is the 3.x corpus (all 189 `aliases.yml` shortcuts); 3.x shared `ignore` anchors
-  list params some target methods lack, which C-06's check rejects, so a translator drops them.
-- `cargo test -p butcher <name>` filters by test name, not by file: `cargo test -p butcher overlay` skips most of
-  `tests/overlay.rs`. Run a test file with `--test <file>`.
-- A new workspace crate stays out of the sdist and the wheel: maturin rewrites the sdist's `members` to
-  `crates/aiogram-core` and its path dependencies. Check with `uv build` (sdist, then a wheel built from it).
+- Moved to `crates/butcher/AGENTS.md`: the 4.x generator, IR, sources, overlay and fill-DSL notes. Read it before touching `crates/butcher/` or `butcher/`.
 
 ## CLI (`aiogram/cli/`, `dev-4.x`)
 
