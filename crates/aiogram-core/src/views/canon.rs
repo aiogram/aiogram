@@ -4,8 +4,9 @@
 //!   extras sorted by key. Object keys inside opaque / extra values are sorted too.
 //! - No `null` member (array elements are kept), except on a field with a bot default
 //!   ([`Model::bot_defaults`]): there an explicit `null` is part of the value, as 3.x keeps an
-//!   explicit `None` apart from `Default(...)`. Duplicate keys: the last one wins, as the
-//!   decoder decides.
+//!   explicit `None` apart from `Default(...)`. [`request`] (the encoder's form) keeps such a
+//!   `null` on the top-level object only. Duplicate keys: the last one wins, as the decoder
+//!   decides.
 //! - Strings are re-escaped (`"`, `\`, controls; UTF-8 kept, so `\/` becomes `/`). Integers are
 //!   written in decimal; floats in an `F64` field (and every float in a generic value) as
 //!   `repr(float)`.
@@ -50,9 +51,10 @@ pub(crate) fn canonical(model: &Model, data: &[u8]) -> CResult<(Vec<u8>, Option<
     walk_typed(model, data, true)
 }
 
-/// Canonical bytes for a request body: an explicit `null` of a bot-default field is kept at the
-/// top level only (the encoder decides there), and dropped in nested objects, as 3.x
-/// `prepare_value` drops a `None` at every level.
+/// Canonical bytes for a request body: an explicit `null` member of a bot-default field is kept
+/// at the top level only (the encoder decides there), and dropped in nested objects, as 3.x
+/// `prepare_value` drops a `None` member. Object members only: a `null` array element is kept
+/// (3.x drops it from lists too; a pre-existing difference of the canonical walk).
 pub(crate) fn request(model: &Model, data: &[u8]) -> CResult<Vec<u8>> {
     walk_typed(model, data, false).map(|(bytes, _)| bytes)
 }

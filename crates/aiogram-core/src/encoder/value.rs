@@ -205,6 +205,8 @@ impl<'py> Writer<'_, 'py> {
         })?;
         let mut bytes = canonical(model, view)?;
         // a nested explicit `null` needs the request walk; a plain byte search rules it out
+        // ponytail: `null` inside a string costs a second walk too (same output); have
+        // `canonical()` report a kept nested null if that ever shows in a profile
         if bytes.windows(4).any(|w| w == b"null") {
             bytes = canon::request(model, &bytes).map_err(value_error)?.into();
         }

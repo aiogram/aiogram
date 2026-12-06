@@ -174,7 +174,9 @@ def test_an_explicit_none_without_bot_defaults_is_left_out():
 
 
 def test_an_explicit_none_in_a_view_nested_deeper_is_left_out():
-    # 3.x `prepare_value` drops None at every level; only the parameter's own view gets defaults
+    # 3.x `prepare_value` drops None at every level; only the parameter's own view gets defaults.
+    # No SendMessage parameter nests a bot-default type two levels deep, so a Message goes into
+    # the generic `suggested_post_parameters` (3.x would reject the type: no oracle here)
     nested = views.Message(
         message_id=1,
         date=0,
