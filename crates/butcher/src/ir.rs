@@ -16,7 +16,8 @@ use serde_json::{Number, Value};
 
 use crate::Error;
 
-/// Docs are the HTML fragment of the source; plain text and RST are derived at emit time.
+/// Docs as the source writes them: an HTML fragment from the page, CommonMark from the OpenAPI schema. Plain text and
+/// RST are derived at emit time.
 pub type Doc = String;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -176,6 +177,22 @@ pub struct Method {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub params: Vec<Param>,
     pub returns: Fact<TypeRef>,
+    /// The request body the schema declares; absent from the HTML and for a method without params.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<Body>,
+    /// Error responses: HTTP status (`"400"`) -> response component name (`"BadRequestInUpgradedGroup"`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub errors: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Body {
+    /// `"application/json"` or `"multipart/form-data"`.
+    pub media_type: String,
+    /// Multipart only: param -> content type of its part (`"caption_entities": "application/json"`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub encoding: BTreeMap<String, String>,
 }
 
 /// A method parameter: request-only by definition.
@@ -246,6 +263,9 @@ pub struct Union {
     pub doc: Doc,
     /// Member type names; the order is semantic.
     pub members: Fact<Vec<String>>,
+    /// Members that are not named types (`RichText`: `String`, `Array of RichText`); the source lists them after `members`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other: Vec<TypeRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discriminator: Option<Fact<Discriminator>>,
 }

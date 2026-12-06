@@ -677,6 +677,63 @@ fn a_union_field_must_have_one_type_on_every_member() {
     ), "{}", errors[0]);
 }
 
+/// `Union.other` (C-04, `RichText`): an unnamed member takes a value of its type, and a step into the union fails,
+/// because the unnamed member has no fields.
+#[test]
+fn a_mixed_union_takes_its_unnamed_members_and_has_no_fields_through_them() {
+    let mut ir = ir();
+    let union = ir
+        .unions
+        .iter_mut()
+        .find(|u| u.name == "MaybeInaccessibleMessage")
+        .unwrap();
+    union.other = vec![TypeRef::Prim(butcher::ir::Prim::String)];
+    let message = ir.types.iter_mut().find(|t| t.name == "Message").unwrap();
+    message.fields.push(
+        serde_json::from_value(serde_json::json!({
+            "name": "x_text",
+            "type": { "value": { "prim": "string" } },
+            "response": { "required": { "value": true } }
+        }))
+        .unwrap(),
+    );
+    let method = ir
+        .methods
+        .iter_mut()
+        .find(|m| m.name == "sendMessage")
+        .unwrap();
+    method.params.push(
+        serde_json::from_value(serde_json::json!({
+            "name": "p_maybe",
+            "type": { "value": { "ref": "MaybeInaccessibleMessage" } },
+            "required": { "value": true }
+        }))
+        .unwrap(),
+    );
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dsl/mixed-union");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("shortcuts")).unwrap();
+    let text = "[x]\nmethod = \"sendMessage\"\n[x.fill]\np_maybe = \"self.x_text\"\n";
+    std::fs::write(dir.join("shortcuts/Message.toml"), text).unwrap();
+    let overlay = Overlay::load(&dir).unwrap();
+    dsl::apply(&mut ir, &overlay, &helpers()).unwrap();
+    std::fs::remove_dir_all(dir.join("shortcuts")).unwrap();
+    std::fs::write(
+        dir.join("events.toml"),
+        "[callback_query]\nthread_id = \"self.message?.date\"\n",
+    )
+    .unwrap();
+    let overlay = Overlay::load(&dir).unwrap();
+    let errors = dsl::apply(&mut ir, &overlay, &helpers()).unwrap_err();
+    assert!(
+        errors[0].to_string().ends_with(
+            "column 15: `MaybeInaccessibleMessage` has members that are not IR types with fields: `string`"
+        ),
+        "{}",
+        errors[0]
+    );
+}
+
 #[test]
 fn a_step_into_a_type_missing_from_the_ir_is_rejected() {
     // an enum, or a type the IR does not hold: a `Ref` that is neither a type nor a union
@@ -759,7 +816,7 @@ fn a_union_member_missing_from_the_ir_is_an_error() {
     });
     assert!(
         errors[0].ends_with(
-            "column 15: `MaybeInaccessibleMessage` has members that are not types in the IR: `Nope`"
+            "column 15: `MaybeInaccessibleMessage` has members that are not IR types with fields: `Nope`"
         ),
         "{errors:?}"
     );

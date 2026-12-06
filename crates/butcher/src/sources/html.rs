@@ -604,6 +604,7 @@ fn build(
                 section: Some(e.section.clone()),
                 doc: e.doc.clone(),
                 members: heuristic(members, "subtypes.list"),
+                other: vec![],
                 discriminator: None,
             });
         } else {
@@ -718,6 +719,8 @@ fn method(
         doc: e.doc.clone(),
         params,
         returns,
+        body: None,
+        errors: BTreeMap::new(),
     })
 }
 

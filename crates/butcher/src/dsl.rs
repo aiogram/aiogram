@@ -447,12 +447,12 @@ impl<'a> Resolver<'a> {
             };
             let unknown: Vec<String> = members
                 .iter()
-                .filter_map(|m| m.err())
+                .filter_map(|m| m.as_ref().err())
                 .map(|m| format!("`{m}`"))
                 .collect();
             if !unknown.is_empty() {
                 let message = format!(
-                    "column {column}: `{owner}` has members that are not types in the IR: {}",
+                    "column {column}: `{owner}` has members that are not IR types with fields: {}",
                     unknown.join(", ")
                 );
                 self.fail(at, message);
@@ -530,8 +530,8 @@ impl<'a> Resolver<'a> {
     }
 
     /// The object types a value of `ty` can be: one type, or the members of a union (`Err` for a member name that
-    /// is not a type).
-    fn members(&self, ty: &TypeRef) -> Option<(&'a str, Vec<Result<&'a Type, &'a str>>)> {
+    /// is not a type, and for each of the union's `other` members, which have no fields).
+    fn members(&self, ty: &TypeRef) -> Option<(&'a str, Vec<Result<&'a Type, String>>)> {
         let ir = self.ir;
         let TypeRef::Ref(name) = ty else {
             return None;
@@ -544,7 +544,8 @@ impl<'a> Resolver<'a> {
             .members
             .value
             .iter()
-            .map(|m| ir.types.iter().find(|t| t.name == *m).ok_or(m.as_str()))
+            .map(|m| ir.types.iter().find(|t| t.name == *m).ok_or(m.clone()))
+            .chain(union.other.iter().map(|t| Err(show(t))))
             .collect();
         Some((&union.name, members))
     }
@@ -648,6 +649,15 @@ fn assignable(ir: &Ir, v: &TypeRef, p: &TypeRef) -> bool {
         (Union(vs), _) => vs.iter().all(|x| assignable(ir, x, p)),
         (_, Union(ps)) => ps.iter().any(|x| assignable(ir, v, x)),
         (P(a), P(b)) => (int(a) && int(b)) || (*a == Prim::True && *b == Prim::Bool),
+        // a mixed union (`RichText`) also takes its unnamed members (`string`)
+        (_, Ref(b))
+            if ir
+                .unions
+                .iter()
+                .any(|u| u.name == *b && u.other.iter().any(|x| assignable(ir, v, x))) =>
+        {
+            true
+        }
         (Ref(a), Ref(b)) => ir
             .unions
             .iter()
