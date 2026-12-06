@@ -110,7 +110,7 @@ requires-dist = [
     { name = "certifi", specifier = ">=2023.7.22" },
     { name = "cryptography", marker = "extra == 'signature'", specifier = ">=46.0.0" },
     { name = "furo", marker = "extra == 'docs'", specifier = "~=2024.8.6" },
-    { name = "magic-filter", specifier = ">=1.0.12,<1.1" },
+    { name = "magic-filter", specifier = ">=2.0" },
     { name = "markdown-include", marker = "extra == 'docs'", specifier = "~=0.8.1" },
     { name = "pydantic", specifier = ">=2.8.0,<2.15" },
     { name = "pygments", marker = "extra == 'docs'", specifier = ">=2.18,<2.21" },
@@ -1382,11 +1382,11 @@ wheels = [
 
 [[package]]
 name = "magic-filter"
-version = "1.0.12"
+version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e6/08/da7c2cc7398cc0376e8da599d6330a437c01d3eace2f2365f300e0f3f758/magic_filter-1.0.12.tar.gz", hash = "sha256:4751d0b579a5045d1dc250625c4c508c18c3def5ea6afaf3957cb4530d03f7f9", size = 11071, upload-time = "2023-10-01T12:33:19.006Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/09/e8/3be04479ed9e42eed3369ef4209a5a50fc6500d651178580fb64a3ac8552/magic_filter-2.0.0.tar.gz", hash = "sha256:6572a781875c7fdb2747e3cb8bac5b44508d8a459409b4b827b7910117693651", size = 18972, upload-time = "2026-12-06T16:53:25.311Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cc/75/f620449f0056eff0ec7c1b1e088f71068eb4e47a46eb54f6c065c6ad7675/magic_filter-1.0.12-py3-none-any.whl", hash = "sha256:e5929e544f310c2b1f154318db8c5cdf544dd658efa998172acd2e4ba0f6c6a6", size = 11335, upload-time = "2023-10-01T12:33:17.711Z" },
+    { url = "https://files.pythonhosted.org/packages/99/cc/f41c12727675b38dbeb3340f2a66195d69c413d634b6a65de8462cc79be3/magic_filter-2.0.0-py3-none-any.whl", hash = "sha256:cf4d5acbe351c8f8ba83294552cadc21cf942a9385ed2d2ff07081beeae6214a", size = 14162, upload-time = "2026-12-06T16:53:24.323Z" },
 ]
 
 [[package]]

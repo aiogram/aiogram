@@ -15,6 +15,9 @@ from aiogram.filters.execution import SyncFilterMode, _Marked
 
 CallbackType = Callable[..., Any]
 
+_PLAIN_RESULTS = (bool, dict, type(None))
+"""Filter result types that are never awaitable: checked without ``inspect.isawaitable`` (D122)."""
+
 _ACCEPTED_PARAM_KINDS = {
     inspect.Parameter.POSITIONAL_ONLY,
     inspect.Parameter.POSITIONAL_OR_KEYWORD,
@@ -125,6 +128,12 @@ class FilterObject(CallableObject):
 
         super().__post_init__()
 
+        if self.magic is not None:
+            # ``resolve(value)`` takes the event only, in every mode: no data keyword reaches it
+            self.params = set()
+            self.varkw = False
+            self.annotated = None
+
         if self.mode is not None:
             # The marker was checked to be sync (a Filter instance is "awaitable" by __await__)
             self.awaitable = False
@@ -141,6 +150,10 @@ class FilterObject(CallableObject):
 
     def call_inline(self, event: Any, data: dict[str, Any]) -> Any:
         """A sync filter on the calling thread."""
+        if self.magic is not None:
+            # Fast path: no kwargs dict (``__post_init__`` already gives it none). magic-filter
+            # 2.x caches its compiled runner on the filter, so this is the whole cost
+            return self._checked(self.callback(event))
         return self._checked(self.callback(event, **self._prepare_kwargs(data)))
 
     async def call_resolved(self, plan: ResolutionPlan, event: Any, data: dict[str, Any]) -> Any:
@@ -153,6 +166,8 @@ class FilterObject(CallableObject):
         return self._checked(self.callback(event, **await self.resolve_kwargs(plan, data)))
 
     def _checked(self, result: Any) -> Any:
+        if type(result) in _PLAIN_RESULTS:
+            return result
         if inspect.isawaitable(result):
             # An awaitable is truthy: never let it pass as a match. Nothing is awaited or
             # cancelled; only a coroutine is closed, so it leaves no "never awaited" warning
