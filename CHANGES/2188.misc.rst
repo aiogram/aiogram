@@ -1,0 +1,1 @@
+Handlers that filter with ``F`` (for example ``F.text == "hi"`` or ``F.data.startswith("x")``) can now run faster: aiogram works with magic-filter 2.x, the library behind ``F``, which is 2-4x faster in its own benchmarks. Your ``F`` expressions do not change, and magic-filter 1.x keeps working, so existing installs are not affected.
