@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | G — User-facing additions |
 | Target branch | `dev-4.x` |
 | Depends on | [E-02](../E-runtime/E-02-dispatch-table-executor.md), [E-03](../E-runtime/E-03-snapshot-lifecycle.md), [E-07](../E-runtime/E-07-sync-filter-execution.md) |

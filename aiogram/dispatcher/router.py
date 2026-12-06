@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from aiogram.filters.execution import SyncFilterMode
 
+from .di import Binder
 from .event.bases import UNHANDLED
 from .event.event import EventObserver
 from .event.telegram import TelegramEventObserver
@@ -213,6 +214,9 @@ class Router:
             update_type,
             on_handler_result=getattr(root, "_on_handler_result", None),
             sync_filters=getattr(root, "sync_filters", SyncFilterMode.INLINE),
+            binder=Binder(resolvers)
+            if (resolvers := getattr(root, "param_resolvers", ()))
+            else None,
         )
         if plan is None:
             return UNHANDLED

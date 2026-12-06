@@ -8,6 +8,7 @@ from typing import Any
 
 from magic_filter.magic import MagicFilter as OriginalMagicFilter
 
+from aiogram.dispatcher.di import AnnotatedParams, ResolutionPlan, may_be_annotated, resolve
 from aiogram.dispatcher.flags import extract_flags_from_object
 from aiogram.filters.base import Filter
 from aiogram.filters.execution import SyncFilterMode, _Marked
@@ -27,6 +28,8 @@ class CallableObject:
     awaitable: bool = field(init=False)
     params: set[str] = field(init=False)
     varkw: bool = field(init=False)
+    annotated: AnnotatedParams | None = field(init=False, repr=False, compare=False)
+    """Parameters that may carry ``Annotated`` markers (G-01); ``None`` when there are none."""
 
     def __post_init__(self) -> None:
         callback = inspect.unwrap(self.callback)
@@ -48,18 +51,24 @@ class CallableObject:
         except (ValueError, TypeError):  # pragma: no cover
             self.params = set()
             self.varkw = False
+            self.annotated = None
             return
 
         params: set[str] = set()
         varkw: bool = False
+        annotated: list[tuple[int, inspect.Parameter]] = []
 
-        for p in signature.parameters.values():
+        for index, p in enumerate(signature.parameters.values()):
             if p.kind in _ACCEPTED_PARAM_KINDS:
                 params.add(p.name)
+                if may_be_annotated(p.annotation):
+                    annotated.append((index, p))
             elif p.kind == inspect.Parameter.VAR_KEYWORD:
                 varkw = True
         self.params = params
         self.varkw = varkw
+        # Evaluated only when a snapshot with resolvers is compiled (aiogram.dispatcher.di)
+        self.annotated = AnnotatedParams(callback, tuple(annotated)) if annotated else None
 
     def _prepare_kwargs(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         if self.varkw:
@@ -80,6 +89,17 @@ class CallableObject:
         The callback still gets its own keyword arguments, so it cannot change ``data``.
         """
         kwargs = self._prepare_kwargs(data)
+        if self.awaitable:
+            return await self.callback(event, **kwargs)
+        return await asyncio.to_thread(partial(self.callback, event, **kwargs))
+
+    async def resolve_kwargs(self, plan: ResolutionPlan, data: dict[str, Any]) -> dict[str, Any]:
+        """The by-name keyword arguments with ``plan``'s resolved values over them (G-01)."""
+        return {**self._prepare_kwargs(data), **await resolve(plan, data)}
+
+    async def call_resolved(self, plan: ResolutionPlan, event: Any, data: dict[str, Any]) -> Any:
+        """:meth:`call_event` with ``plan``'s parameters resolved (on the loop, also for sync)."""
+        kwargs = await self.resolve_kwargs(plan, data)
         if self.awaitable:
             return await self.callback(event, **kwargs)
         return await asyncio.to_thread(partial(self.callback, event, **kwargs))
@@ -122,6 +142,15 @@ class FilterObject(CallableObject):
     def call_inline(self, event: Any, data: dict[str, Any]) -> Any:
         """A sync filter on the calling thread."""
         return self._checked(self.callback(event, **self._prepare_kwargs(data)))
+
+    async def call_resolved(self, plan: ResolutionPlan, event: Any, data: dict[str, Any]) -> Any:
+        return self._checked(await super().call_resolved(plan, event, data))
+
+    async def call_inline_resolved(
+        self, plan: ResolutionPlan, event: Any, data: dict[str, Any]
+    ) -> Any:
+        """A sync filter on the loop, after ``plan``'s parameters are resolved."""
+        return self._checked(self.callback(event, **await self.resolve_kwargs(plan, data)))
 
     def _checked(self, result: Any) -> Any:
         if inspect.isawaitable(result):

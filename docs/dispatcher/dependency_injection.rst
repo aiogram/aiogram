@@ -73,6 +73,84 @@ The last way is to return a dictionary from the filter:
 ...or using :ref:`MagicFilter <magic-filters>` with :code:`.as_(...)` method.
 
 
+Parameter resolvers
+===================
+
+A parameter annotated :code:`Annotated[T, marker]` can be filled by a *parameter resolver*
+instead of the by-name lookup. Resolvers cooperate with kwargs DI: a resolver claims the
+parameters whose markers it knows, and every other parameter still gets the context value of
+the same name. This is the hook third-party DI containers plug into, without a decorator that
+rewrites signatures; the built-in :code:`Depends` (G-02) is built on it.
+
+.. code-block:: python
+
+    from collections.abc import Mapping
+    from typing import Annotated, Any
+
+    from aiogram.dispatcher.di import ResolveScope
+
+
+    class Inject:  # the marker
+        def __init__(self, key: str) -> None:
+            self.key = key
+
+
+    class ContainerParam:  # a ResolvedParam
+        def __init__(self, container: Container, key: str) -> None:
+            self.container, self.key = container, key
+
+        async def resolve(self, scope: ResolveScope, data: Mapping[str, Any]) -> Any:
+            return await self.container.get(self.key)
+
+
+    class ContainerResolver:  # a ParamResolver
+        def __init__(self, container: Container) -> None:
+            self.container = container
+
+        def claim(self, param, annotation, marker) -> ContainerParam | None:
+            if isinstance(marker, Inject):
+                return ContainerParam(self.container, marker.key)
+            return None  # not ours: the next resolver, then the by-name lookup
+
+
+    dp.param_resolvers.append(ContainerResolver(container))
+
+
+    @router.message(Command("me"))
+    async def me(message: Message, repo: Annotated[UserRepo, Inject("users")], bot: Bot) -> None:
+        ...  # repo comes from the container, bot from the context data
+
+Rules:
+
+- :code:`claim()` is called once per marker when the routing snapshot is compiled, not at
+  registration, so :code:`dp.param_resolvers` may change until then. Resolvers are asked in
+  order; the first claim of a marker wins. A parameter with markers claimed by two resolvers,
+  a claimed positional-only parameter and a claimed first parameter (it receives the event)
+  raise :class:`TypeError` at compile (the first :code:`feed_update` or the start of polling).
+- :code:`resolve()` is awaited on the event loop for every call, also before a sync handler moves
+  to a thread. A claimed parameter gets the resolved value even when the context data has its name;
+  a :code:`**kwargs` callable gets all of the data plus the resolved values. Once a parameter is
+  claimed, the data of every update also holds the private :code:`_aiogram_resolve_scope` key (the
+  update's :class:`~aiogram.dispatcher.di.ResolveScope`), which middlewares and :code:`**kwargs`
+  callables see too.
+- Resolvers apply to handlers, their filters (functions and :class:`~aiogram.filters.base.Filter`
+  classes), observer filters (:code:`router.message.filter(...)`) and :code:`errors` handlers.
+  Scene handlers and actions, startup and shutdown callbacks, filters nested in
+  :code:`and_f` / :code:`or_f` / :code:`invert_f` and middlewares use the by-name lookup only.
+- The marker must be the top-level annotation: :code:`Annotated[T, m] | None` is a plain union.
+  With :code:`from __future__ import annotations` a type the module imports only under
+  :code:`TYPE_CHECKING` is fine, but the marker must evaluate in the module's namespace: a marker
+  that uses a name local to a function leaves the parameter to the by-name lookup, and so does an
+  alias such as :code:`AnswerDep = Annotated[int, Answer()]` imported only under :code:`TYPE_CHECKING`.
+- A change to :code:`dp.param_resolvers` applies to the next :code:`feed_update`; a running
+  polling loop sees it after :code:`runner.refresh()` or a restart. :code:`errors` handlers are the
+  exception: like the rest of the error path, they are compiled when an error is routed, from the
+  dispatcher's current configuration.
+
+.. automodule:: aiogram.dispatcher.di
+    :members: ParamResolver, ResolvedParam, ResolveScope
+
+
 Using type hints
 ================
 

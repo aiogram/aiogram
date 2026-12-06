@@ -240,7 +240,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [F-15](F-fsm/F-15-statefilter-state-index.md) | StateFilter state index in the routing snapshot | `todo` | no | M | E-02, E-03, E-09, F-04, F-13 |
 | [F-16](F-fsm/F-16-race-suite-314t.md) | FSM race and concurrency suite on 3.14t (F exit gate) | `todo` | no | M | E-22, F-01, F-02, F-03, F-06, F-13, F-15, I-03 |
 | [F-17](F-fsm/F-17-fsm-docs-migration-page.md) | FSM & scenes docs and the FSM migration page | `todo` | no * | S | F-03, F-06, F-07, F-09, F-10, F-11, F-12, F-13, F-14, F-16, I-10, I-12 |
-| [G-01](G-features/G-01-param-resolver-hook.md) | ParamResolver hook | `todo` | no | M | E-02, E-03, E-07 |
+| [G-01](G-features/G-01-param-resolver-hook.md) | ParamResolver hook | `done` | no | M | E-02, E-03, E-07 |
 | [G-02](G-features/G-02-depends-scope-teardown.md) | Built-in `Depends`, per-update scope and teardown | `todo` | no | L | E-11, E-12, E-14, F-02, F-03, G-01 |
 | [G-03](G-features/G-03-i18n-core.md) | i18n core: engines, context, managers, lazy values | `todo` | no | L | E-06, E-20 |
 | [G-04](G-features/G-04-fluent-engines.md) | Fluent engines | `todo` | no | M | G-03 |

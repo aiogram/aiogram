@@ -40,6 +40,7 @@ from aiogram.filters.execution import SyncFilterMode
 from aiogram.types.update import UpdateTypeLookupError
 
 from . import snapshot
+from .di import SCOPE_KEY, Binder, ResolveScope
 from .event.bases import UNHANDLED, SkipHandler
 from .middlewares.base import MiddlewareContext
 
@@ -90,20 +91,30 @@ async def _run_inline(filter_: FilterObject, event: Any, data: dict[str, Any]) -
     return filter_.call_inline(event, data)
 
 
-def compile_filter(filter_: FilterObject, sync_filters: SyncFilterMode) -> Step:
+def compile_filter(
+    filter_: FilterObject, sync_filters: SyncFilterMode, *, binder: Binder | None = None
+) -> Step:
     """
     Choose how ``filter_`` runs under ``sync_filters``.
 
     Async filters are awaited. A sync filter marked by ``inline()`` / ``blocking()`` keeps its
-    marker; the others follow ``sync_filters``.
+    marker; the others follow ``sync_filters``. With ``binder``, parameters its resolvers claim
+    are resolved on the loop before the filter runs (G-01).
     """
+    plan = binder.bind(filter_) if binder is not None else ()
     if filter_.awaitable:
-        return Step(filter_, filter_.call_event)
+        return Step(
+            filter_, functools.partial(filter_.call_resolved, plan) if plan else filter_.call_event
+        )
     mode = filter_.mode or sync_filters
     if mode is SyncFilterMode.INLINE:
+        if plan:
+            return Step(filter_, functools.partial(filter_.call_inline_resolved, plan))
         return Step(filter_, functools.partial(_run_inline, filter_))
     # FilterObject.call_event hops to a thread for a sync callable
-    return Step(filter_, filter_.call_event)
+    return Step(
+        filter_, functools.partial(filter_.call_resolved, plan) if plan else filter_.call_event
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +170,8 @@ class DispatchTable:
     """``dp.dependency_overrides`` at compile (G-02)."""
     captures: Mapping[str, Any]
     """Results of :func:`~aiogram.dispatcher.snapshot.register_snapshot_capture` hooks by name."""
+    resolves: bool = False
+    """A resolver claimed a parameter: :func:`execute` gives each update a ``ResolveScope``."""
 
     @property
     def outer_chain(self) -> Chain:
@@ -351,16 +364,20 @@ def check_middlewares(root: Router) -> None:
             observer.middleware.chain  # noqa: B018
 
 
-def _terminal(handler: HandlerObject, hook: HandlerResultHook | None) -> Chain:
+def _terminal(
+    handler: HandlerObject, hook: HandlerResultHook | None, binder: Binder | None = None
+) -> Chain:
+    plan = binder.bind(handler) if binder is not None else ()
+    call = functools.partial(handler.call_resolved, plan) if plan else handler.call_event
     if hook is None:
-        return handler.call_event
-    return functools.partial(_call_hooked, handler, hook)
+        return call
+    return functools.partial(_call_hooked, call, hook)
 
 
 async def _call_hooked(
-    handler: HandlerObject, hook: HandlerResultHook, event: Any, data: dict[str, Any]
+    call: Chain, hook: HandlerResultHook, event: Any, data: dict[str, Any]
 ) -> Any:
-    return hook(await handler.call_event(event, data), data)
+    return hook(await call(event, data), data)
 
 
 def _frame(
@@ -370,6 +387,7 @@ def _frame(
     candidates: list[Candidate],
     terminals: Callable[[HandlerObject], Chain],
     sync_filters: SyncFilterMode,
+    binder: Binder | None = None,
 ) -> RouterFrame:
     """The frame of ``path[-1]`` (``path`` is root first); its candidates go to ``candidates``."""
     router = path[-1]
@@ -383,7 +401,10 @@ def _frame(
                 Candidate(
                     router=router,
                     handler=handler,
-                    filters=tuple(compile_filter(f, sync_filters) for f in handler.filters or ()),
+                    filters=tuple(
+                        compile_filter(f, sync_filters, binder=binder)
+                        for f in handler.filters or ()
+                    ),
                     call=_chain((*inner, *handler.middlewares), terminals(handler)),
                 )
             )
@@ -391,7 +412,8 @@ def _frame(
         router=router,
         parent=parent,
         root_filters=tuple(
-            compile_filter(f, sync_filters) for f in (observer._handler.filters or ())
+            compile_filter(f, sync_filters, binder=binder)
+            for f in (observer._handler.filters or ())
         )
         if observer is not None
         else (),
@@ -414,6 +436,7 @@ def compile_plan(
     *,
     on_handler_result: HandlerResultHook | None = None,
     sync_filters: SyncFilterMode = SyncFilterMode.INLINE,
+    binder: Binder | None = None,
 ) -> EventPlan | None:
     """
     The plan of one event type over ``root``'s subtree, or ``None`` when it has no handler.
@@ -421,17 +444,18 @@ def compile_plan(
     A router gets a frame iff its subtree has a handler for ``event_type`` (D111 / PD-19).
     Inherited inner middlewares and flags follow the path from ``root``'s own parents (its
     :attr:`~aiogram.dispatcher.router.Router.chain_head`) down to each router.
+    ``binder`` binds the handlers and filters to parameter resolvers (G-01).
     """
     prefix = tuple(reversed(tuple(root.chain_head)))[:-1]
     candidates: list[Candidate] = []
     frames: list[RouterFrame] = []
 
     def terminals(handler: HandlerObject) -> Chain:
-        return _terminal(handler, on_handler_result)
+        return _terminal(handler, on_handler_result, binder)
 
     def build(path: tuple[Router, ...], parent: RouterFrame | None) -> RouterFrame | None:
         mark = len(candidates), len(frames)
-        frame = _frame(path, event_type, parent, candidates, terminals, sync_filters)
+        frame = _frame(path, event_type, parent, candidates, terminals, sync_filters, binder)
         frames.append(frame)
         children = tuple(
             child
@@ -457,7 +481,8 @@ def compile_table(
 
     ``on_handler_result(value, data) -> value`` is called with each handler's return value,
     inside the handler's inner and outer middlewares (not for ``SkipHandler`` or an error).
-    Raises :class:`RuntimeError` on a diamond (:func:`check_graph`).
+    Raises :class:`RuntimeError` on a diamond (:func:`check_graph`) and :class:`TypeError` on a
+    parameter resolver configuration error (:mod:`aiogram.dispatcher.di`).
     The execution kind of each sync filter comes from ``dispatcher.sync_filters`` (D34), so a
     router shared by two dispatchers runs per dispatcher.
     """
@@ -465,6 +490,8 @@ def compile_table(
     epoch = snapshot.epoch()
     check_graph(dispatcher)
     routers = frozenset(dispatcher.chain_tail)
+    param_resolvers = tuple(dispatcher.param_resolvers)
+    binder = Binder(param_resolvers) if param_resolvers else None
     event_types = {
         name
         for router in routers
@@ -478,6 +505,7 @@ def compile_table(
             event_type,
             on_handler_result=on_handler_result,
             sync_filters=dispatcher.sync_filters,
+            binder=binder,
         )
         if plan is not None:  # pragma: no branch - event_types only holds types with a handler
             by_event[event_type] = plan
@@ -495,9 +523,9 @@ def compile_table(
             and getattr(callback, "__self__", None) is dispatcher
         ):
             return routing_stage
-        return _terminal(handler, on_handler_result)
+        return _terminal(handler, on_handler_result, binder)
 
-    update = _frame((dispatcher,), "update", None, [], terminals, dispatcher.sync_filters)
+    update = _frame((dispatcher,), "update", None, [], terminals, dispatcher.sync_filters, binder)
     table = DispatchTable(
         dispatcher=dispatcher,
         update=update,
@@ -506,9 +534,10 @@ def compile_table(
         epoch=epoch,
         routers=routers,
         tracers=tuple(dispatcher.tracers),
-        param_resolvers=tuple(dispatcher.param_resolvers),
+        param_resolvers=param_resolvers,
         dependency_overrides=MappingProxyType(dict(dispatcher.dependency_overrides)),
         captures=MappingProxyType({}),
+        resolves=binder is not None and binder.claimed,
     )
     captures = snapshot._run_captures(dispatcher, table)
     if not captures:
@@ -524,6 +553,8 @@ def compile_table(
 async def execute(table: DispatchTable, bot: Bot, update: Update, data: dict[str, Any]) -> Any:
     """Run one update through ``table``; ``data`` holds the caller's extra keyword arguments."""
     scope = {"dispatcher": table.dispatcher, **table.workflow_data, **data, "bot": bot}
+    if table.resolves:
+        scope[SCOPE_KEY] = ResolveScope()
     return await table.outer_chain(update, scope)
 
 
