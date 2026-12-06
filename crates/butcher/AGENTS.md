@@ -1,7 +1,7 @@
 # Butcher (`crates/butcher`, `dev-4.x`)
 
 - The 4.x generator is the pure-Rust `crates/butcher` (no pyo3), run as `cargo xtask butcher <cmd>`; the Python
-  `.butcher/` flow above is 3.x only. `butcher/` holds its committed data: `snapshots/<api_version>/` (current API
+  `.butcher/` flow (root `AGENTS.md`) is 3.x only. `butcher/` holds its committed data: `snapshots/<api_version>/` (current API
   version only, git history is the archive), `overlay/`, `ledger.toml`.
 - The IR (`crates/butcher/src/ir.rs`) is the contract of every C plan. It only grows by optional fields (`Option` /
   `Vec`, omitted when empty; or a `bool` that defaults to and is omitted when `false`, as `Step.chain` and

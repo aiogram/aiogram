@@ -195,11 +195,12 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
 
 ## Benchmark corpus (`benchmarks/corpus/`)
 
-- Moved to `benchmarks/AGENTS.md`: pinned corpus rules, `on_3x`, the B gate spec, real traces, the harness, `make bench` and RSS checks, the bench topology rule. Read it before touching `benchmarks/`.
+- Moved to `benchmarks/AGENTS.md`: pinned corpus rules, `on_3x`, the B gate spec, real traces, the harness, `make bench` and RSS checks, the bench topology rule. Read it before touching `benchmarks/`, `tests/test_corpus_manifest.py` or `tests/test_core/test_gate_spec.py`.
 
 ## Differential harness (`differential/`)
 
-- Moved to `differential/AGENTS.md`: harness commands, side scripts, manifests and comparators, routing-kind notes. Read it before touching `differential/`.
+- Moved to `differential/AGENTS.md`: harness commands, side scripts, manifests and comparators, routing-kind notes. Read it before touching `differential/` or `tests/test_differential_*.py`.
+- Moved to `aiogram/dispatcher/AGENTS.md`: sync filters, the routing snapshot, dispatch and router-graph rules, router middlewares, flag specs, `Dispatcher(**kwargs)`. Read it before touching `aiogram/dispatcher/`, `aiogram/filters/` or their tests.
 
 ## 4.0 planning tree (`v4/`)
 
@@ -269,7 +270,7 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   `aiogram.types`; list it in `PUBLIC_HOMES` in `test_build.py`). Nothing else: `test_build.py` derives the
   submodule list from the stub files and imports each in a fresh process. Consumers import names directly
   (`from aiogram._core.<name> import X`); the root holds no flat aliases.
-- Moved to `crates/aiogram-core/AGENTS.md`: converter core, decode core, spike types, Python views, value semantics, bound views, subclassing, type helpers, methods and the encoder. Read it before touching `crates/aiogram-core/` or `aiogram/utils/converters.py`.
+- Moved to `crates/aiogram-core/AGENTS.md`: converter core, decode core, spike types, Python views, value semantics, bound views, subclassing, type helpers, methods and the encoder. Read it before touching `crates/aiogram-core/` , `aiogram/utils/converters.py`, `aiogram/utils/_converters.py` or `aiogram/fsm/data/`.
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.
