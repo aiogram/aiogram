@@ -92,6 +92,7 @@ mod canon_paths {
         table: &FLOATS,
         kids: &[],
         consts: &[],
+        bot_defaults: &[],
         decode,
         wrap,
         rebind,

@@ -2,8 +2,10 @@
 //!
 //! - Known fields come in table order under their wire names (`from_user` → `from`), then
 //!   extras sorted by key. Object keys inside opaque / extra values are sorted too.
-//! - No `null` member anywhere (array elements are kept). Duplicate keys: the last one wins,
-//!   as the decoder decides.
+//! - No `null` member (array elements are kept), except on a field with a bot default
+//!   ([`Model::bot_defaults`]): there an explicit `null` is part of the value, as 3.x keeps an
+//!   explicit `None` apart from `Default(...)`. Duplicate keys: the last one wins, as the
+//!   decoder decides.
 //! - Strings are re-escaped (`"`, `\`, controls; UTF-8 kept, so `\/` becomes `/`). Integers are
 //!   written in decimal; floats in an `F64` field (and every float in a generic value) as
 //!   `repr(float)`.
@@ -147,7 +149,13 @@ impl Walk {
                     j.known_skip(peek).map_err(json)?;
                     false
                 }
-                Some(id) => self.field(j, peek, model, id, &mut scratch)?,
+                Some(id) => {
+                    let written = self.field(j, peek, model, id, &mut scratch)?;
+                    if !written && model.bot_default(id).is_some() {
+                        scratch.extend_from_slice(b"null");
+                    }
+                    written || model.bot_default(id).is_some()
+                }
                 None => {
                     if matches!(peek, Peek::Array | Peek::Object) {
                         self.unhashable = Some(format!("{}.{name}", model.name));
@@ -197,7 +205,7 @@ impl Walk {
         Ok(true)
     }
 
-    /// A known field's value. `false`: it is `null` (unset).
+    /// A known field's value. `false`: it is `null` (nothing written).
     fn field(
         &mut self,
         j: &mut Jiter<'_>,

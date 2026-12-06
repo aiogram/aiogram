@@ -66,7 +66,8 @@ pub(crate) static MODELS: &[&crate::views::model::Model] = &[
 /// so a reused view is invisible to the GC and a cycle through it leaks.
 ///
 /// The view class of a decoded type: its `Model` (B-06 vtable: `kids` are the child types of
-/// its `Object` / `Array` fields, `consts` its fixed values), the keyword-only constructor with
+/// its `Object` / `Array` fields, `consts` its fixed values, `bot_defaults` its fields with a
+/// bot default, optional), the keyword-only constructor with
 /// its `text_signature` (`...` for a `Default(...)` default, 19 §8), the shared members (GC,
 /// `.raw`, `.raw_json`) plus the getters in `{ ... }`. The shared surface is on the base,
 /// `TelegramObject`; `extends = <base>` puts a Bot API base (`MessageOrigin`, ...) between them.
@@ -74,18 +75,21 @@ pub(crate) static MODELS: &[&crate::views::model::Model] = &[
 macro_rules! view {
     (
         $class:ident($data:ty, $table:path, $words:literal), $name:literal,
-        model = $model:ident, kids = [$($kids:tt)*], consts = [$($consts:tt)*], sig = $sig:literal,
+        model = $model:ident, kids = [$($kids:tt)*], consts = [$($consts:tt)*],
+        $(bot_defaults = [$($bot_defaults:tt)*],)? sig = $sig:literal,
         { $($getters:tt)* }
     ) => {
         $crate::views::types::view!(
             $class($data, $table, $words), $name, extends = $crate::views::model::TelegramObject,
-            model = $model, kids = [$($kids)*], consts = [$($consts)*], sig = $sig,
+            model = $model, kids = [$($kids)*], consts = [$($consts)*],
+            $(bot_defaults = [$($bot_defaults)*],)? sig = $sig,
             { $($getters)* }
         );
     };
     (
         $class:ident($data:ty, $table:path, $words:literal), $name:literal, extends = $base:path,
-        model = $model:ident, kids = [$($kids:tt)*], consts = [$($consts:tt)*], sig = $sig:literal,
+        model = $model:ident, kids = [$($kids:tt)*], consts = [$($consts:tt)*],
+        $(bot_defaults = [$($bot_defaults:tt)*],)? sig = $sig:literal,
         { $($getters:tt)* }
     ) => {
         impl $crate::views::cache::Viewed for $data {
@@ -103,6 +107,7 @@ macro_rules! view {
             table: &$table,
             kids: &[$($kids)*],
             consts: &[$($consts)*],
+            bot_defaults: &[$($($bot_defaults)*)?],
             decode: <$class as $crate::views::model::ViewClass>::decode_root,
             wrap: <$class as $crate::views::model::ViewClass>::wrap_root,
             rebind: <$class as $crate::views::model::ViewClass>::rebind,

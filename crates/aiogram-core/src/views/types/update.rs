@@ -61,6 +61,7 @@ pub(crate) static UPDATE_MODEL: Model = Model {
         (F::CALLBACK_QUERY, Kid::Obj(&CALLBACK_QUERY_MODEL)),
     ],
     consts: &[],
+    bot_defaults: &[],
     decode: decode_root,
     wrap: wrap_root,
     rebind,

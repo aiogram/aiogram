@@ -17,6 +17,7 @@ view!(
     model = REPLY_PARAMETERS_MODEL,
     kids = [(5, Kid::List(&Kid::Obj(&MESSAGE_ENTITY_MODEL))),],
     consts = [],
+    bot_defaults = [(2, "allow_sending_without_reply"), (4, "parse_mode"),],
     sig = "(*, message_id=None, chat_id=None, allow_sending_without_reply=..., quote=None, quote_parse_mode=..., quote_entities=None, quote_position=None, checklist_task_id=None, poll_option_id=None, ephemeral_message_id=None, quote_rich_texts=None, **extras)",
     {
         #[getter]

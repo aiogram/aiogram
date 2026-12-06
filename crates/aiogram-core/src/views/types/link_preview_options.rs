@@ -11,6 +11,12 @@ view!(
     model = LINK_PREVIEW_OPTIONS_MODEL,
     kids = [],
     consts = [],
+    bot_defaults = [
+        (0, "link_preview_is_disabled"),
+        (2, "link_preview_prefer_small_media"),
+        (3, "link_preview_prefer_large_media"),
+        (4, "link_preview_show_above_text"),
+    ],
     sig = "(*, is_disabled=..., url=None, prefer_small_media=..., prefer_large_media=..., show_above_text=..., **extras)",
     {
         #[getter]

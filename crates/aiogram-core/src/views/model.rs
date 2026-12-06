@@ -41,6 +41,9 @@ pub(crate) struct Model {
     /// fields with one fixed value (a union member's tag, `InaccessibleMessage.date`), as
     /// canonical JSON: always written, and a constructor argument must equal it
     pub(crate) consts: &'static [(u16, &'static str)],
+    /// fields with a bot default (`Default(name)`), with its `DefaultBotProperties` name: an
+    /// explicit `None` there is a `null` member, part of the value (3.x: it cancels the default)
+    pub(crate) bot_defaults: &'static [(u16, &'static str)],
     pub(crate) decode: fn(&[u8]) -> DecodeResult<Root>,
     pub(crate) wrap: Wrap,
     /// a new view of the same object with another bot (B-07, D103)
@@ -107,6 +110,14 @@ impl Model {
 
     pub(crate) fn constant(&self, id: u16) -> Option<&'static str> {
         self.consts.iter().find(|(k, _)| *k == id).map(|(_, v)| *v)
+    }
+
+    /// The `DefaultBotProperties` name of field `id`, when it has a bot default.
+    pub(crate) fn bot_default(&self, id: u16) -> Option<&'static str> {
+        self.bot_defaults
+            .iter()
+            .find(|(k, _)| *k == id)
+            .map(|(_, v)| *v)
     }
 
     pub(crate) fn kind(&self, id: u16) -> Option<Kind> {
@@ -468,7 +479,8 @@ pub(crate) struct TelegramObject;
 
 #[pymethods]
 impl TelegramObject {
-    /// Wire JSON (D93): wire names, unix ints, no `null`, canonical key order.
+    /// Wire JSON (D93): wire names, unix ints, canonical key order, no `null` but the explicit
+    /// one of a field with a bot default.
     fn to_json<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyBytes>> {
         let (model, view) = state_or_err(slf.as_any())?;
         Ok(PyBytes::new(slf.py(), &canonical(model, view)?))
@@ -530,8 +542,9 @@ impl TelegramObject {
         Ok(obj)
     }
 
-    /// A copy with `changes` applied (`None` unsets a field): validated, canonical bytes
-    /// (D108), the same bot.
+    /// A copy with `changes` applied (`None` unsets a field, `Default(...)` too; on a field with
+    /// a bot default `None` is an explicit `null` instead): validated, canonical bytes (D108),
+    /// the same bot.
     #[pyo3(signature = (**changes))]
     fn replace<'py>(
         slf: &Bound<'py, Self>,

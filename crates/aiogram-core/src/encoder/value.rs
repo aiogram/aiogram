@@ -2,7 +2,8 @@
 //! with the request rules 3.x `BaseSession.prepare_value` applies.
 //!
 //! - `Default(name)` → the bot default (absent: nothing is written);
-//! - a view → its canonical bytes, plus the bot defaults of its absent defaulted fields;
+//! - a view → its canonical bytes, plus the bot defaults of its absent defaulted fields; an
+//!   explicit `null` on such a field is dropped (it cancels the default, as in 3.x);
 //! - `datetime` → `round(timestamp())` half-even (naive = local time);
 //! - `timedelta` → `round(now + delta)`, an absolute unix time taken at encode time (PD-11);
 //! - `InputFile` → `"attach://fileN"`, the file kept for the multipart body;
@@ -21,14 +22,14 @@ use pyo3::types::{
     PyBool, PyDateTime, PyDelta, PyDeltaAccess, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple,
 };
 
-use super::defaults::{Defaults, type_defaults};
+use super::defaults::Defaults;
 use crate::conv::native::{number, string};
 use crate::conv::scalars;
 use crate::decode::MAX_DEPTH;
 use crate::methods::is_input_file;
 use crate::views::canon;
 use crate::views::encode::{is_default, write_seconds};
-use crate::views::model::{TelegramObject, canonical, state};
+use crate::views::model::{TelegramObject, canonical, state, value_error};
 
 /// Where `Default(name)` comes from.
 pub(crate) enum Resolve<'a, 'py> {
@@ -194,30 +195,45 @@ impl<'py> Writer<'_, 'py> {
 
     /// A view: its canonical bytes, with the bot defaults of its absent defaulted fields
     /// (3.x resolves `Default(...)` inside nested objects, `ReplyParameters.quote_parse_mode`).
+    /// An explicit `null` there cancels the default: the member is not sent, as 3.x drops it.
+    // ponytail: the view passed as a parameter only, not views nested in it; C-20 for the rest
     fn view(&mut self, value: &Bound<'py, PyAny>, out: &mut Vec<u8>) -> PyResult<()> {
         let (model, view) = state(value).ok_or_else(|| {
             PyTypeError::new_err("TelegramObject is abstract: use a concrete type")
         })?;
         let bytes = canonical(model, view)?;
-        let fields = type_defaults(model.name);
-        let Some((_, body)) = bytes.split_last().filter(|_| !fields.is_empty()) else {
+        if model.bot_defaults.is_empty() {
             out.extend_from_slice(&bytes);
             return Ok(());
-        };
-        out.extend_from_slice(body);
-        let mut empty = bytes.len() <= 2;
-        for (wire, name) in fields {
-            if canon::selector(&bytes, wire).is_some() {
+        }
+        let members = canon::members(model, &bytes).map_err(value_error)?;
+        out.push(b'{');
+        let mut first = true;
+        for member in &members {
+            let raw = bytes.get(member.value.clone()).unwrap_or_default();
+            if raw == b"null" && member.id.is_some_and(|id| model.bot_default(id).is_some()) {
+                continue;
+            }
+            if !first {
+                out.push(b',');
+            }
+            first = false;
+            string::write_str(&member.key, out);
+            out.push(b':');
+            out.extend_from_slice(raw);
+        }
+        for (id, name) in model.bot_defaults {
+            if members.iter().any(|member| member.id == Some(*id)) {
                 continue;
             }
             let mark = out.len();
-            if !empty {
+            if !first {
                 out.push(b',');
             }
-            string::write_str(wire, out);
+            string::write_str(model.table.wire(*id), out);
             out.push(b':');
             if self.resolve(name, out, 0)? {
-                empty = false;
+                first = false;
             } else {
                 out.truncate(mark);
             }

@@ -416,6 +416,9 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   through `view!` (model, `kids`, `consts`, `sig`) and into `types::MODELS`, or `_load` cannot unpickle it.
   - Constructor, `from_dict` and `replace` write canonical JSON (`views/encode.rs` → `views/canon.rs`) and
     decode it with the B-03 decoder: a validation rule belongs in the decoder, not in the encoder.
+  - `None` unsets a field, except on a field listed in `bot_defaults` of `view!` (`Model::bot_defaults`): there it
+    is a `null` member, kept by the canonical walk, so it shows in `to_json` / `==` / `hash` and cancels the bot
+    default in the encoder, as in 3.x; `Default(...)` unsets it. A type that gains a bot default gets the list entry.
   - `text_signature` literals (`...` for a `Default(...)` default, `**extras`) and the stub `__new__` lines were
     generated once from the tables and are maintained by hand; `make stubtest` compares the two.
   - The classes claim `aiogram.types` (PD-03), where 3.x pydantic classes still live, so pickling a class by
@@ -458,8 +461,7 @@ These patterns repeatedly appeared in maintainer feedback and should be treated 
   - D99 warns once per process for each `(method, name)`, recorded only after the warning was shown and the method
     built (an `error` filter or a failed call warns again). A test that asserts the warning uses a unique keyword name.
   - the 3x-09 JSON body exists only on the baseline tag. `tests/test_core/test_encoder_differential.py` keeps a copy
-    of the tag's `_build_json_body` as its oracle; its approved differences are in `APPROVED` (top-level keys) and
-    `test_approved_explicit_none_on_a_nested_default`.
+    of the tag's `_build_json_body` as its oracle; its approved differences are in `APPROVED` (top-level keys).
 - The A-02 link-check script (in `v4/plans/A-contracts/A-02-apply-resolutions.md`, *Validation*) reports 9 known
   broken links in files no plan may edit: `v4/research/codex-review.md` (`../../../aiogram/...`) and
   `v4/plans/_TEMPLATE.md` (paths relative to a story folder). Any other hit is yours.
