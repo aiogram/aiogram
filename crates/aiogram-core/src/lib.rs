@@ -4,7 +4,9 @@
 mod alloc_stats;
 mod conv;
 mod decode;
+mod encoder;
 mod generated;
+mod methods;
 mod views;
 
 use pyo3::prelude::*;
@@ -42,6 +44,8 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // one line per native group; its stub is `aiogram/_core/<name>.pyi` (AGENTS.md)
     register_submodule(m, "conv", conv::register)?;
     register_submodule(m, "decode", views::decode::register)?;
+    register_submodule(m, "encoder", encoder::register)?;
+    register_submodule(m, "methods", methods::register)?;
     register_submodule(m, "registry", views::registry::register)?;
     register_submodule(m, "views", views::register)
 }

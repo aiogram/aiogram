@@ -3,15 +3,18 @@
 
 use std::sync::Arc;
 
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyTuple;
+use pyo3::types::{PyBytes, PyTuple, PyType};
 
+use super::convert;
 use super::error::UpdateDecodeError;
 use super::model::{init, instantiate};
-use super::types::{PyUpdate, UPDATE_MODEL};
-use crate::decode::{self, Options, Response};
-use crate::generated::types::Update;
+use super::node::{Doc, Root};
+use super::types::{MESSAGE_MODEL, PyUpdate, UPDATE_MODEL};
+use crate::decode::{self, Decode, Options, Response};
+use crate::generated::methods::SendMessage;
+use crate::generated::types::{Message, Update};
 
 /// Bodies at least this large decode detached (07 §2: Rust-only work of about 1 ms or more).
 // ponytail: a size proxy for "≥ 1 ms" (about 1 GB/s); measure if a gate run says otherwise
@@ -74,9 +77,99 @@ fn decode_updates_response<'py>(
     PyTuple::new(py, updates)
 }
 
+/// `{"ok": false}`: what Telegram said, for Python to map onto the 3.x exception classes (D-02).
+/// `args` is `(error_code, description, parameters)`.
+#[pyclass(frozen, extends = PyException, module = "aiogram._core.decode")]
+pub(crate) struct ApiErrorResponse {
+    #[pyo3(get)]
+    error_code: Option<i64>,
+    #[pyo3(get)]
+    description: Option<String>,
+    /// the `parameters` object as builtins
+    #[pyo3(get)]
+    parameters: Option<Py<PyAny>>,
+}
+
+/// A response body that does not decode (the spike error PD-29 maps to `ClientDecodeError`).
+#[pyclass(frozen, extends = PyValueError, module = "aiogram._core.decode")]
+pub(crate) struct ResponseDecodeError {
+    /// the received body
+    #[pyo3(get)]
+    raw: Py<PyBytes>,
+}
+
+/// A new pyclass exception with `args` set, as an `Err`.
+fn raise(error: PyResult<Bound<'_, PyAny>>, args: Bound<'_, PyTuple>) -> PyErr {
+    match error.and_then(|e| e.setattr("args", args).map(|()| e)) {
+        Ok(e) => PyErr::from_value(e),
+        Err(e) => e,
+    }
+}
+
+/// A method's response body: the result decoded as the method's return type and bound to
+/// `bot` in its root view (D103). Spike: `SendMessage` → `Message` only.
+#[pyfunction]
+#[pyo3(signature = (method, raw, bot = None))]
+fn decode_response<'py>(
+    py: Python<'py>,
+    method: &Bound<'py, PyType>,
+    raw: &[u8],
+    bot: Option<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    if !method.is(py.get_type::<SendMessage>()) {
+        return Err(PyTypeError::new_err(format!(
+            "decode_response: no return type for {} (spike: SendMessage only)",
+            method.qualname()?
+        )));
+    }
+    let read = <Message as Decode>::decode;
+    let body = if raw.len() >= DETACH_BYTES {
+        py.detach(|| decode::decode_response(raw, read, Options::default()))
+    } else {
+        decode::decode_response(raw, read, Options::default())
+    };
+    match body {
+        Ok(decoded) => match decoded.value {
+            Response::Ok(message) => {
+                let doc = Arc::new(Doc {
+                    raw: Arc::from(raw),
+                    root: Root::Value(Box::new(message)),
+                    canonical: false,
+                });
+                (MESSAGE_MODEL.wrap)(py, doc, bot, None)
+            }
+            Response::Err(error) => {
+                let parameters = match error.parameters.and_then(|r| r.slice(raw)) {
+                    Some(json) => Some(convert::parse(py, json)?.unbind()),
+                    None => None,
+                };
+                let description = error.description.map(String::from);
+                let args = (error.error_code, description.clone(), parameters.as_ref())
+                    .into_pyobject(py)?;
+                let error = ApiErrorResponse {
+                    error_code: error.error_code,
+                    description,
+                    parameters,
+                };
+                Err(raise(Bound::new(py, error).map(Bound::into_any), args))
+            }
+        },
+        Err(error) => {
+            let args = PyTuple::new(py, [error.error.to_string()])?;
+            let error = ResponseDecodeError {
+                raw: PyBytes::new(py, raw).unbind(),
+            };
+            Err(raise(Bound::new(py, error).map(Bound::into_any), args))
+        }
+    }
+}
+
 /// Fills `aiogram._core.decode`.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<UpdateDecodeError>()?;
+    m.add_class::<ApiErrorResponse>()?;
+    m.add_class::<ResponseDecodeError>()?;
+    m.add_function(wrap_pyfunction!(decode_response, m)?)?;
     m.add_function(wrap_pyfunction!(decode_update, m)?)?;
     m.add_function(wrap_pyfunction!(decode_updates_response, m)?)
 }

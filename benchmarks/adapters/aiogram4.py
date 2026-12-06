@@ -17,11 +17,13 @@ import pickle
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
+from aiohttp import ClientSession, FormData
 from benchmarks.adapters import aiogram3 as _aiogram3
 from benchmarks.adapters.aiogram3 import *  # noqa: F403  the A-05 cases run on the 3.x API
 from benchmarks.harness import Missing
 
 from aiogram import F
+from aiogram.client.default import DefaultBotProperties
 
 try:
     _native: Any = importlib.import_module("aiogram._core.decode")
@@ -32,6 +34,11 @@ try:  # B-08
     _registry: Any = importlib.import_module("aiogram._core.registry")
 except ImportError:
     _registry = None
+try:  # B-09
+    _encoder: Any = importlib.import_module("aiogram._core.encoder")
+    _methods: Any = importlib.import_module("aiogram._core.methods")
+except ImportError:
+    _encoder = _methods = None
 
 
 def _decode_update(raw: bytes) -> Any:
@@ -49,15 +56,68 @@ class _Response(NamedTuple):
 
 
 def _response_decoder(method: str, status: int) -> Callable[[str], Any]:
-    """B-05: the ``getUpdates`` response path; other methods are B-09's (``missing``)."""
-    if method != "getUpdates" or status != 200:  # noqa: PLR2004  the HTTP status of an ok body
-        raise Missing(f"response_decoder: {method} {status} is B-09")
-    decode = _native.decode_updates_response
-    return lambda content: _Response(decode(content.encode()))
+    """The response paths: ``getUpdates`` (B-05) and ``sendMessage`` (B-09); an error status is
+    ``missing`` (the 3.x side maps it to an exception class, D-02's)."""
+    if status != 200:  # noqa: PLR2004  the HTTP status of an ok body
+        raise Missing(f"response_decoder: {method} {status} is D-02")
+    if method == "getUpdates":
+        decode = _native.decode_updates_response
+        return lambda content: _Response(decode(content.encode()))
+    if method == "sendMessage" and _methods is not None:
+        bot, cls = _BOTS[0], _methods.SendMessage
+        return lambda content: _native.decode_response(cls, content.encode(), bot)
+    raise Missing(f"response_decoder: {method} is not in the spike set")
+
+
+class SpikeBot:
+    """The spike ``Bot`` shim (B-09): ``bot(method)`` encodes, posts to a Bot API (the B-02
+    fake one in the tests) and decodes the response bound to this bot.
+
+    ``DefaultBotProperties`` is read once, into an encoder ``Defaults`` snapshot. The real
+    ``Bot`` / session integration is D-11's.
+    """
+
+    def __init__(
+        self,
+        base_url: str = "http://127.0.0.1:0",
+        default: DefaultBotProperties | None = None,
+        token: str = TOKEN,  # noqa: F405  the fabricated token of the 3.x adapter
+    ) -> None:
+        self.url = f"{base_url}/bot{token}/"
+        self.defaults = _encoder.Defaults(default)
+        self.session: ClientSession | None = None
+
+    async def __call__(self, method: Any) -> Any:
+        body = _encoder.encode(method, self.defaults)
+        data: Any
+        if isinstance(body, _encoder.JsonBody):
+            data, headers = body.data, {"Content-Type": "application/json"}
+        else:
+            data, headers = FormData(quote_fields=False), None
+            for name, value in body.fields:
+                data.add_field(name, value)
+            for name, file in body.files:
+                data.add_field(name, file.read(self), filename=file.filename or name)
+        if self.session is None:
+            self.session = ClientSession()
+        async with self.session.post(
+            self.url + method.__api_method__, data=data, headers=headers
+        ) as response:
+            raw = await response.read()
+        return _native.decode_response(type(method), raw, self)
+
+    async def close(self) -> None:
+        if self.session is not None:
+            await self.session.close()
 
 
 class _GateBot:
-    """A view's bot can be any object (B-07); B-09's shortcut workload brings a real one."""
+    """The bound views' bot (B-07). ``bot(method)`` returns the method: the shortcut workload
+    stops at the call, as the 3.x side stops at the method, and an unawaited coroutine would add
+    its ``RuntimeWarning`` to every sample. ``SpikeBot`` is the bot that sends."""
+
+    def __call__(self, method: Any) -> Any:
+        return method
 
 
 # B-07: `decode_bound` binds to the first, `remount` to the second, since `as_` with the view's own
@@ -140,6 +200,22 @@ GATE |= (
         "remount": lambda update: update.as_(_BOTS[1]),
     }
 )
+
+
+def _build_method(request: dict[str, Any], files: Callable[[str], bytes]) -> Any:
+    """B-09: a request fixture as the native method (``sendMessage`` only)."""
+    if request["method"] != "sendMessage":
+        raise Missing(f"build_method: {request['method']} is not in the spike set")
+    return _methods.SendMessage(**request.get("params", {}), **request.get("extra", {}))
+
+
+def _encoder_hook(defaults: dict[str, Any]) -> Callable[[Any], bytes]:
+    """B-09: the request body, encoded with a snapshot of the fixture's bot defaults."""
+    snapshot, encode = _encoder.Defaults(DefaultBotProperties(**defaults)), _encoder.encode
+    return lambda method: encode(method, snapshot).data  # type: ignore[no-any-return]
+
+
+GATE |= {} if _encoder is None else {"build_method": _build_method, "encoder": _encoder_hook}
 GATE |= (
     {}
     if _registry is None
