@@ -33,8 +33,10 @@ class PydanticAdapter:
     Stored keys are the serialization aliases (``model_dump(by_alias=True)``); a field loaded
     from another key (a different ``validation_alias``, an ``AliasPath``) is a ``TypeError``,
     because its value would not come back. JSON-mode loads go through ``model_validate_json``,
-    so strict models accept the JSON forms they wrote. ``extra="forbid"`` models ignore the
-    other keys stored with them.
+    so strict models accept the JSON forms they wrote; dumps use ``round_trip=True``, so a
+    ``Json[T]`` field is stored as the JSON string it loads from. ``extra="forbid"`` and
+    ``extra="allow"`` models ignore the other keys stored with them: an ``allow`` model's extras
+    are written, but not read back.
     """
 
     def supports(self, tp: type) -> bool:
@@ -43,7 +45,7 @@ class PydanticAdapter:
     def load(self, tp: type[_T], data: Mapping[str, Any], *, mode: DataMode = "json") -> _T:
         model = cast(Any, tp)
         info = self._info(tp)
-        if info.forbid:
+        if info.filtered:
             data = {key: value for key, value in data.items() if key in info.readable}
         try:
             if mode == "json":
@@ -57,7 +59,9 @@ class PydanticAdapter:
     ) -> dict[str, Any]:
         self._info(type(obj))
         include = obj.model_fields_set if exclude_unset else None
-        dumped: dict[str, Any] = obj.model_dump(mode=mode, by_alias=True, include=include)
+        dumped: dict[str, Any] = obj.model_dump(
+            mode=mode, by_alias=True, round_trip=True, include=include
+        )
         return dumped
 
     def dump_fields(
@@ -81,7 +85,9 @@ class PydanticAdapter:
                 )
                 continue
             # the model's dump of this one field: its alias, its exclude=
-            dumped.update(checked.model_dump(mode=mode, by_alias=True, include={name}))
+            dumped.update(
+                checked.model_dump(mode=mode, by_alias=True, round_trip=True, include={name})
+            )
         if errors:
             raise ConversionError(f"dumping {tp.__qualname__}", errors)
         return dumped
@@ -96,13 +102,15 @@ class PydanticAdapter:
 
 class _PydanticInfo:
     """What the adapter needs of one model class, stored on the class: stored keys, the keys a
-    load reads (for ``extra="forbid"``) and the typed-patch models."""
+    load reads (for ``extra="forbid"`` / ``"allow"``) and the typed-patch models."""
 
     def __init__(self, tp: Any) -> None:
         config = tp.model_config
         by_name = bool(config.get("populate_by_name") or config.get("validate_by_name"))
         self.keys: dict[str, str] = {}
-        readable: set[str] = set()  # every key a load reads, for the extra="forbid" filter
+        readable: set[str] = (
+            set()
+        )  # every key a load reads, for the extra="forbid" / "allow" filter
         for name, field in tp.model_fields.items():
             key = field.serialization_alias or name
             read = field.validation_alias or field.alias or name
@@ -121,7 +129,8 @@ class _PydanticInfo:
             if by_name:
                 readable.add(name)
         self.readable = frozenset(readable)
-        self.forbid = config.get("extra") == "forbid"
+        # forbid would reject the other keys, allow would take them as extras
+        self.filtered = config.get("extra") in {"forbid", "allow"}
         self.patches: dict[str, Any] = {}
 
     def patch(self, tp: Any, name: str) -> Any:

@@ -380,3 +380,25 @@ class TestReviewRound:
 
         await state.set_data({"qty": 2, "x": 3, "p": [5], "other": 4})  # the dict API
         assert await state.get_data(Form) == Form(q=2, e=3, d=5)
+
+
+class TestCodexRound:
+    async def test_pydantic_json_field_round_trips(self, state: FSMContext):
+        class Form(pydantic.BaseModel):
+            items: pydantic.Json[list[int]]
+
+        await state.set_data(Form(items="[1,2]"))
+        assert (await state.get_data(Form)).items == [1, 2]
+        assert (await state.update_data(Form, items="[3]")).items == [3]
+        assert (await state.get_data(Form)).items == [3]
+
+    async def test_pydantic_extra_allow_ignores_other_keys(self, state: FSMContext):
+        class Form(pydantic.BaseModel):
+            model_config = pydantic.ConfigDict(extra="allow")
+            __pydantic_extra__: dict[str, int]
+            qty: int = 0
+
+        await state.set_data({"qty": 2, "other": "text"})
+        form = await state.get_data(Form)
+        assert form == Form(qty=2)
+        assert form.model_extra == {}
