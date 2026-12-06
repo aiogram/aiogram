@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from aiogram import F
+from aiogram.dispatcher.di import Binder
 from aiogram.dispatcher.event.handler import FilterObject, HandlerObject
 from aiogram.dispatcher.flags import check_flags
 from aiogram.dispatcher.table import compile_filter
@@ -17,6 +18,7 @@ from aiogram.filters import Command, CommandObject, MagicData, SyncFilterMode, b
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import CallbackQuery, Chat, Message, User
 from aiogram.utils.magic_filter import AsFilterResultOperation, MagicFilter
+from tests.test_dispatcher.test_di import AnswerInt, AnswerResolver
 
 MODES = [SyncFilterMode.INLINE, SyncFilterMode.THREAD]
 
@@ -127,19 +129,33 @@ async def test_magic_keeps_its_execution_kind(marker, mode, on_loop):
     assert (ident == threading.get_ident()) is on_loop
 
 
+class KwargsMagic(MagicFilter):
+    """A subclass whose ``resolve`` would take data keywords and a G-01 resolved parameter."""
+
+    def resolve(self, value: Any, answer: AnswerInt = 0, **kwargs: Any) -> Any:
+        if answer or kwargs:
+            return {"answer": answer, **kwargs}
+        return super().resolve(value)
+
+
 @pytest.mark.parametrize("mode", MODES)
-async def test_magic_subclass_with_kwargs_gets_the_event_only(mode):
-    class KwargsMagic(MagicFilter):
-        def resolve(self, value: Any, **kwargs: Any) -> Any:
-            return kwargs or super().resolve(value)
+async def test_magic_subclass_gets_the_event_only(mode):
+    # Thread mode goes through ``_prepare_kwargs`` (``varkw``); the binder reads ``annotated``
+    binder = Binder((AnswerResolver(),))
+    step = compile_filter(FilterObject(KwargsMagic().text == "hello"), mode, binder=binder)
+    assert await step.run(SimpleNamespace(text="hello"), {"a": 1}) is True
+    assert not binder.claimed
 
-    event = SimpleNamespace(text="hello")
-    assert await run(KwargsMagic().text == "hello", mode, event, {"a": 1}) is True
 
-
-async def test_magic_nested_call_passes_the_event_only():
-    filter_ = FilterObject(F.text == "hello")
-    assert await filter_.call(SimpleNamespace(text="hello"), value="other") is True
+@pytest.mark.parametrize(
+    "callback",
+    [F.text == "hello", KwargsMagic().text == "hello", inline(KwargsMagic().text == "hello")],
+    ids=["plain", "subclass", "subclass-inline"],
+)
+async def test_magic_nested_call_passes_the_event_only(callback):
+    # ``FilterObject.call``: the and_f / or_f / invert_f path
+    filter_ = FilterObject(callback)
+    assert await filter_.call(SimpleNamespace(text="hello"), value="other", a=1) is True
 
 
 def test_as_operation_is_slotted():

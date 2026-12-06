@@ -151,7 +151,8 @@ class FilterObject(CallableObject):
     def call_inline(self, event: Any, data: dict[str, Any]) -> Any:
         """A sync filter on the calling thread."""
         if self.magic is not None:
-            # magic-filter 2.x caches its runner on the filter: ``resolve`` is the compiled form
+            # Fast path: no kwargs dict (``__post_init__`` already gives it none). magic-filter
+            # 2.x caches its compiled runner on the filter, so this is the whole cost
             return self._checked(self.callback(event))
         return self._checked(self.callback(event, **self._prepare_kwargs(data)))
 
