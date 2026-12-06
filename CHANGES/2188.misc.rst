@@ -1,0 +1,1 @@
+Allowed magic-filter 2.x alongside 1.x (``magic-filter>=1.0.12,<3``), so ``F`` filters can run on the faster 2.x release.
