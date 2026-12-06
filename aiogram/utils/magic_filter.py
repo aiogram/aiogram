@@ -15,6 +15,7 @@ class AsFilterResultOperation(BaseOperation):
 
     def resolve(self, value: Any, initial_value: Any) -> Any:
         if value is None or (isinstance(value, Iterable) and not value):
+            # ``None``, not magic-filter 2.x's ``REJECTED``: later operations still run, as in 1.x
             return None
         return {self.name: value}
 

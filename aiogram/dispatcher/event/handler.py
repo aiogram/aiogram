@@ -129,8 +129,10 @@ class FilterObject(CallableObject):
         super().__post_init__()
 
         if self.magic is not None:
-            # ``resolve(value)`` takes the event only: no data keyword reaches it
+            # ``resolve(value)`` takes the event only, in every mode: no data keyword reaches it
             self.params = set()
+            self.varkw = False
+            self.annotated = None
 
         if self.mode is not None:
             # The marker was checked to be sync (a Filter instance is "awaitable" by __await__)

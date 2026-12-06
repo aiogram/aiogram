@@ -92,5 +92,8 @@ uv run python -m benchmarks compare --base v4-baseline/3.x-optimised --head WORK
 
 ## Notes
 
+- magic-filter 2.0 builds and caches the compiled runner inside `MagicFilter.resolve`, so aiogram has no compiler of
+  its own. The fallback, agreement and property tests and the newest-release check belong to magic-filter;
+  aiogram calls `resolve(event)` directly (`FilterObject`) and keeps agreement tests for the dispatch path.
 - E-09 reads "path + comparator + literal" from a filter's structure. magic-filter 2.0 exposes no public accessor for
   it, so E-09 needs one from a later magic-filter 2.x; aiogram does not read `_operations`.

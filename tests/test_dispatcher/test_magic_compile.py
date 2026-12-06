@@ -16,7 +16,7 @@ from aiogram.dispatcher.table import compile_filter
 from aiogram.filters import Command, CommandObject, MagicData, SyncFilterMode, blocking, inline
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import CallbackQuery, Chat, Message, User
-from aiogram.utils.magic_filter import AsFilterResultOperation
+from aiogram.utils.magic_filter import AsFilterResultOperation, MagicFilter
 
 MODES = [SyncFilterMode.INLINE, SyncFilterMode.THREAD]
 
@@ -125,6 +125,16 @@ async def test_magic_keeps_its_execution_kind(marker, mode, on_loop):
     callback = marker(magic) if marker else magic
     ident = await compile_filter(FilterObject(callback), mode).run(SimpleNamespace(), {})
     assert (ident == threading.get_ident()) is on_loop
+
+
+@pytest.mark.parametrize("mode", MODES)
+async def test_magic_subclass_with_kwargs_gets_the_event_only(mode):
+    class KwargsMagic(MagicFilter):
+        def resolve(self, value: Any, **kwargs: Any) -> Any:
+            return kwargs or super().resolve(value)
+
+    event = SimpleNamespace(text="hello")
+    assert await run(KwargsMagic().text == "hello", mode, event, {"a": 1}) is True
 
 
 async def test_magic_nested_call_passes_the_event_only():
