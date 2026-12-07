@@ -34,7 +34,7 @@ from aiogram.fsm.scene import (
     on,
 )
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.fsm.storage.base import StorageKey
+from aiogram.fsm.storage.base import StorageKey, StorageRecord
 from aiogram.fsm.storage.memory import MemoryStorage, MemoryStorageRecord
 from aiogram.types import Chat, Message, Update
 from tests.mocked_bot import MockedBot
@@ -2126,9 +2126,10 @@ class TestBatchedTransitions:
     async def test_overlay_resolves_a_state_object(self):
         history = HistoryManager(FSMContext(storage=MemoryStorage(), key=KEY))
         async with history._batch():
+            history._stage(history._history_state.key, data={"history": []})
             history._stage(KEY, state=State("s", group_name="G"))  # type: ignore[arg-type]
             (record,) = await history._read(KEY)
-        assert record.state == "G:s"
+        assert record == StorageRecord(state="G:s", data={})
 
 
 class TestMissingActionWarning:
