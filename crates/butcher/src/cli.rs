@@ -195,15 +195,23 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
                 }),
                 None => None,
             };
-            // a failed schema fetch must not turn a merged snapshot of this version into an html-only one
-            if let (None, Some(prev)) = (&schema, &previous)
-                && prev.openapi.is_some()
-                && prev.merged.header.api_version == html.header.api_version
-            {
-                return Err(Error::Build(format!(
-                    "the schema is unreachable, but the previous snapshot of {} was merged with one; fetch again",
-                    html.header.api_version
-                )));
+            if let Some(prev) = &previous {
+                let merged = !prev.merged.header.html_only;
+                // R24 re-merges a merged snapshot from its schema IR: never skip that silently
+                if merged && prev.openapi.is_none() {
+                    return Err(Error::Build(format!(
+                        "the previous snapshot of {} was merged but has no ir.openapi.json",
+                        prev.merged.header.api_version
+                    )));
+                }
+                // a failed or lagging schema fetch must not turn a merged snapshot of this version html-only
+                if merged && prev.merged.header.api_version == html.header.api_version {
+                    return Err(Error::Build(format!(
+                        "no schema of {} (unreachable or another version), but the previous snapshot of it was \
+                         merged with one; fetch again",
+                        html.header.api_version
+                    )));
+                }
             }
             merge::html_only(&html, errors_ir.as_ref(), previous.as_ref(), pins)
         }

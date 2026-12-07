@@ -1014,6 +1014,11 @@ fn merge_cli_build_reuses_errors_and_keeps_one_version() {
     let old = dir.join("snapshots/10.4");
     prev.html.write(&old.join("ir.html.json")).unwrap();
     prev.merged.write(&old.join("ir.json")).unwrap();
+    prev.openapi
+        .as_ref()
+        .unwrap()
+        .write(&old.join("ir.openapi.json"))
+        .unwrap();
     errors_ir().write(&old.join("ir.errors.json")).unwrap();
     std::fs::write(old.join("manifest.toml"), "").unwrap();
     // a directory without a manifest is no snapshot: never read, never deleted
@@ -1037,6 +1042,11 @@ fn merge_cli_build_reuses_errors_and_keeps_one_version() {
     std::fs::create_dir_all(&elsewhere).unwrap();
     prev.html.write(&elsewhere.join("ir.html.json")).unwrap();
     prev.merged.write(&elsewhere.join("ir.json")).unwrap();
+    prev.openapi
+        .as_ref()
+        .unwrap()
+        .write(&elsewhere.join("ir.openapi.json"))
+        .unwrap();
     build(&dir, &cache, Some(elsewhere)).unwrap();
     let manifest = Manifest::load(&snap.join("manifest.toml")).unwrap();
     assert!(!manifest.errors_reused);
@@ -1365,6 +1375,172 @@ fn merge_cli_build_refuses_to_drop_a_merged_snapshot() {
     fetched.sources.openapi = Some(record("https://corefork.telegram.org/bots/api.json", None));
     std::fs::write(cache.join(INDEX), fetched.to_toml().unwrap()).unwrap();
     let message = build(&dir, &cache, None).unwrap_err();
-    assert!(message.contains("schema is unreachable"), "{message}");
+    assert!(message.contains("no schema of 10.5"), "{message}");
     assert!(dir.join("snapshots/10.5/ir.openapi.json").exists());
+}
+
+// -------------------------------------------------------------------------------------------------------------
+// scoped re-review fixes
+
+/// A named schema union holding `X` and its inline variant `V` compares equal to the HTML union holding `X`.
+#[test]
+fn merge_variant_in_a_named_union() {
+    let (html, mut oa) = pair();
+    let mut cq = oa.unions[2].clone();
+    cq.name = "Query".to_owned();
+    cq.members.value = vec![
+        "CallbackQuery".to_owned(),
+        "BusinessCallbackQuery".to_owned(),
+    ];
+    oa.unions.push(cq.clone());
+    let mut html = html;
+    cq.members.value.truncate(1);
+    html.unions.push(cq);
+    let report = cross_check(&html, &oa, &Pins::new());
+    assert_eq!(paths(&report), []);
+}
+
+/// One variant next to two different HTML types: each union folds it into the type it holds.
+#[test]
+fn merge_variant_of_two_types() {
+    let (mut html, mut oa) = pair();
+    // `Message2` in both IRs, with `CallbackQuery`'s fields
+    for ir in [&mut html, &mut oa] {
+        let mut t = ir
+            .types
+            .iter()
+            .find(|t| t.name == "CallbackQuery")
+            .unwrap()
+            .clone();
+        t.name = "Message2".to_owned();
+        ir.types.push(t);
+    }
+    let mut p = html.methods[0].params[0].clone();
+    p.name = "m".to_owned();
+    p.ty = Fact::explicit(TypeRef::Ref("Message2".to_owned()));
+    html.methods[0].params.push(p.clone());
+    let union = |x: &str| {
+        TypeRef::Union(vec![
+            TypeRef::Ref(x.to_owned()),
+            TypeRef::Ref("BusinessCallbackQuery".to_owned()),
+        ])
+    };
+    p.ty = Fact::explicit(union("Message2"));
+    oa.methods[0].params.push(p);
+    let report = cross_check(&html, &oa, &Pins::new());
+    assert_eq!(paths(&report), []);
+}
+
+/// A variant whose field names another variant still fits: variants are found to a fixpoint and a bare variant
+/// ref equals its HTML type inside `fits`.
+#[test]
+fn merge_variant_fields_may_name_variants() {
+    let (mut html, mut oa) = pair();
+    // HTML `Holder { query: CallbackQuery }`; schema `Holder | BusinessHolder { query: BusinessCallbackQuery }`
+    let mut holder = html.types[1].clone();
+    holder.name = "Holder".to_owned();
+    holder.fields.truncate(2);
+    holder.fields[0].name = "query".to_owned();
+    holder.fields[0].ty = Fact::explicit(TypeRef::Ref("CallbackQuery".to_owned()));
+    holder.fields[1].name = "queries".to_owned();
+    let array = |n: &str| TypeRef::Array(Box::new(TypeRef::Ref(n.to_owned())));
+    holder.fields[1].ty = Fact::explicit(array("CallbackQuery"));
+    html.types.push(holder.clone());
+    oa.types.push(holder.clone());
+    holder.name = "BusinessHolder".to_owned();
+    holder.fields[0].ty = Fact::explicit(TypeRef::Ref("BusinessCallbackQuery".to_owned()));
+    holder.fields[1].ty = Fact::explicit(array("BusinessCallbackQuery"));
+    oa.types.push(holder);
+    let mut f = html.types[0].fields[0].clone();
+    f.name = "holder".to_owned();
+    f.ty = Fact::explicit(TypeRef::Ref("Holder".to_owned()));
+    html.types[0].fields.push(f.clone());
+    // listed before the union that makes `BusinessCallbackQuery` a variant
+    f.ty = Fact::explicit(TypeRef::Union(vec![
+        TypeRef::Ref("Holder".to_owned()),
+        TypeRef::Ref("BusinessHolder".to_owned()),
+    ]));
+    oa.types[0].fields.insert(0, f.clone());
+    html.types[0].fields.retain(|x| x.name != "holder");
+    html.types[0].fields.insert(0, f.clone());
+    html.types[0].fields[0].ty = Fact::explicit(TypeRef::Ref("Holder".to_owned()));
+    let report = cross_check(&html, &oa, &Pins::new());
+    assert_eq!(paths(&report), []);
+}
+
+/// A re-split union member that is itself a union comes back with an `html` members pin.
+#[test]
+fn merge_split_union_member_union_comes_back() {
+    let (mut html, oa) = pair();
+    let mut inner = html.unions[1].clone();
+    inner.name = "PartnerGroup".to_owned();
+    html.unions.push(inner);
+    let partner = html
+        .unions
+        .iter_mut()
+        .find(|u| u.name == "TransactionPartner")
+        .unwrap();
+    partner.members.value.push("PartnerGroup".to_owned());
+    partner.members.value.push("OriginUser".to_owned());
+    let report = cross_check(&html, &oa, &Pins::new());
+    assert_eq!(
+        paths(&report),
+        [("unions.TransactionPartner.members", Class::Structural)]
+    );
+    let (ir, report) = merge::merge(&html, &oa, None, &pin_all(&report, Side::Html)).unwrap();
+    assert!(report.dangling.is_empty(), "{:?}", report.dangling);
+    assert!(ir.unions.iter().any(|u| u.name == "PartnerGroup"));
+}
+
+/// An `html` members pin whose kept members have no schema mapping takes the HTML discriminator.
+#[test]
+fn merge_members_pin_falls_back_to_the_html_discriminator() {
+    let (mut html, mut oa) = pair();
+    let mut chat = oa
+        .types
+        .iter()
+        .find(|t| t.name == "OriginUser")
+        .unwrap()
+        .clone();
+    chat.name = "OriginChat".to_owned();
+    oa.types.push(chat);
+    let origin = oa.unions.iter_mut().find(|u| u.name == "Origin").unwrap();
+    origin.members.value.push("OriginChat".to_owned());
+    let only_chat = json!({"value": {"field": "type", "mapping": {"chat": "OriginChat"}}});
+    origin.discriminator = Some(serde_json::from_value(only_chat).unwrap());
+    let own = json!({"value": {"field": "type", "mapping": {"user": "OriginUser"}}});
+    html.unions[1].discriminator = Some(serde_json::from_value(own).unwrap());
+    let both = pins(&[
+        ("unions.Origin.members", Side::Html),
+        ("types.OriginChat", Side::Html),
+    ]);
+    let (ir, _) = merge::merge(&html, &oa, None, &both).unwrap();
+    assert_eq!(
+        union(&ir, "Origin").discriminator,
+        html.unions[1].discriminator
+    );
+}
+
+#[test]
+fn merge_cli_build_refuses_a_lagging_schema_or_a_merged_snapshot_without_it() {
+    let dir = scratch("lagging");
+    let cache = cache(&dir, Some("10.5"), true);
+    build(&dir, &cache, None).unwrap_err();
+    let report: Value = serde_json::from_str(&read(&dir.join("out/report.json"))).unwrap();
+    let mut toml = format!("{RETURNS}[resolve]\n");
+    for d in report["disagreements"].as_array().unwrap() {
+        if d["class"] != "doc" {
+            toml.push_str(&format!("{} = \"openapi\"\n", d["path"]));
+        }
+    }
+    std::fs::write(dir.join("overlay/heuristics.toml"), toml).unwrap();
+    build(&dir, &cache, None).unwrap();
+    // the schema fetched now lags behind the page: the merged 10.5 snapshot stays
+    let lagging = self::cache(&dir.join("lagging"), None, true);
+    let message = build(&dir, &lagging, None).unwrap_err();
+    assert!(message.contains("no schema of 10.5"), "{message}");
+    // a merged snapshot that lost its ir.openapi.json is refused too
+    std::fs::remove_file(dir.join("snapshots/10.5/ir.openapi.json")).unwrap();
+    let message = build(&dir, &lagging, None).unwrap_err();
+    assert!(message.contains("has no ir.openapi.json"), "{message}");
 }

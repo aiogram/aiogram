@@ -259,6 +259,13 @@ fn field_names(ir: &Ir, ty: &str) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
+fn ref_name(ty: &TypeRef) -> Option<&str> {
+    match ty {
+        TypeRef::Ref(name) => Some(name),
+        _ => None,
+    }
+}
+
 fn refs(ty: &TypeRef, out: &mut Vec<String>) {
     match ty {
         TypeRef::Prim(_) => {}
@@ -379,8 +386,8 @@ struct Cx<'a> {
     twin_of: BTreeMap<String, String>,
     /// `InputX` -> `X`: the name a twin stands for in a comparison
     base: BTreeMap<String, String>,
-    /// inline variant `V` -> the HTML type `X` it stands for inside a union that also holds `X`
-    variants: BTreeMap<String, String>,
+    /// inline variant `V` -> the HTML types `X` it stands for inside a union that also holds `X`
+    variants: BTreeMap<String, BTreeSet<String>>,
     /// schema-only types a twin or a split explains; never reported as missing from the HTML
     explained: BTreeSet<String>,
     /// HTML types a schema union re-split replaces (dropped from the merged IR)
@@ -429,31 +436,34 @@ impl<'a> Cx<'a> {
             all.extend(m.params.iter().map(|p| &p.ty.value));
             all.push(&m.returns.value);
         }
-        let mut stack = all;
-        while let Some(ty) = stack.pop() {
-            match ty {
-                TypeRef::Array(inner) => stack.push(inner),
-                TypeRef::Union(items) => {
-                    stack.extend(items);
-                    self.inline_union(items);
+        // to a fixpoint: a variant's field may name another variant found later
+        loop {
+            let before = self.variants.clone();
+            let mut stack = all.clone();
+            while let Some(ty) = stack.pop() {
+                match ty {
+                    TypeRef::Array(inner) => stack.push(inner),
+                    TypeRef::Union(items) => {
+                        stack.extend(items);
+                        self.inline_union(items);
+                    }
+                    _ => {}
                 }
-                _ => {}
+            }
+            if self.variants == before {
+                break;
             }
         }
     }
 
     fn inline_union(&mut self, items: &[TypeRef]) {
-        let named = items.iter().filter_map(|i| match i {
-            TypeRef::Ref(n) => Some(n.as_str()),
-            _ => None,
-        });
-        let named: Vec<&str> = named.collect();
+        let named: Vec<&str> = items.iter().filter_map(ref_name).collect();
         let (html, oa) = (self.html, self.oa);
         for (x, xt) in named.iter().filter_map(|x| Some((x, find_ty(html, x)?))) {
             for (v, vt) in named.iter().filter_map(|v| Some((v, find_ty(oa, v)?))) {
                 if self.schema_only(v) && self.fits(vt, &[xt]) {
                     let x = (*x).to_owned();
-                    self.variants.entry((*v).to_owned()).or_insert(x);
+                    self.variants.entry((*v).to_owned()).or_default().insert(x);
                     self.explained.insert((*v).to_owned());
                 }
             }
@@ -463,11 +473,30 @@ impl<'a> Cx<'a> {
     /// Every field of the schema variant `v` is a field of one of the HTML types `xs`, with the same type.
     fn fits(&self, v: &Type, xs: &[&Type]) -> bool {
         v.fields.iter().all(|f| {
-            let ty = self.norm(&f.ty.value);
-            let same =
-                |x: &&Type| find_field(x, &f.name).is_some_and(|h| self.norm(&h.ty.value) == ty);
+            let same = |x: &&Type| {
+                find_field(x, &f.name).is_some_and(|h| self.same_ty(&f.ty.value, &h.ty.value))
+            };
             xs.iter().any(same)
         })
+    }
+
+    /// A schema field type equals an HTML one; a bare variant ref equals each HTML type it is a variant of.
+    fn same_ty(&self, schema: &TypeRef, html: &TypeRef) -> bool {
+        match (schema, html) {
+            (TypeRef::Ref(v), TypeRef::Ref(x))
+                if self.variants.get(v).is_some_and(|xs| xs.contains(x)) =>
+            {
+                true
+            }
+            (TypeRef::Array(a), TypeRef::Array(b)) => self.same_ty(a, b),
+            _ => self.norm(schema) == self.norm(html),
+        }
+    }
+
+    /// The HTML type a variant stands for among `names`, if it is a variant of one of them.
+    fn fold<'n>(&self, v: &str, names: impl Iterator<Item = &'n str> + Clone) -> Option<String> {
+        let xs = self.variants.get(v)?;
+        names.clone().find(|n| xs.contains(*n)).map(str::to_owned)
     }
 
     fn union_splits(&mut self) {
@@ -486,7 +515,7 @@ impl<'a> Cx<'a> {
                 .members
                 .value
                 .iter()
-                .filter(|m| self.schema_only(m))
+                .filter(|m| self.schema_only(m) && !self.variants.contains_key(*m))
                 .cloned()
                 .collect();
             let fa: BTreeSet<String> = a.iter().flat_map(|m| field_names(self.html, m)).collect();
@@ -520,12 +549,9 @@ impl<'a> Cx<'a> {
             TypeRef::Array(inner) => TypeRef::Array(Box::new(self.norm(inner))),
             TypeRef::Union(items) => {
                 // an inline variant stands for its HTML type only next to it
+                let held = items.iter().filter_map(ref_name);
                 let variant = |i: &TypeRef| match i {
-                    TypeRef::Ref(v) => self
-                        .variants
-                        .get(v)
-                        .filter(|x| items.contains(&TypeRef::Ref((*x).clone())))
-                        .map(|x| TypeRef::Ref(x.clone())),
+                    TypeRef::Ref(v) => self.fold(v, held.clone()).map(TypeRef::Ref),
                     _ => None,
                 };
                 let mut out: Vec<TypeRef> = Vec::new();
@@ -547,10 +573,13 @@ impl<'a> Cx<'a> {
 
     fn norm_names(&self, names: &[String], drop: &[String]) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
+        let held = names.iter().map(String::as_str);
         for n in names.iter().filter(|n| !drop.contains(n)) {
-            let n = self.base.get(n).unwrap_or(n);
-            if !out.contains(n) {
-                out.push(n.clone());
+            let n = self
+                .fold(n, held.clone())
+                .unwrap_or_else(|| self.base.get(n).unwrap_or(n).clone());
+            if !out.contains(&n) {
+                out.push(n);
             }
         }
         out
@@ -684,17 +713,29 @@ impl<'a> Cx<'a> {
             shortcuts: Vec::new(),
             events: Vec::new(),
         };
-        // an `html` pin can keep a reference to an HTML type a re-split replaced: bring it back
+        // an `html` pin can keep a reference to an HTML type or union a re-split replaced: bring it back
         loop {
             let missing: BTreeSet<String> = dangling_names(&ir).into_iter().collect();
-            let html = self.html.types.iter();
-            let back =
-                html.filter(|t| self.split_away.contains(&t.name) && missing.contains(&t.name));
-            let back: Vec<Type> = back.cloned().collect();
-            if back.is_empty() {
+            let wanted = |name: &String| self.split_away.contains(name) && missing.contains(name);
+            let types: Vec<Type> = self
+                .html
+                .types
+                .iter()
+                .filter(|t| wanted(&t.name))
+                .cloned()
+                .collect();
+            let unions: Vec<Union> = self
+                .html
+                .unions
+                .iter()
+                .filter(|u| wanted(&u.name))
+                .cloned()
+                .collect();
+            if types.is_empty() && unions.is_empty() {
                 break;
             }
-            ir.types.extend(back);
+            ir.types.extend(types);
+            ir.unions.extend(unions);
         }
         let open = self.report.iter().filter(|d| d.class != Class::Doc);
         let used: BTreeSet<&str> = open.map(|d| d.path.as_str()).collect();
@@ -913,7 +954,8 @@ impl<'a> Cx<'a> {
         let (html, oa) = (self.html, self.oa);
         let mut inputs: BTreeMap<String, Union> = BTreeMap::new();
         let mut out = Vec::new();
-        for h in &html.unions {
+        let away = self.split_away.clone();
+        for h in html.unions.iter().filter(|u| !away.contains(&u.name)) {
             let path = format!("unions.{}", h.name);
             let Some(o) = find_union(oa, &h.name) else {
                 let kind = find_ty(oa, &h.name).map(|_| "type");
@@ -940,10 +982,12 @@ impl<'a> Cx<'a> {
                 if let Some(d) = m.discriminator.as_mut() {
                     d.value.mapping.retain(|_, t| members.contains(t));
                 }
+                // none of the kept members mapped: the HTML's own discriminator, if any
                 m.discriminator = m
                     .discriminator
                     .take()
-                    .filter(|d| !d.value.mapping.is_empty());
+                    .filter(|d| !d.value.mapping.is_empty())
+                    .or_else(|| h.discriminator.clone());
             }
             let ho: Vec<TypeRef> = h.other.iter().map(|t| self.norm(t)).collect();
             let oo: Vec<TypeRef> = o.other.iter().map(|t| self.norm(t)).collect();
