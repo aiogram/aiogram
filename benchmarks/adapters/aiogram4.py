@@ -20,6 +20,8 @@ from typing import Any, NamedTuple
 from aiohttp import ClientSession, FormData
 from benchmarks.adapters import aiogram3 as _aiogram3
 from benchmarks.adapters.aiogram3 import *  # noqa: F403  the A-05 cases run on the 3.x API
+from benchmarks.b_gate import dispatch as _b12
+from benchmarks.b_gate.dispatch import scratch as _scratch
 from benchmarks.harness import Missing
 
 from aiogram import F
@@ -225,6 +227,46 @@ GATE |= (
         "subclass_reset": lambda: _registry.register(_views.Update, _views.Update),
         "register_unrelated": _register_unrelated,
     }
+)
+
+
+def _dispatch(
+    topology: dict[str, Any],
+    updates: dict[str, Any],
+    *,
+    fsm: bool,
+    position: str | None,
+    routing_keys: bool,
+) -> Any:
+    """B-12: the tag's dispatcher (``aiogram_tag``, :mod:`benchmarks.b_gate.dispatch.scratch`) on
+    native updates bound at decode; ``dispatch_reset`` undoes the shims on close."""
+    tag = _scratch.load()
+    try:
+        _scratch.install_shims(tag, _views)
+        _registry.register(_views.Update, _scratch.update_class(tag, _views))
+        return _b12.prepare(
+            tag,
+            topology,
+            updates,
+            fsm=fsm,
+            position=position,
+            decode=_native.decode_update,
+            routing_keys=routing_keys,
+        )
+    except BaseException:  # the case never gets to register dispatch_reset
+        _dispatch_reset()
+        raise
+
+
+def _dispatch_reset() -> None:
+    _registry.register(_views.Update, _views.Update)
+    _scratch.remove_shims(_scratch.load())
+
+
+GATE |= (
+    {}
+    if _registry is None  # the Update subclass goes through the B-08 registry
+    else {"dispatch": _dispatch, "dispatch_reset": _dispatch_reset}
 )
 
 

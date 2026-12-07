@@ -130,12 +130,21 @@ The cases of [`b_gate/gate.toml`](b_gate/gate.toml) (B-00) are registered under 
 (`parse.update.realistic`, `memory.retained.child`, …) by `cases/gate.py`, next to the A-05 cases.
 Each calls only the adapter's `GATE` hooks; the hook per metric is listed in `cases/gate.py`.
 
-- **Sides.** `aiogram3.GATE` is the 3.x side of every workload except dispatch (B-12).
+- **Sides.** `aiogram3.GATE` is the 3.x side of every workload.
   `aiogram4.GATE` starts empty: the spike plans (B-04..B-12) add native hooks as they land. A
   workload whose hook is absent reports `missing`, gated or not, and B-13 treats a gated
   `missing` as a failure. `remount.flat` is native-only, `n/a` on 3.x.
 - **Access.** `access.first.*` decode pools of 1 000 objects untimed and time one read of the
   path set per fresh object; `access.warm.*` read each object once untimed, then time the next read.
+- **Dispatch (B-12).** [`b_gate/dispatch/`](b_gate/dispatch/__init__.py) builds the router of the
+  workload's `routing/*.toml` on the A-06 tag's aiogram on both sides: the tag's venv runs it as
+  `aiogram` on pydantic updates, the worktree as `aiogram_tag`, a renamed copy of the tag built
+  once under `.benchmarks/scratch/` (needs the tag in git), on native views; the copy gets the
+  tag's locked magic-filter (1.0.x, dev-4.x has 2.0) as `magic_filter_tag` (the first build needs
+  `uv` and PyPI access). The native side's shims (ABC registration on the tag's types, an `Update`
+  subclass with `event_type` / `event`) are process-wide and undone when the case closes. Each timed call dispatches freshly decoded
+  updates (decoded untimed, kind `fresh`): one per `position` cell, every event otherwise. The
+  outcomes are checked against each event's `expect` before timing.
 - **Memory.** `[memory] n` objects per subprocess. The child workloads keep one child of each
   100-update batch: 100 000 batch decodes per subprocess, so their 7 sample pairs run at once
   (RSS is per process).
