@@ -846,9 +846,10 @@ class ScenesManager:
                 scene = await self._get_scene(scene_type)
             except SceneException:
                 if scene_type is not None:
-                    if _check_active:
-                        # the active scene has exited: keep that, as 3.x did, before raising
-                        await self.history._flush()
+                    # an unknown target keeps what the transition did before it, as in 3.x:
+                    # the exit of the active scene, the history snapshot of goto, the
+                    # rollback of back
+                    await self.history._flush()
                     raise
                 self.history._stage(self.state.key, state=None)
             else:

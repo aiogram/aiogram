@@ -2124,9 +2124,13 @@ class TestBatchedTransitions:
 
         manager = make_manager(storage, A)
         await manager.enter(A)
+        scene = await manager._get_scene(A)
 
-        with pytest.raises(SceneException, match="is not registered"):
-            await (await manager._get_scene(A)).wizard.goto("missing")
+        with (
+            patch.object(manager, "_get_scene", side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError, match="boom"),
+        ):
+            await scene.wizard.goto("b")
 
         assert await manager.state.get_state() == "a"
         assert await manager.history.all() == []
@@ -2136,6 +2140,44 @@ class TestBatchedTransitions:
         # the manager is usable afterwards
         await manager.enter(None, _check_active=False)
         assert await manager.state.get_state() is None
+
+    @pytest.mark.parametrize("with_leave_handler", [False, True])
+    async def test_goto_unknown_scene_keeps_the_snapshot(self, with_leave_handler: bool):
+        class A(Scene, state="a"):
+            pass
+
+        if with_leave_handler:
+
+            class A(Scene, state="a"):  # noqa: F811
+                @on.message.leave()
+                async def on_leave(self, message):
+                    pass
+
+        manager = make_manager(MemoryStorage(), A)
+        await manager.enter(A)
+
+        with pytest.raises(SceneException, match="is not registered"):
+            await (await manager._get_scene(A)).wizard.goto("missing")
+
+        # as in 3.x, whether or not the scene has a leave handler
+        assert await manager.state.get_state() == "a"
+        assert [record.state for record in await manager.history.all()] == ["a"]
+
+    async def test_back_to_unknown_scene_keeps_the_rollback(self):
+        class A(Scene, state="a"):
+            pass
+
+        manager = make_manager(MemoryStorage(), A)
+        await manager.enter(A)
+        await manager.history.push("missing", {"x": 1})
+
+        with pytest.raises(SceneException, match="is not registered"):
+            await (await manager._get_scene(A)).wizard.back()
+
+        # as in 3.x: the history entry is popped and its state restored before the raise
+        assert await manager.state.get_state() == "missing"
+        assert await manager.state.get_data() == {"x": 1}
+        assert await manager.history.all() == []
 
     async def test_caught_nested_failure_keeps_the_outer_snapshot(self):
         class A(Scene, state="a"):

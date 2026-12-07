@@ -200,6 +200,9 @@ each :code:`enter`, :code:`leave` or :code:`exit` handler and at the end of the 
 handler always finds the transition's changes in storage. A :code:`goto` on Redis takes two round
 trips, or three when the scene being left has a :code:`leave` handler. When a transition raises,
 the writes it staged since the last handler are dropped; the ones applied before a handler stay.
+A target scene that is not registered is the exception, as in 3.x: the transition keeps what it
+did before resolving it (the exit of the active scene, the history snapshot of :code:`goto`,
+the rollback of :code:`back`) and then raises :class:`~aiogram.exceptions.SceneException`.
 The batch is not atomic across keys: the event isolation serialises the updates of one key.
 
 **Actions bypass the target scene's middlewares.** An :code:`enter`, :code:`leave` or
