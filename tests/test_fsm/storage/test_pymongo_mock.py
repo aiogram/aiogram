@@ -1,12 +1,15 @@
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 import pytest
 from pymongo import DeleteOne, UpdateOne
 
+from aiogram import Router
 from aiogram.exceptions import DataNotDictLikeError, InvalidDataKeyError
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.scene import Scene, SceneRegistry, ScenesManager
 from aiogram.fsm.state import State
-from aiogram.fsm.storage.base import StorageKey, StorageRecord, StorageWrite
+from aiogram.fsm.storage.base import DefaultKeyBuilder, StorageKey, StorageRecord, StorageWrite
 from aiogram.fsm.storage.pymongo import PyMongoStorage
 
 STORAGE_KEY = StorageKey(bot_id=1, chat_id=1, user_id=1)
@@ -249,3 +252,35 @@ def test_close_from_another_loop():
     asyncio.run(storage.get_state(key=STORAGE_KEY))
     asyncio.run(storage.close())
     client_mock.close.assert_called_once()
+
+
+async def test_scene_goto_one_find_one_bulk_write():
+    """F-13: a scene ``goto`` reads with one ``find`` and writes with one ``bulk_write``."""
+    storage = PyMongoStorage(client=MagicMock(), key_builder=DefaultKeyBuilder(with_destiny=True))
+    storage._collection = AsyncMock()
+    storage._collection.find = MagicMock(
+        return_value=MagicMock(to_list=AsyncMock(return_value=[]))
+    )
+
+    class A(Scene, state="a"):
+        pass
+
+    class B(Scene, state="b"):
+        pass
+
+    registry = SceneRegistry(Router())
+    registry.add(A, B)
+    manager = ScenesManager(
+        registry,
+        update_type="message",
+        event=AsyncMock(),
+        state=FSMContext(storage=storage, key=STORAGE_KEY),
+        data={},
+    )
+    scene = await manager._get_scene(A)
+
+    await scene.wizard.goto(B)
+
+    storage._collection.find.assert_called_once()
+    storage._collection.bulk_write.assert_called_once()
+    assert storage._collection.mock_calls[-1] == call.bulk_write(ANY, ordered=True)

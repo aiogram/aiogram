@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | F — FSM & scenes |
 | Target branch | `dev-4.x` |
 | Depends on | [F-01](F-01-thread-safe-memory-storage.md), [F-03](F-03-release-isolation-warn-after.md), [F-05](F-05-storage-record-batch-api.md), [F-06](F-06-redis-storage-legacy-layout.md), [F-07](F-07-mongo-remove-motor-key-validation.md), [E-03](../E-runtime/E-03-snapshot-lifecycle.md) |

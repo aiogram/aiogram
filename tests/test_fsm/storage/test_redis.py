@@ -3,13 +3,17 @@
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from redis.asyncio.cluster import RedisCluster
 from redis.asyncio.connection import AbstractConnection
 
-from aiogram.fsm.storage.base import StorageKey, StorageRecord, StorageWrite
+from aiogram import Router
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.scene import Scene, SceneRegistry, ScenesManager
+from aiogram.fsm.storage.base import DefaultKeyBuilder, StorageKey, StorageRecord, StorageWrite
+from aiogram.fsm.storage.memory import MemoryStorageRecord
 from aiogram.fsm.storage.redis import RedisStorage
 
 KEY2 = StorageKey(bot_id=42, chat_id=1000, user_id=1000)
@@ -130,3 +134,35 @@ async def test_cluster(cluster_storage: RedisStorage, storage_key: StorageKey):
     async with cluster_storage.create_isolation().lock(storage_key):
         await cluster_storage.apply_writes(StorageWrite(storage_key, state=None, data={}))
     assert await cluster_storage.get_records(storage_key) == [StorageRecord()]
+
+
+async def test_scene_goto_round_trips(redis_storage: RedisStorage, storage_key: StorageKey):
+    """F-13: a scene ``goto`` reads with one pipeline and writes with one (3.x: about 5)."""
+    storage = RedisStorage(redis_storage.redis, key_builder=DefaultKeyBuilder(with_destiny=True))
+
+    class A(Scene, state="a"):
+        pass
+
+    class B(Scene, state="b"):
+        pass
+
+    registry = SceneRegistry(Router())
+    registry.add(A, B)
+    manager = ScenesManager(
+        registry,
+        update_type="message",
+        event=AsyncMock(),
+        state=FSMContext(storage=storage, key=storage_key),
+        data={},
+    )
+    await manager.enter(A)
+    await manager.state.update_data(x=1)
+    scene = await manager._get_scene(A)
+
+    with count_round_trips() as trips:
+        await scene.wizard.goto(B)
+
+    assert trips.count == 2
+    assert await manager.state.get_state() == "b"
+    assert await manager.state.get_data() == {"x": 1}
+    assert await manager.history.all() == [MemoryStorageRecord(state="a", data={"x": 1})]

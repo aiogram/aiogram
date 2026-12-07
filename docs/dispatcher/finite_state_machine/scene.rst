@@ -167,6 +167,62 @@ Complete them all
     :caption: Quiz Example
 
 
+Scene data and storage
+======================
+
+**Scene data is the user's FSM data.** :meth:`~aiogram.fsm.scene.SceneWizard.get_data`, :meth:`~aiogram.fsm.scene.SceneWizard.set_data`
+and :code:`FSMContext` in a scene handler read and write the same record as
+:code:`FSMContext` in any other handler of that chat and user. A scene with
+:code:`reset_data_on_enter=True` clears all of it, not only the keys the scene wrote.
+Prefix the keys a scene owns (:code:`"quiz:step"` instead of :code:`"step"`) so that scenes and
+regular handlers do not overwrite each other.
+
+**History needs its own storage key.** The scene history (:meth:`~aiogram.fsm.scene.SceneWizard.back`) is kept under
+the same storage key with :code:`destiny="scenes_history"`. On Redis and MongoDB the key builder
+must include the destiny, or the history overwrites the user's data:
+
+.. code-block:: python
+
+    from aiogram.fsm.storage.base import DefaultKeyBuilder
+    from aiogram.fsm.storage.redis import RedisStorage
+
+    storage = RedisStorage.from_url(
+        "redis://localhost:6379/0",
+        key_builder=DefaultKeyBuilder(with_destiny=True),
+    )
+
+**A transition is one batch.** :meth:`~aiogram.fsm.scene.SceneWizard.goto`, :meth:`~aiogram.fsm.scene.SceneWizard.back`,
+:meth:`~aiogram.fsm.scene.SceneWizard.leave`, :meth:`~aiogram.fsm.scene.SceneWizard.exit` and
+:meth:`~aiogram.fsm.scene.ScenesManager.enter` read the state, data and history in one
+:meth:`~aiogram.fsm.storage.base.BaseStorage.get_records` call and stage their writes. The staged
+writes are applied with one :meth:`~aiogram.fsm.storage.base.BaseStorage.apply_writes` call before
+each :code:`enter`, :code:`leave` or :code:`exit` handler and at the end of the transition, so a
+handler always finds the transition's changes in storage. A :code:`goto` on Redis takes two round
+trips, or three when the scene being left has a :code:`leave` handler. When a transition raises,
+the writes it staged since the last handler are dropped; the ones applied before a handler stay.
+A target scene that is not registered is the exception, as in 3.x: the transition keeps what it
+did before resolving it (the exit of the active scene, the history snapshot of :code:`goto`,
+the rollback of :code:`back`) and then raises :class:`~aiogram.exceptions.SceneException`.
+The batch is not atomic across keys: the event isolation serialises the updates of one key.
+
+**Actions bypass the target scene's middlewares.** An :code:`enter`, :code:`leave` or
+:code:`exit` action handler is called directly by the transition, not through the event
+observers, so the router middlewares of the target scene do not run for it
+(`#1672 <https://github.com/aiogram/aiogram/issues/1672>`_,
+`#1687 <https://github.com/aiogram/aiogram/issues/1687>`_). The data of the update that
+started the transition is passed on, extended with the keyword arguments of the transition call.
+
+**Waiting inside a scene handler.** Scene handlers run under the event isolation of their key
+like any other handler: wrap a long wait in
+:meth:`~aiogram.fsm.context.FSMContext.release_isolation` (*Event isolation* in :ref:`Finite State Machine`)
+and read the state again afterwards.
+
+**A missing action warns.** When a scene defines an action for some update types but not for
+the one that triggered the transition (:code:`@on.callback_query.enter()` only, entered from a
+message), the action is skipped and a :class:`RuntimeWarning` is emitted, once per scene, action
+and update type. A scene that defines no handler for an action at all stays silent.
+
+
 Components
 ==========
 

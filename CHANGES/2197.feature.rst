@@ -1,0 +1,8 @@
+Scene transitions now read the state, data and history in one storage call and write them in one
+batch: a :code:`goto` on Redis takes two round trips instead of six (three when the scene being left
+has a :code:`leave` handler). The writes are applied before each :code:`enter`, :code:`leave` or
+:code:`exit` handler, and the writes a raising transition staged after its last handler are dropped.
+The scene history is no longer mutated in place, and history records return copies of their data.
+A scene that defines an action for some update types but not for the triggering one now emits a
+:class:`RuntimeWarning`, once per scene, action and update type, instead of skipping it silently.
+:meth:`aiogram.fsm.scene.SceneRegistry.snapshot` returns a read-only copy of the registered scenes.

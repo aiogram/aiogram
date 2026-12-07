@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import inspect
+import threading
 import warnings
 import weakref
 from collections import defaultdict
-from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from collections.abc import AsyncIterator, Mapping
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Self, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, overload
 
 from aiogram import loggers
 from aiogram.dispatcher.dispatcher import Dispatcher
@@ -20,6 +22,13 @@ from aiogram.exceptions import SceneException
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State
+from aiogram.fsm.storage.base import (
+    UNCHANGED,
+    StorageKey,
+    StorageRecord,
+    StorageWrite,
+    _Unchanged,
+)
 from aiogram.fsm.storage.memory import MemoryStorageRecord
 from aiogram.types import TelegramObject, Update
 from aiogram.utils.class_attrs_resolver import (
@@ -33,6 +42,17 @@ if TYPE_CHECKING:
 
 
 class HistoryManager:
+    """
+    Scene history: snapshots of the main key's state and data, kept under a second
+    storage key (``destiny="scenes_history"``).
+
+    A scene transition runs inside :meth:`_batch`: its writes are staged and sent as one
+    :meth:`BaseStorage.apply_writes <aiogram.fsm.storage.base.BaseStorage.apply_writes>`,
+    and its reads go through one :meth:`BaseStorage.get_records
+    <aiogram.fsm.storage.base.BaseStorage.get_records>` that sees the staged writes.
+    The stored history is never mutated in place (copy-on-write).
+    """
+
     def __init__(self, state: FSMContext, destiny: str = "scenes_history", size: int = 10):
         self._size = size
         self._state = state
@@ -40,70 +60,131 @@ class HistoryManager:
             storage=state.storage,
             key=replace(state.key, destiny=destiny),
         )
+        self._staged: list[StorageWrite] = []
+        self._depth = 0
+
+    @asynccontextmanager
+    async def _batch(self) -> AsyncIterator[None]:
+        """
+        Stage the writes made inside and apply them when the outermost batch ends.
+
+        On an exception the writes staged since the last flush are dropped.
+        """
+        self._depth += 1
+        try:
+            yield
+        except BaseException:
+            if self._depth == 1:
+                self._staged.clear()
+            raise
+        else:
+            if self._depth == 1:
+                await self._flush()
+        finally:
+            self._depth -= 1
+
+    def _stage(
+        self,
+        key: StorageKey,
+        state: str | None | Literal[_Unchanged.UNCHANGED] = UNCHANGED,
+        data: Mapping[str, Any] | Literal[_Unchanged.UNCHANGED] = UNCHANGED,
+    ) -> None:
+        self._staged.append(StorageWrite(key, state=state, data=data))
+
+    async def _flush(self) -> None:
+        if self._staged:
+            writes, self._staged = self._staged, []
+            await self._state.storage.apply_writes(*writes)
+
+    async def _read(self, *keys: StorageKey) -> list[StorageRecord]:
+        """Read the keys in one round trip, with the staged writes applied on top."""
+        records = await self._state.storage.get_records(*keys)
+        if not self._staged:
+            return records
+        result = []
+        for key, record in zip(keys, records, strict=True):
+            state, data = record.state, record.data
+            for write in self._staged:
+                if write.key != key:
+                    continue
+                if write.state is not UNCHANGED:
+                    state = write.state.state if isinstance(write.state, State) else write.state
+                if write.data is not UNCHANGED:
+                    data = dict(write.data)
+            result.append(StorageRecord(state=state, data=data))
+        return result
+
+    async def _history(self) -> StorageRecord:
+        (record,) = await self._read(self._history_state.key)
+        return record
+
+    def _push(self, record: StorageRecord, state: str | None, data: dict[str, Any]) -> None:
+        history = [*record.data.get("history", ()), {"state": state, "data": dict(data)}]
+        loggers.scene.debug("Push state=%s data=%s to history", state, data)
+        self._stage(
+            self._history_state.key,
+            data={**record.data, "history": history[-self._size :]},
+        )
 
     async def push(self, state: str | None, data: dict[str, Any]) -> None:
-        history_data = await self._history_state.get_data()
-        history = history_data.setdefault("history", [])
-        history.append({"state": state, "data": data})
-        if len(history) > self._size:
-            history = history[-self._size :]
-        loggers.scene.debug("Push state=%s data=%s to history", state, data)
-
-        await self._history_state.update_data(history=history)
+        async with self._batch():
+            self._push(await self._history(), state, data)
 
     async def pop(self) -> MemoryStorageRecord | None:
-        history_data = await self._history_state.get_data()
-        history = history_data.setdefault("history", [])
-        if not history:
-            return None
-        record = history.pop()
-        state = record["state"]
-        data = record["data"]
-        if not history:
-            await self._history_state.set_data({})
-        else:
-            await self._history_state.update_data(history=history)
-        loggers.scene.debug("Pop state=%s data=%s from history", state, data)
-        return MemoryStorageRecord(state=state, data=data)
+        async with self._batch():
+            record = await self._history()
+            history = record.data.get("history")
+            if not history:
+                return None
+            item = history[-1]
+            self._stage(
+                self._history_state.key,
+                data={**record.data, "history": history[:-1]} if len(history) > 1 else {},
+            )
+            state, data = item["state"], dict(item["data"])
+            loggers.scene.debug("Pop state=%s data=%s from history", state, data)
+            return MemoryStorageRecord(state=state, data=data)
 
     async def get(self) -> MemoryStorageRecord | None:
-        history_data = await self._history_state.get_data()
-        history = history_data.setdefault("history", [])
+        history = (await self._history()).data.get("history")
         if not history:
             return None
-        return MemoryStorageRecord(**history[-1])
+        return MemoryStorageRecord(state=history[-1]["state"], data=dict(history[-1]["data"]))
 
     async def all(self) -> list[MemoryStorageRecord]:
-        history_data = await self._history_state.get_data()
-        history = history_data.setdefault("history", [])
-        return [MemoryStorageRecord(**item) for item in history]
+        history = (await self._history()).data.get("history", ())
+        return [
+            MemoryStorageRecord(state=item["state"], data=dict(item["data"])) for item in history
+        ]
 
     async def clear(self) -> None:
         loggers.scene.debug("Clear history")
-        await self._history_state.set_data({})
+        async with self._batch():
+            self._stage(self._history_state.key, data={})
 
     async def snapshot(self) -> None:
-        state = await self._state.get_state()
-        data = await self._state.get_data()
-        await self.push(state, data)
+        async with self._batch():
+            main, history = await self._read(self._state.key, self._history_state.key)
+            self._push(history, main.state, main.data)
 
     async def _set_state(self, state: str | None, data: dict[str, Any]) -> None:
-        await self._state.set_state(state)
-        await self._state.set_data(data)
+        async with self._batch():
+            self._stage(self._state.key, state=state, data=dict(data))
 
     async def rollback(self) -> str | None:
-        previous_state = await self.pop()
-        if not previous_state:
-            await self._set_state(None, {})
-            return None
+        async with self._batch():
+            previous_state = await self.pop()
+            if not previous_state:
+                await self._set_state(None, {})
+                return None
 
-        loggers.scene.debug(
-            "Rollback to state=%s data=%s",
-            previous_state.state,
-            previous_state.data,
-        )
-        await self._set_state(previous_state.state, previous_state.data)
-        return previous_state.state
+            loggers.scene.debug(
+                "Rollback to state=%s data=%s",
+                previous_state.state,
+                previous_state.data,
+            )
+            await self._set_state(previous_state.state, previous_state.data)
+            return previous_state.state
 
 
 class ObserverDecorator:
@@ -229,6 +310,13 @@ class SceneConfig:
 
     .. versionadded:: 3.19.0
     """
+    _warned_actions: set[tuple[SceneAction, str]] = field(
+        default_factory=set, init=False, repr=False, compare=False
+    )
+    """(action, update type) pairs already warned about as missing, under ``_warned_lock``"""
+
+
+_warned_lock = threading.Lock()
 
 
 async def _empty_handler(*args: Any, **kwargs: Any) -> None:
@@ -494,12 +582,14 @@ class SceneWizard:
         :return: None
         """
         loggers.scene.debug("Entering scene %r", self.scene_config.state)
-        if self.scene_config.reset_data_on_enter:
-            await self.state.set_data({})
-        if self.scene_config.reset_history_on_enter:
-            await self.manager.history.clear()
-        await self.state.set_state(self.scene_config.state)
-        await self._on_action(SceneAction.enter, **kwargs)
+        async with self.manager._batch():
+            history = self.manager.history
+            if self.scene_config.reset_data_on_enter:
+                history._stage(self.state.key, data={})
+            if self.scene_config.reset_history_on_enter:
+                await history.clear()
+            history._stage(self.state.key, state=self.scene_config.state)
+            await self._on_action(SceneAction.enter, **kwargs)
 
     async def leave(self, _with_history: bool = True, **kwargs: Any) -> None:
         """
@@ -512,9 +602,10 @@ class SceneWizard:
 
         """
         loggers.scene.debug("Leaving scene %r", self.scene_config.state)
-        if _with_history:
-            await self.manager.history.snapshot()
-        await self._on_action(SceneAction.leave, **kwargs)
+        async with self.manager._batch():
+            if _with_history:
+                await self.manager.history.snapshot()
+            await self._on_action(SceneAction.leave, **kwargs)
 
     async def exit(self, **kwargs: Any) -> None:
         """
@@ -524,9 +615,10 @@ class SceneWizard:
         :return: None
         """
         loggers.scene.debug("Exiting scene %r", self.scene_config.state)
-        await self.manager.history.clear()
-        await self._on_action(SceneAction.exit, **kwargs)
-        await self.manager.enter(None, _check_active=False, **kwargs)
+        async with self.manager._batch():
+            await self.manager.history.clear()
+            await self._on_action(SceneAction.exit, **kwargs)
+            await self.manager.enter(None, _check_active=False, **kwargs)
 
     async def back(self, **kwargs: Any) -> None:
         """
@@ -536,9 +628,10 @@ class SceneWizard:
         :return: None
         """
         loggers.scene.debug("Back to previous scene from scene %s", self.scene_config.state)
-        await self.leave(_with_history=False, **kwargs)
-        new_scene = await self.manager.history.rollback()
-        await self.manager.enter(new_scene, _check_active=False, **kwargs)
+        async with self.manager._batch():
+            await self.leave(_with_history=False, **kwargs)
+            new_scene = await self.manager.history.rollback()
+            await self.manager.enter(new_scene, _check_active=False, **kwargs)
 
     async def retake(self, **kwargs: Any) -> None:
         """
@@ -562,8 +655,9 @@ class SceneWizard:
             method of the scene manager.
         :return: None
         """
-        await self.leave(**kwargs)
-        await self.manager.enter(scene, _check_active=False, **kwargs)
+        async with self.manager._batch():
+            await self.leave(**kwargs)
+            await self.manager.enter(scene, _check_active=False, **kwargs)
 
     async def _on_action(self, action: SceneAction, **kwargs: Any) -> bool:
         if not self.scene:
@@ -588,9 +682,32 @@ class SceneWizard:
                 event_type,
                 self.scene_config.state,
             )
+            warned = self.scene_config._warned_actions
+            with _warned_lock:
+                first = (action, event_type) not in warned
+                warned.add((action, event_type))
+            if first:
+                warnings.warn(
+                    f"Scene {type(self.scene).__qualname__} defines the {action.name!r} action "
+                    f"for {sorted(action_config)}, but not for {event_type!r} updates: "
+                    "it is skipped. This warning is shown once per scene, action and update type.",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
             return False
 
-        await action_config[event_type].call(self.scene, self.event, **{**self.data, **kwargs})
+        history = self.manager.history
+        # the handler finds the transition's writes in storage, and carries none of them
+        # across a release_isolation() block
+        await history._flush()
+        # a transition started by the handler is an outermost batch: it flushes before returning
+        depth, history._depth = history._depth, 0
+        try:
+            await action_config[event_type].call(
+                self.scene, self.event, **(self.data | kwargs if kwargs else self.data)
+            )
+        finally:
+            history._depth = depth
         return True
 
     async def set_data(self, data: Mapping[str, Any]) -> None:
@@ -719,19 +836,28 @@ class ScenesManager:
         if kwargs:
             self.data = {**self.data, **kwargs}
 
-        if _check_active:
-            active_scene = await self._get_active_scene()
-            if active_scene is not None:
-                await active_scene.wizard.exit(**kwargs)
+        async with self._batch():
+            if _check_active:
+                active_scene = await self._get_active_scene()
+                if active_scene is not None:
+                    await active_scene.wizard.exit(**kwargs)
 
-        try:
-            scene = await self._get_scene(scene_type)
-        except SceneException:
-            if scene_type is not None:
-                raise
-            await self.state.set_state(None)
-        else:
-            await scene.wizard.enter(**kwargs)
+            try:
+                scene = await self._get_scene(scene_type)
+            except SceneException:
+                if scene_type is not None:
+                    # an unknown target keeps what the transition did before it, as in 3.x:
+                    # the exit of the active scene, the history snapshot of goto, the
+                    # rollback of back
+                    await self.history._flush()
+                    raise
+                self.history._stage(self.state.key, state=None)
+            else:
+                await scene.wizard.enter(**kwargs)
+
+    def _batch(self) -> AbstractAsyncContextManager[None]:
+        """One storage batch for a transition (:meth:`HistoryManager._batch`)."""
+        return self.history._batch()
 
     async def close(self, **kwargs: Any) -> None:
         """
@@ -855,6 +981,16 @@ class SceneRegistry:
         """
         self.add(*scenes, router=self.router)
 
+    def snapshot(self) -> Mapping[str | None, type[Scene]]:
+        """
+        Read-only copy of the registered scenes, keyed by state.
+
+        A copy, not a live view: a scene added afterwards is not in it.
+
+        :return: mapping of scene state to scene class
+        """
+        return MappingProxyType(dict(self._scenes))
+
     def get(self, scene: type[Scene] | State | str | None) -> type[Scene]:
         """
         This method returns the registered Scene object for the specified scene.
@@ -899,7 +1035,7 @@ def _capture_scenes(
     """
     return MappingProxyType(
         {
-            registry: MappingProxyType(dict(registry._scenes))
+            registry: registry.snapshot()
             for registry in list(_registries)
             if registry.router in table.routers
         }
