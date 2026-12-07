@@ -112,8 +112,11 @@ def test_concurrent_first_access_returns_one_wrapper():
 
 # -- re-entry --------------------------------------------------------------------------------------
 
-# Run in a child process, so a native self-deadlock (which would hold the GIL on a GIL build and
-# block any in-process watchdog) fails the test through `subprocess.run(timeout=...)`.
+# Run in a child process, so a native self-deadlock (which holds the GIL on a GIL build) fails the
+# test: after its imports the child arms `faulthandler.dump_traceback_later(10, exit=True)`, a C
+# watchdog thread that needs no GIL, so the re-entry part has 10 s; `subprocess.run(timeout=60)` is
+# the backstop that also covers interpreter start and `import aiogram` (slow at the dependency
+# floors).
 #
 # Python runs inside a cache build in two ways, and each re-enters the same parent's cache:
 # - on cp311, the cycle collector runs when an allocation crosses the threshold, so with threshold 1
@@ -124,8 +127,11 @@ def test_concurrent_first_access_returns_one_wrapper():
 #   build >= 3.12 neither path is reachable and only the render hook re-enters.
 # The render hook (B-09) decodes, reads the cache and encodes from inside `encode`.
 REENTRY = r"""
-import gc, json, sys, sysconfig, threading, time
+import faulthandler, gc, json, sys, sysconfig, threading, time
 from aiogram import _core
+
+faulthandler.dump_traceback_later(10, exit=True)  # a deadlock below exits 1 with every stack
+gc.freeze()  # the imported heap out of the threshold-1 collections below
 
 views, registry = _core.views, _core.registry
 RAW = open(sys.argv[1], "rb").read()
@@ -245,11 +251,11 @@ def test_reentrant_materialisation_does_not_deadlock():
             [sys.executable, "-c", REENTRY, str(CORPUS / "update.realistic.json")],
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=60,
             check=False,
         )
     except subprocess.TimeoutExpired:
-        pytest.fail("deadlock: the re-entry script did not finish in 10 s", pytrace=False)
+        pytest.fail("deadlock: the re-entry script did not finish in 60 s", pytrace=False)
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("done"), result.stdout
     # an exception in a hook or a thread is only printed ("Exception ignored", a thread traceback)
