@@ -1,7 +1,8 @@
 name: ThreadSanitizer
 
 # Non-blocking (B-11, 07 §5): never runs on pull requests and gates nothing. `cargo test` of the
-# native crate under ThreadSanitizer: the Rust side only (libpython is not instrumented). A
+# native crate under ThreadSanitizer, linked to free-threaded CPython so the cache races are real:
+# the Rust side only (libpython is not instrumented). A
 # `schedule` trigger would never fire here (schedules run from the default branch, dev-3.x), so it
 # runs on pushes that touch the crate and by hand; I-03 moves it to a schedule once 4.x is default.
 on:
@@ -12,6 +13,7 @@ on:
       - "crates/aiogram-core/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - ".cargo/config.toml"
       - ".github/workflows/tsan.yml"
 
 permissions: {}
@@ -33,24 +35,22 @@ jobs:
     permissions:
       contents: read
     env:
-      PYO3_ENVIRONMENT_SIGNATURE: ubuntu-3.13-tsan
+      PYO3_ENVIRONMENT_SIGNATURE: ubuntu-3.14t-tsan
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@v10.3.3
-        with:
-          python-version: "3.13"
 
       - name: Install the nightly toolchain
         run: rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src
 
-      - name: Point pyo3 at the uv interpreter
+      - name: Point pyo3 at the free-threaded uv interpreter
         # `cargo test` links libpython; the test binary finds it through LD_LIBRARY_PATH
         run: |
-          uv python install 3.13
-          python="$(uv python find 3.13)"
+          uv python install 3.14t
+          python="$(uv python find 3.14t)"
           echo "PYO3_PYTHON=${python}" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$("$python" -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')" >> "$GITHUB_ENV"
 

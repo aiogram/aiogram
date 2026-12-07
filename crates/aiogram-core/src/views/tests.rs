@@ -27,14 +27,22 @@ fn a_losing_publish_returns_the_winner() {
 #[test]
 fn racing_publishes_share_one_value_and_free_the_losers() {
     // B-11 (R03): every thread publishes its own object into one slot; all get the winner's,
-    // and each loser's object is back to the one reference its thread holds
+    // and each loser's object is back to the one reference its thread kept. The publishes contend
+    // on a free-threaded libpython (the TSan job links 3.14t); a GIL build serialises them and
+    // checks the loser path only.
+    Python::initialize();
+    for _ in 0..50 {
+        race_one_slot();
+    }
+}
+
+fn race_one_slot() {
     use std::sync::{Arc, Barrier};
 
     const THREADS: usize = 16;
-    Python::initialize();
     let slot = Arc::new(PySlot::new(None));
     let barrier = Arc::new(Barrier::new(THREADS));
-    let results: Vec<(usize, usize, isize)> = (0..THREADS)
+    let results: Vec<(Py<PyAny>, usize)> = (0..THREADS)
         .map(|_| {
             let (slot, barrier) = (Arc::clone(&slot), Arc::clone(&barrier));
             std::thread::spawn(move || {
@@ -42,9 +50,7 @@ fn racing_publishes_share_one_value_and_free_the_losers() {
                 Python::attach(|py| {
                     let mine = pyo3::types::PyList::empty(py).into_any();
                     let got = slot.publish(mine.clone()).as_ptr() as usize;
-                    // SAFETY: `mine` is a live object this thread holds
-                    let refs = unsafe { pyo3::ffi::Py_REFCNT(mine.as_ptr()) };
-                    (mine.as_ptr() as usize, got, refs)
+                    (mine.unbind(), got)
                 })
             })
         })
@@ -52,17 +58,21 @@ fn racing_publishes_share_one_value_and_free_the_losers() {
         .into_iter()
         .map(|handle| handle.join().unwrap())
         .collect();
-    let winner = results[0].1;
-    assert!(results.iter().all(|&(_, got, _)| got == winner));
-    let winners = results
-        .iter()
-        .filter(|&&(mine, _, _)| mine == winner)
-        .count();
-    assert_eq!(winners, 1);
-    for &(mine, _, refs) in &results {
-        // `mine` plus the slot's reference for the winner; a leaked loser would show 2
-        assert_eq!(refs, if mine == winner { 2 } else { 1 });
-    }
+    // counted after every publish and its temporaries are gone
+    Python::attach(|py| {
+        let winner = results[0].1;
+        assert!(results.iter().all(|(_, got)| *got == winner));
+        let mut winners = 0;
+        for (mine, _) in &results {
+            let won = mine.as_ptr() as usize == winner;
+            winners += usize::from(won);
+            // SAFETY: `mine` is a live object `results` holds
+            let refs = unsafe { pyo3::ffi::Py_REFCNT(mine.bind(py).as_ptr()) };
+            // `results` plus the slot's reference for the winner; a leaked loser would show 2
+            assert_eq!(refs, if won { 2 } else { 1 });
+        }
+        assert_eq!(winners, 1);
+    });
     slot.clear();
 }
 

@@ -90,8 +90,12 @@ def test_cycles_through_bot_and_session_are_collectable(registered):
     gc.collect()
     baseline = live_bytes()
 
-    refs = build_cycles()
-    assert all(ref() is not None for ref in refs)  # only the cycles keep them alive
+    gc.disable()  # no automatic collection between the build and the liveness check
+    try:
+        refs = build_cycles()
+        assert all(ref() is not None for ref in refs)  # only the cycles keep them alive
+    finally:
+        gc.enable()
     gc.collect()
     assert [ref() for ref in refs] == [None] * len(refs)
     if baseline is not None:

@@ -44,7 +44,7 @@ def live_bytes() -> int | None:
 
 def run_threads(target, n: int = THREADS) -> None:
     """Runs ``target(barrier)`` on ``n`` threads released together; re-raises the first error."""
-    barrier = threading.Barrier(n)
+    barrier = threading.Barrier(n, timeout=TIMEOUT)
     errors: list[BaseException] = []
 
     def work() -> None:
@@ -97,8 +97,9 @@ def test_concurrent_first_access_returns_one_wrapper():
         assert len(seen) == THREADS
         assert all(a is b for row in seen for a, b in zip(row, seen[0], strict=True))
         message = update.message
-        assert (message, message.chat, message.caption_entities, message.photo) == seen[0]
-        del seen, message
+        again = (message, message.chat, message.caption_entities, message.photo)
+        assert all(a is b for a, b in zip(again, seen[0], strict=True))
+        del seen, message, again
         gc.collect()
         if one_reader is not None:
             assert live_bytes() == one_reader, "a losing build was not freed"
@@ -132,6 +133,7 @@ FREE_THREADED = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
 state = {"update": None, "building": False}
 hits = {"gc": 0, "del": 0, "render": 0}
 lock = threading.Lock()  # counts only, never held while calling `_core`
+errors = []  # a hook's exception goes to the unraisable hook, so the checks record instead
 
 
 class Entity(views.MessageEntity):
@@ -141,10 +143,13 @@ class Entity(views.MessageEntity):
         return state["update"].message.caption_entities
 
     def __del__(self):
-        if state["update"] is not None:
+        update = state["update"]
+        if update is not None:
             with lock:
                 hits["del"] += 1
-            assert self.siblings is state["update"].message.caption_entities
+            first, again = self.siblings, update.message.caption_entities
+            if first is not again or len(first) != 6:
+                errors.append("__del__: a second tuple")
 
 
 registry.register(views.MessageEntity, Entity)
@@ -153,7 +158,11 @@ registry.register(views.MessageEntity, Entity)
 def on_gc(phase, info):
     if phase == "start" and state["building"]:
         hits["gc"] += 1
-        assert len(Entity.siblings.fget(None)) == 6
+        try:
+            if len(Entity.siblings.fget(None)) != 6:
+                errors.append("gc: wrong tuple")
+        except BaseException as e:
+            errors.append(f"gc: {e!r}")
 
 gc.callbacks.append(on_gc)
 for _ in range(20):
@@ -170,7 +179,7 @@ state["update"] = None
 del update, message, entities
 hits["del"] = 0  # only losers count from here: nothing else of a held view dies in the loop
 
-deadline = time.monotonic() + 5  # stops at the first loser, or fails the `hits` check below
+deadline = time.monotonic() + 4  # stops at the first loser, or fails the `hits` check below
 for _ in range(2000 if FREE_THREADED else 20):
     state["update"] = update = _core.decode.decode_update(RAW)
     barrier = threading.Barrier(16)
@@ -222,6 +231,7 @@ if sys.version_info < (3, 12):
     assert hits["gc"] >= 20, hits  # at least once per build
 if FREE_THREADED:
     assert hits["del"] >= 1, hits  # a loser's `__del__` re-entered at least once
+assert errors == [], errors
 print("done", json.dumps(hits))
 """
 
@@ -242,6 +252,8 @@ def test_reentrant_materialisation_does_not_deadlock():
         pytest.fail("deadlock: the re-entry script did not finish in 10 s", pytrace=False)
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("done"), result.stdout
+    # an exception in a hook or a thread is only printed ("Exception ignored", a thread traceback)
+    assert result.stderr == "", result.stderr
 
 
 # -- 07 §5 races -----------------------------------------------------------------------------------
