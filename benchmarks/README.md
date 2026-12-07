@@ -140,9 +140,9 @@ Each calls only the adapter's `GATE` hooks; the hook per metric is listed in `ca
   workload's `routing/*.toml` on the A-06 tag's aiogram on both sides: the tag's venv runs it as
   `aiogram` on pydantic updates, the worktree as `aiogram_tag`, a renamed copy of the tag built
   once under `.benchmarks/scratch/` (needs the tag in git), on native views; the copy gets the
-  tag's locked magic-filter (1.0.x, dev-4.x has 2.0) as `magic_filter_tag`. The native side's
-  shims (ABC registration on the tag's types, an `Update` subclass with `event_type` / `event`)
-  are process-wide and undone when the case closes. Each timed call dispatches freshly decoded
+  tag's locked magic-filter (1.0.x, dev-4.x has 2.0) as `magic_filter_tag` (the first build needs
+  `uv` and PyPI access). The native side's shims (ABC registration on the tag's types, an `Update`
+  subclass with `event_type` / `event`) are process-wide and undone when the case closes. Each timed call dispatches freshly decoded
   updates (decoded untimed, kind `fresh`): one per `position` cell, every event otherwise. The
   outcomes are checked against each event's `expect` before timing.
 - **Memory.** `[memory] n` objects per subprocess. The child workloads keep one child of each

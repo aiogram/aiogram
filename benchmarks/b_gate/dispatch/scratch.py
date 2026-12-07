@@ -82,7 +82,8 @@ def build(sha: str) -> Path:
         (version,) = [p["version"] for p in lock["package"] if p["name"] == "magic-filter"]
         target = root / "deps"
         subprocess.run(
-            ["uv", "pip", "install", "--quiet", "--no-deps", "--target", str(target)]
+            ["uv", "pip", "install", "--quiet", "--no-deps", "--python", sys.executable]
+            + ["--target", str(target)]
             + [f"magic-filter=={version}"],
             check=True,
         )

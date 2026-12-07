@@ -241,9 +241,9 @@ def _dispatch(
     """B-12: the tag's dispatcher (``aiogram_tag``, :mod:`benchmarks.b_gate.dispatch.scratch`) on
     native updates bound at decode; ``dispatch_reset`` undoes the shims on close."""
     tag = _scratch.load()
-    _scratch.install_shims(tag, _views)
-    _registry.register(_views.Update, _scratch.update_class(tag, _views))
     try:
+        _scratch.install_shims(tag, _views)
+        _registry.register(_views.Update, _scratch.update_class(tag, _views))
         return _b12.prepare(
             tag,
             topology,

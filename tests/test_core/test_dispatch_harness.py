@@ -190,7 +190,12 @@ def test_the_copy_lives_at_the_git_top_level(monkeypatch):
     # a ref's side imports aiogram from an exported tree inside the checkout (`.benchmarks/trees`)
     exported = ROOT / "benchmarks" / "b_gate" / "dispatch" / "__init__.py"  # a subdirectory
     spec = type("Spec", (), {"origin": str(exported)})
-    monkeypatch.setattr(scratch.importlib.util, "find_spec", lambda name: spec)
+    real = scratch.importlib.util.find_spec
+    monkeypatch.setattr(
+        scratch.importlib.util,
+        "find_spec",
+        lambda name, *args: spec if name == "aiogram" else real(name, *args),
+    )
     sha = scratch.load_gate()["baseline"]["commit"]
     root = scratch.build(sha)
     assert root == ROOT.resolve() / ".benchmarks" / "scratch" / f"{sha}-r{scratch.REWRITE}"
@@ -252,4 +257,17 @@ def test_a_failed_native_cell_undoes_the_shims():
             TOPOLOGY, UPDATES, fsm=False, position="sideways", routing_keys=False
         )
     assert type(decode.decode_update(b'{"update_id": 1}')) is views.Update
+    assert not isinstance(decode.decode_update(b'{"update_id": 1}'), scratch.load().types.Update)
+
+
+@pytest.mark.skipif(registry is None, reason="no registry")
+def test_a_failed_native_cell_setup_undoes_the_shims(monkeypatch):
+    from benchmarks.adapters import aiogram4
+
+    def broken(tag, views):
+        raise RuntimeError("no update class")
+
+    monkeypatch.setattr(scratch, "update_class", broken)
+    with pytest.raises(RuntimeError, match="no update class"):
+        aiogram4.GATE["dispatch"](TOPOLOGY, UPDATES, fsm=False, position=None, routing_keys=False)
     assert not isinstance(decode.decode_update(b'{"update_id": 1}'), scratch.load().types.Update)
