@@ -1,5 +1,10 @@
+import asyncio
 import inspect
+import threading
+import time
+import warnings
 from datetime import datetime
+from types import MappingProxyType
 from unittest.mock import ANY, AsyncMock, patch
 
 import pytest
@@ -520,21 +525,16 @@ class TestHistoryManager:
         }
 
     async def test_history_manager_set_state(self):
-        state_mock = AsyncMock(spec=FSMContext)
-        state_mock.storage = MemoryStorage()
-        state_mock.key = StorageKey(bot_id=42, chat_id=-42, user_id=42)
-        state_mock.set_state = AsyncMock()
-        state_mock.set_data = AsyncMock()
+        state = FSMContext(
+            storage=MemoryStorage(), key=StorageKey(bot_id=42, chat_id=-42, user_id=42)
+        )
+        history_manager = HistoryManager(state=state)
 
-        history_manager = HistoryManager(state=state_mock)
-        history_manager._state = state_mock
-
-        state = "test_state"
         data = {"test_data": "test_data"}
-        await history_manager._set_state(state, data)
+        await history_manager._set_state("test_state", data)
 
-        state_mock.set_state.assert_called_once_with(state)
-        state_mock.set_data.assert_called_once_with(data)
+        assert await state.get_state() == "test_state"
+        assert await state.get_data() == data
 
     async def test_history_manager_rollback(self):
         history_manager = HistoryManager(
@@ -758,16 +758,18 @@ class TestSceneWizard:
         class MyScene(Scene, reset_data_on_enter=True):
             pass
 
-        scene_config_mock = AsyncMock()
-        scene_config_mock.state = "test_state"
-
-        state_mock = AsyncMock(spec=FSMContext)
-        state_mock.set_state = AsyncMock()
+        state = FSMContext(
+            storage=MemoryStorage(), key=StorageKey(bot_id=42, chat_id=-42, user_id=42)
+        )
+        await state.set_data({"old": "data"})
+        manager = AsyncMock(spec=ScenesManager)
+        manager.history = HistoryManager(state)
+        manager._batch = manager.history._batch
 
         wizard = SceneWizard(
             scene_config=MyScene.__scene_config__,
-            manager=AsyncMock(spec=ScenesManager),
-            state=state_mock,
+            manager=manager,
+            state=state,
             update_type="message",
             event=AsyncMock(),
             data={},
@@ -777,25 +779,26 @@ class TestSceneWizard:
 
         await wizard.enter(**kwargs)
 
-        state_mock.set_data.assert_called_once_with({})
-        state_mock.set_state.assert_called_once_with(MyScene.__scene_config__.state)
+        assert await state.get_data() == {}
+        assert await state.get_state() == MyScene.__scene_config__.state
         wizard._on_action.assert_called_once_with(SceneAction.enter, **kwargs)
 
     async def test_scene_wizard_enter_with_reset_history_on_enter(self):
         class MyScene(Scene, reset_history_on_enter=True):
             pass
 
-        state_mock = AsyncMock(spec=FSMContext)
-        state_mock.set_state = AsyncMock()
-
+        state = FSMContext(
+            storage=MemoryStorage(), key=StorageKey(bot_id=42, chat_id=-42, user_id=42)
+        )
         manager = AsyncMock(spec=ScenesManager)
-        manager.history = AsyncMock(spec=HistoryManager)
-        manager.history.clear = AsyncMock()
+        manager.history = HistoryManager(state)
+        manager._batch = manager.history._batch
+        await manager.history.push("previous", {})
 
         wizard = SceneWizard(
             scene_config=MyScene.__scene_config__,
             manager=manager,
-            state=state_mock,
+            state=state,
             update_type="message",
             event=AsyncMock(),
             data={},
@@ -805,8 +808,8 @@ class TestSceneWizard:
 
         await wizard.enter(**kwargs)
 
-        manager.history.clear.assert_called_once()
-        state_mock.set_state.assert_called_once_with(MyScene.__scene_config__.state)
+        assert await manager.history.all() == []
+        assert await state.get_state() == MyScene.__scene_config__.state
         wizard._on_action.assert_called_once_with(SceneAction.enter, **kwargs)
 
     async def test_scene_wizard_leave_with_history(self):
@@ -1021,6 +1024,7 @@ class TestSceneWizard:
         scene_config_mock = AsyncMock()
         scene_config_mock.actions = {SceneAction.enter: {"test_update_type": AsyncMock()}}
         scene_config_mock.state = "test_state"
+        scene_config_mock._warned_actions = set()
 
         event_mock = AsyncMock()
         event_mock.type = "message"
@@ -1036,7 +1040,8 @@ class TestSceneWizard:
         wizard.scene = AsyncMock()
 
         kwargs = {"test_kwargs": "test_kwargs"}
-        result = await wizard._on_action(SceneAction.enter, **kwargs)
+        with pytest.warns(RuntimeWarning, match="defines the 'enter' action"):
+            result = await wizard._on_action(SceneAction.enter, **kwargs)
 
         assert result is False
 
@@ -1858,3 +1863,377 @@ class TestSceneHandlersOrdering:
                 pass
 
         assert collect_handler_names(Scene2) == ["handler3", "handler1", "handler2"]
+
+
+KEY = StorageKey(bot_id=42, chat_id=-42, user_id=42)
+
+
+def make_manager(storage, *scenes: type[Scene], update_type: str = "message") -> ScenesManager:
+    registry = SceneRegistry(Router())
+    registry.add(*scenes)
+    return ScenesManager(
+        registry=registry,
+        update_type=update_type,
+        event=AsyncMock(),
+        state=FSMContext(storage=storage, key=KEY),
+        data={},
+    )
+
+
+def count_storage_calls(storage) -> dict[str, AsyncMock]:
+    calls = {}
+    for name in ("get_records", "apply_writes", "get_state", "get_data", "set_state", "set_data"):
+        calls[name] = AsyncMock(wraps=getattr(storage, name))
+        setattr(storage, name, calls[name])
+    return calls
+
+
+def counts(calls: dict[str, AsyncMock]) -> dict[str, int]:
+    return {name: mock.await_count for name, mock in calls.items() if mock.await_count}
+
+
+class TestHistoryCopyOnWrite:
+    async def test_push_does_not_mutate_the_stored_list(self):
+        storage = MemoryStorage()
+        history = HistoryManager(FSMContext(storage=storage, key=KEY))
+        await history.push("a", {})
+        # MemoryStorage returns a shallow copy: the list inside is the stored one
+        stored = (await history._history_state.get_data())["history"]
+
+        await history.push("b", {})
+        await history.pop()
+        await history.pop()
+
+        assert stored == [{"state": "a", "data": {}}]
+
+    async def test_returned_records_are_copies(self):
+        storage = MemoryStorage()
+        history = HistoryManager(FSMContext(storage=storage, key=KEY))
+        data = {"x": 1}
+        await history.push("a", data)
+        data["x"] = 2  # the caller's dict is not stored
+
+        (await history.get()).data["x"] = 3
+        (await history.all())[0].data["x"] = 4
+        assert (await history.get()).data == {"x": 1}
+
+        record = await history.pop()
+        record.data["x"] = 5
+        assert record == MemoryStorageRecord(state="a", data={"x": 5})
+        assert await history.all() == []
+
+    async def test_pop_keeps_other_history_keys(self):
+        storage = MemoryStorage()
+        history = HistoryManager(FSMContext(storage=storage, key=KEY))
+        await history.push("a", {})
+        await history.push("b", {})
+        await history._history_state.update_data(extra=1)
+
+        await history.pop()
+
+        assert await history._history_state.get_data() == {
+            "history": [{"state": "a", "data": {}}],
+            "extra": 1,
+        }
+
+
+class TestBatchedTransitions:
+    @staticmethod
+    def scenes(log: list | None = None):
+        """Scenes whose handlers record what they see; with no log they read nothing."""
+
+        class A(Scene, state="a"):
+            @on.message.leave()
+            async def on_leave(self, message):
+                if log is not None:
+                    log.append(("leave a", await self.wizard.manager.history.all()))
+
+            @on.message.exit()
+            async def on_exit(self, message):
+                if log is not None:
+                    log.append(("exit a", await self.wizard.state.get_state()))
+
+        class B(Scene, state="b"):
+            @on.message.enter()
+            async def on_enter(self, message):
+                if log is not None:
+                    log.append(("enter b", await self.wizard.state.get_state()))
+
+        return A, B
+
+    async def test_goto_one_read_one_write(self):
+        storage = MemoryStorage()
+        A, B = self.scenes()
+        manager = make_manager(storage, A, B)
+        await manager.enter(A)
+        await manager.state.update_data(x=1)
+        calls = count_storage_calls(storage)
+
+        await (await manager._get_scene(A)).wizard.goto(B)
+
+        assert counts(calls) == {"get_records": 1, "apply_writes": 1}
+        assert await manager.state.get_state() == "b"
+        assert await manager.history.all() == [MemoryStorageRecord(state="a", data={"x": 1})]
+
+    async def test_goto_handlers_see_the_flush_rule(self):
+        storage = MemoryStorage()
+        log = []
+        A, B = self.scenes(log)
+        manager = make_manager(storage, A, B)
+        await manager.enter(A)
+        await manager.state.update_data(x=1)
+
+        await (await manager._get_scene(A)).wizard.goto(B)
+
+        assert await storage.get_state(KEY) == "b"
+        assert await manager.history.all() == [MemoryStorageRecord(state="a", data={"x": 1})]
+        # the leave handler runs before the flush: it sees the push through the overlay only
+        assert log[0] == ("leave a", [MemoryStorageRecord(state="a", data={"x": 1})])
+        # the enter handler runs after it: the new state is in storage
+        assert log[1] == ("enter b", "b")
+
+    async def test_back_one_read_one_write(self):
+        storage = MemoryStorage()
+        A, B = self.scenes()
+        manager = make_manager(storage, A, B)
+        await manager.enter(A)
+        await manager.state.update_data(x=1)
+        await (await manager._get_scene(A)).wizard.goto(B)
+        await manager.state.update_data(x=2)
+        calls = count_storage_calls(storage)
+
+        await (await manager._get_scene(B)).wizard.back()
+
+        assert counts(calls) == {"get_records": 1, "apply_writes": 1}
+        assert await manager.state.get_state() == "a"
+        assert await manager.state.get_data() == {"x": 1}
+        assert await manager.history.all() == []
+
+    async def test_exit_two_writes(self):
+        storage = MemoryStorage()
+        A, B = self.scenes()
+        manager = make_manager(storage, A, B)
+        await manager.enter(A)
+        await manager.history.push("x", {})
+        calls = count_storage_calls(storage)
+
+        await (await manager._get_scene(A)).wizard.exit()
+
+        # one flush before the exit handler, one for the final state
+        assert counts(calls) == {"apply_writes": 2}
+        assert await manager.state.get_state() is None
+        assert await manager.history.all() == []
+
+    async def test_exit_handler_sees_its_flush(self):
+        log = []
+        A, B = self.scenes(log)
+        manager = make_manager(MemoryStorage(), A, B)
+        await manager.enter(A)
+
+        await (await manager._get_scene(A)).wizard.exit()
+
+        assert log == [("exit a", "a")]
+
+    async def test_enter_without_active_scene(self):
+        storage = MemoryStorage()
+        A, B = self.scenes()
+        manager = make_manager(storage, A, B)
+        calls = count_storage_calls(storage)
+
+        await manager.enter(B)
+
+        assert counts(calls) == {"get_state": 1, "apply_writes": 1}
+        assert await manager.state.get_state() == "b"
+
+    async def test_transition_inside_a_handler_flushes_before_returning(self):
+        storage = MemoryStorage()
+        seen = []
+
+        class A(Scene, state="a"):
+            @on.message.leave()
+            async def on_leave(self, message):
+                # a standalone history call inside the leave handler is an outermost batch:
+                # it flushes the staged snapshot together with its own write
+                await self.wizard.manager.history.push("extra", {})
+                seen.append(await storage.get_data(self.wizard.manager.history._history_state.key))
+
+        class B(Scene, state="b"):
+            @on.message.enter()
+            async def on_enter(self, message):
+                await self.wizard.goto(C)
+                seen.append(await storage.get_state(KEY))
+
+        class C(Scene, state="c"):
+            pass
+
+        manager = make_manager(storage, A, B, C)
+        await manager.enter(A)
+        await (await manager._get_scene(A)).wizard.goto(B)
+
+        assert seen == [
+            {"history": [{"state": "a", "data": {}}, {"state": "extra", "data": {}}]},
+            "c",
+        ]
+        assert await manager.state.get_state() == "c"
+        assert [record.state for record in await manager.history.all()] == ["a", "extra", "b"]
+
+    async def test_error_drops_staged_writes(self):
+        storage = MemoryStorage()
+
+        class A(Scene, state="a"):
+            @on.message.leave()
+            async def on_leave(self, message):
+                raise ValueError("boom")
+
+        class B(Scene, state="b"):
+            pass
+
+        manager = make_manager(storage, A, B)
+        await manager.enter(A)
+
+        with pytest.raises(ValueError, match="boom"):
+            await (await manager._get_scene(A)).wizard.goto(B)
+
+        assert await manager.state.get_state() == "a"
+        assert await manager.history.all() == []
+        assert manager.history._staged == []
+        assert manager.history._depth == 0
+
+        # the manager is usable afterwards
+        await manager.enter(B, _check_active=False)
+        assert await manager.state.get_state() == "b"
+
+    async def test_writes_flushed_before_a_failing_handler_stay(self):
+        storage = MemoryStorage()
+
+        class A(Scene, state="a"):
+            pass
+
+        class B(Scene, state="b"):
+            @on.message.enter()
+            async def on_enter(self, message):
+                raise ValueError("boom")
+
+        manager = make_manager(storage, A, B)
+        await manager.enter(A)
+
+        with pytest.raises(ValueError, match="boom"):
+            await (await manager._get_scene(A)).wizard.goto(B)
+
+        assert await manager.state.get_state() == "b"
+        assert [record.state for record in await manager.history.all()] == ["a"]
+
+    async def test_overlay_resolves_a_state_object(self):
+        history = HistoryManager(FSMContext(storage=MemoryStorage(), key=KEY))
+        async with history._batch():
+            history._stage(KEY, state=State("s", group_name="G"))  # type: ignore[arg-type]
+            (record,) = await history._read(KEY)
+        assert record.state == "G:s"
+
+
+class TestMissingActionWarning:
+    @staticmethod
+    def wizard(scene: type[Scene], update_type: str) -> SceneWizard:
+        manager = make_manager(MemoryStorage(), scene, update_type=update_type)
+        return SceneWizard(
+            scene_config=scene.__scene_config__,
+            manager=manager,
+            state=manager.state,
+            update_type=update_type,
+            event=AsyncMock(),
+            data={},
+        )
+
+    async def call(self, scene: type[Scene], update_type: str = "message") -> list:
+        wizard = self.wizard(scene, update_type)
+        scene(wizard=wizard)
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            assert await wizard._on_action(SceneAction.leave) is False
+        return [str(item.message) for item in record if item.category is RuntimeWarning]
+
+    async def test_once_per_scene_action_and_update_type(self):
+        class A(Scene, state="a"):
+            @on.callback_query.leave()
+            async def on_leave(self, query):
+                pass
+
+        class B(Scene, state="b"):
+            @on.callback_query.leave()
+            async def on_leave(self, query):
+                pass
+
+        (message,) = await self.call(A)
+        assert message == (
+            "Scene TestMissingActionWarning.test_once_per_scene_action_and_update_type."
+            "<locals>.A defines the 'leave' action for ['callback_query'], but not for "
+            "'message' updates: it is skipped. This warning is shown once per scene, action "
+            "and update type."
+        )
+        assert await self.call(A) == []
+        assert len(await self.call(A, "edited_message")) == 1
+        assert len(await self.call(B)) == 1
+
+    async def test_no_warning_without_the_action(self):
+        class A(Scene, state="a"):
+            pass
+
+        assert await self.call(A) == []
+        assert await self.call(A) == []
+
+    def test_dedup_is_atomic_across_threads(self):
+        class A(Scene, state="a"):
+            @on.callback_query.leave()
+            async def on_leave(self, query):
+                pass
+
+        class SlowSet(set):
+            # widens the check-then-add window so that, without the lock, every thread
+            # sees the pair as new
+            def __contains__(self, item):
+                time.sleep(0.05)
+                return super().__contains__(item)
+
+        A.__scene_config__._warned_actions = SlowSet()
+        threads_count = 8
+        barrier = threading.Barrier(threads_count)
+        emitted = []
+
+        def warn(message, *args, **kwargs):
+            emitted.append(message)
+
+        def worker():
+            wizard = self.wizard(A, "message")
+            A(wizard=wizard)
+            barrier.wait()
+            asyncio.run(wizard._on_action(SceneAction.leave))
+
+        with patch("aiogram.fsm.scene.warnings.warn", warn):
+            threads = [threading.Thread(target=worker) for _ in range(threads_count)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
+        assert len(emitted) == 1
+
+
+class TestSceneRegistrySnapshot:
+    def test_snapshot_is_a_read_only_copy(self):
+        class A(Scene, state="a"):
+            pass
+
+        class B(Scene, state="b"):
+            pass
+
+        registry = SceneRegistry(Router())
+        registry.add(A)
+        snapshot = registry.snapshot()
+
+        assert isinstance(snapshot, MappingProxyType)
+        assert dict(snapshot) == {"a": A}
+        registry.add(B)
+        assert dict(snapshot) == {"a": A}
+        assert dict(registry.snapshot()) == {"a": A, "b": B}
+        with pytest.raises(TypeError):
+            snapshot["c"] = A  # type: ignore[index]
