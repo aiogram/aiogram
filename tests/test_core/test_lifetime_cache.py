@@ -238,6 +238,7 @@ if sys.version_info < (3, 12):
 if FREE_THREADED:
     assert hits["del"] >= 1, hits  # a loser's `__del__` re-entered at least once
 assert errors == [], errors
+faulthandler.cancel_dump_traceback_later()  # shutdown is the teardown test's job
 print("done", json.dumps(hits))
 """
 
@@ -245,7 +246,7 @@ print("done", json.dumps(hits))
 def test_reentrant_materialisation_does_not_deadlock():
     """R03: Python code that runs inside a cache build (a collector callback, a loser's
     ``__del__``, a render hook) and reads the same parent's cache finishes; a deadlock fails the
-    test after 10 s."""
+    test 10 s after the child's imports (60 s if the start itself hangs)."""
     try:
         result = subprocess.run(
             [sys.executable, "-c", REENTRY, str(CORPUS / "update.realistic.json")],
@@ -256,6 +257,8 @@ def test_reentrant_materialisation_does_not_deadlock():
         )
     except subprocess.TimeoutExpired:
         pytest.fail("deadlock: the re-entry script did not finish in 60 s", pytrace=False)
+    if "Timeout (0:00:10)!" in result.stderr:
+        pytest.fail(f"deadlock: the re-entry part did not finish in 10 s\n{result.stderr}")
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("done"), result.stdout
     # an exception in a hook or a thread is only printed ("Exception ignored", a thread traceback)
@@ -288,7 +291,7 @@ def test_contended_as_views_do_not_redirect():
         message = decode_update(REALISTIC, Bot()).message
         original = message.bot
 
-        def remount(barrier: threading.Barrier, message=message) -> None:
+        def remount(barrier: threading.Barrier, message=message, original=original) -> None:
             bot = Bot()
             barrier.wait()
             mine = message.as_(bot)
