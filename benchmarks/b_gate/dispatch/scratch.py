@@ -4,8 +4,11 @@
 native side of the dispatch workloads imports the tag's ``aiogram/`` under another name, next to
 this tree's ``aiogram`` (which holds ``_core``). The copy is ``git archive`` of the tag's
 ``aiogram/`` with ``aiogram`` rewritten to ``aiogram_tag`` in imports and in ``"aiogram.``
-string prefixes (module-name checks, loggers); nothing else in it changes. It is built once per
-tag sha under the gitignored ``.benchmarks/``.
+string prefixes (module-name checks, loggers); nothing else in it changes. The tag's lock pins
+magic-filter 1.0.x and dev-4.x 2.0 (E-08), so the copy gets the tag's version as
+``magic_filter_tag`` (``uv pip install --target``, renamed the same way): the filters the
+``F.text ==`` handlers resolve are then the 3.x side's. Both are built once per tag sha under the
+gitignored ``.benchmarks/``.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tomllib
 import types
 import warnings
 from abc import ABCMeta
@@ -27,39 +31,64 @@ from typing import Any
 from benchmarks.harness import load_gate
 
 NAME = "aiogram_tag"
-_IMPORT = re.compile(r"^(\s*)(from|import) aiogram(?=[\s.])", re.MULTILINE)
+FILTERS = "magic_filter_tag"
+REWRITE = 2  # bump when the rewrite rules change: it names the cached copy
 _STRING = re.compile(r"""(["'])aiogram\.""")
 _CHECKS = ("__instancecheck__", "__subclasscheck__")
 _ORIGINAL: dict[type, dict[str, Any]] = {}  # metaclass -> its own checks before install_shims
 
 
+def _rename(source: str, old: str, new: str) -> str:
+    """``old`` -> ``new`` as the first name of every ``import`` / ``from`` statement."""
+    pattern = rf"^(\s*)(from|import) {old}(?=[\s.,]|$)"
+    return re.sub(pattern, rf"\1\2 {new}", source, flags=re.MULTILINE)
+
+
 def _rewrite(source: str) -> str:
-    return _STRING.sub(rf"\1{NAME}.", _IMPORT.sub(rf"\1\2 {NAME}", source))
+    """One module of the tag's aiogram."""
+    source = _rename(_rename(source, "aiogram", NAME), "magic_filter", FILTERS)
+    return _STRING.sub(rf"\1{NAME}.", source)
+
+
+def _rewrite_tree(package: Path, rewrite: Any) -> None:
+    for path in package.rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        if (rewritten := rewrite(source)) != source:
+            path.write_text(rewritten, encoding="utf-8")
+
+
+def _git(repo: Path, *args: str) -> bytes:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True).stdout
 
 
 def build(sha: str) -> Path:
-    """``.benchmarks/scratch/<sha>`` of the checkout this side's ``aiogram`` comes from (a
-    ``compare`` side runs a copy of ``benchmarks/`` elsewhere), holding the renamed package."""
+    """``.benchmarks/scratch/<sha>-r<REWRITE>`` of the git checkout this side's ``aiogram`` comes
+    from, holding the renamed packages. A ``compare`` side runs a copy of ``benchmarks/``
+    elsewhere, and a ref's side an exported tree inside the checkout's ``.benchmarks/trees/``: the
+    git top level of the package's directory covers both."""
     spec = importlib.util.find_spec("aiogram")
     assert spec is not None and spec.origin is not None
-    repo = Path(spec.origin).resolve().parents[1]
-    root = repo / ".benchmarks" / "scratch" / sha
-    if not (root / ".complete").exists():
+    repo = Path(_git(Path(spec.origin).parent, "rev-parse", "--show-toplevel").decode().strip())
+    root = repo / ".benchmarks" / "scratch" / f"{sha}-r{REWRITE}"
+    if not (root / ".complete").exists():  # ponytail: no lock, two concurrent first builds race
         shutil.rmtree(root, ignore_errors=True)
         root.mkdir(parents=True)
-        archive = subprocess.run(
-            ["git", "archive", "--format=tar", sha, "aiogram/"],
-            cwd=repo,
-            capture_output=True,
-            check=True,
-        ).stdout
+        archive = _git(repo, "archive", "--format=tar", sha, "aiogram/")
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(root, filter="data")
         (root / "aiogram").rename(root / NAME)
-        for path in (root / NAME).rglob("*.py"):
-            source = path.read_text(encoding="utf-8")
-            if (rewritten := _rewrite(source)) != source:
-                path.write_text(rewritten, encoding="utf-8")
+        _rewrite_tree(root / NAME, _rewrite)
+        lock = tomllib.loads(_git(repo, "show", f"{sha}:uv.lock").decode())
+        (version,) = [p["version"] for p in lock["package"] if p["name"] == "magic-filter"]
+        target = root / "deps"
+        subprocess.run(
+            ["uv", "pip", "install", "--quiet", "--no-deps", "--target", str(target)]
+            + [f"magic-filter=={version}"],
+            check=True,
+        )
+        (target / "magic_filter").rename(root / FILTERS)
+        shutil.rmtree(target)
+        _rewrite_tree(root / FILTERS, lambda s: _rename(s, "magic_filter", FILTERS))
         (root / ".complete").touch()
     return root
 
@@ -71,7 +100,7 @@ def load() -> types.ModuleType:
     sys.path.insert(0, str(build(load_gate()["baseline"]["commit"])))
     # D-04 dropped aiofiles from dev-4.x; the tag imports it at module level for file uploads and
     # downloads, which the dispatch workloads never reach
-    if importlib.util.find_spec("aiofiles") is None:
+    if "aiofiles" not in sys.modules and importlib.util.find_spec("aiofiles") is None:
         sys.modules["aiofiles"] = types.ModuleType("aiofiles")
     return importlib.import_module(NAME)
 

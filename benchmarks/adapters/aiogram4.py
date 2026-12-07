@@ -243,15 +243,19 @@ def _dispatch(
     tag = _scratch.load()
     _scratch.install_shims(tag, _views)
     _registry.register(_views.Update, _scratch.update_class(tag, _views))
-    return _b12.prepare(
-        tag,
-        topology,
-        updates,
-        fsm=fsm,
-        position=position,
-        decode=_native.decode_update,
-        routing_keys=routing_keys,
-    )
+    try:
+        return _b12.prepare(
+            tag,
+            topology,
+            updates,
+            fsm=fsm,
+            position=position,
+            decode=_native.decode_update,
+            routing_keys=routing_keys,
+        )
+    except BaseException:  # the case never gets to register dispatch_reset
+        _dispatch_reset()
+        raise
 
 
 def _dispatch_reset() -> None:

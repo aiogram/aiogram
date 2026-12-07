@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import importlib
 import json
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -184,16 +186,70 @@ def test_shims_are_undone():
     assert not isinstance(decode.decode_update(b'{"update_id": 1}'), tag.types.Update)
 
 
+def test_the_copy_lives_at_the_git_top_level(monkeypatch):
+    # a ref's side imports aiogram from an exported tree inside the checkout (`.benchmarks/trees`)
+    exported = ROOT / "benchmarks" / "b_gate" / "dispatch" / "__init__.py"  # a subdirectory
+    spec = type("Spec", (), {"origin": str(exported)})
+    monkeypatch.setattr(scratch.importlib.util, "find_spec", lambda name: spec)
+    sha = scratch.load_gate()["baseline"]["commit"]
+    root = scratch.build(sha)
+    assert root == ROOT.resolve() / ".benchmarks" / "scratch" / f"{sha}-r{scratch.REWRITE}"
+    assert (root / "aiogram_tag" / "dispatcher" / "dispatcher.py").exists()
+
+
 def test_the_copy_is_renamed():
     rewritten = scratch._rewrite(
         "from aiogram.types import X\nimport aiogram\n    from aiogram import F\n"
         'name = "aiogram.types."\naiogram_x = 1\nfrom aiogramx import y\n'
+        "import aiogram, sys\nfrom magic_filter import MagicFilter\nimport aiogram"
     )
     assert rewritten == (
         "from aiogram_tag.types import X\nimport aiogram_tag\n    from aiogram_tag import F\n"
         'name = "aiogram_tag.types."\naiogram_x = 1\nfrom aiogramx import y\n'
+        "import aiogram_tag, sys\nfrom magic_filter_tag import MagicFilter\nimport aiogram_tag"
     )
     tag = scratch.load()
     assert tag.__name__ == "aiogram_tag"
     assert tag.Dispatcher.__module__.startswith("aiogram_tag.")
     assert scratch.load() is tag
+
+
+def test_the_copy_resolves_filters_with_the_tags_magic_filter():
+    tag = scratch.load()
+    filters = importlib.import_module(scratch.FILTERS)
+    assert isinstance(tag.F, filters.MagicFilter)
+    sha = scratch.load_gate()["baseline"]["commit"]
+    tag_lock = tomllib.loads(
+        subprocess.run(
+            ["git", "show", f"{sha}:uv.lock"], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout
+    )
+    (pinned,) = [p["version"] for p in tag_lock["package"] if p["name"] == "magic-filter"]
+    assert filters.__version__ == pinned != importlib.import_module("magic_filter").__version__
+
+
+@pytest.mark.parametrize(
+    "router",
+    [
+        {"name": "dp", "outer_middlewares": [{"event": "message", "kind": "drop"}]},
+        {
+            "name": "dp",
+            "handler": [{"id": "h", "event": "message", "filters": [{"kind": "sync"}]}],
+        },
+    ],
+)
+def test_unknown_kinds_are_refused(tag, router):
+    with pytest.raises(ValueError, match="unknown"):
+        b12.build_dispatcher(tag, {"router": [router]}, fsm=False)
+
+
+@pytest.mark.skipif(registry is None, reason="no registry")
+def test_a_failed_native_cell_undoes_the_shims():
+    from benchmarks.adapters import aiogram4
+
+    with pytest.raises(LookupError):
+        aiogram4.GATE["dispatch"](
+            TOPOLOGY, UPDATES, fsm=False, position="sideways", routing_keys=False
+        )
+    assert type(decode.decode_update(b'{"update_id": 1}')) is views.Update
+    assert not isinstance(decode.decode_update(b'{"update_id": 1}'), scratch.load().types.Update)

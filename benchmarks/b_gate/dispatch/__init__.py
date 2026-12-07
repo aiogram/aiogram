@@ -70,16 +70,30 @@ def build_dispatcher(ns: ModuleType, topology: dict[str, Any], fsm: bool) -> Any
             routers[spec["parent"]].include_router(router)
         routers[spec["name"]] = router
         for mw in spec.get("outer_middlewares", []):
-            router.observers[mw["event"]].outer_middleware(_pass)
+            router.observers[mw["event"]].outer_middleware(_middleware(mw))
         for mw in spec.get("inner_middlewares", []):
-            router.observers[mw["event"]].middleware(_pass)
+            router.observers[mw["event"]].middleware(_middleware(mw))
         for handler in spec.get("handler", []):
-            filters = [
-                command(*f["commands"]) if f["kind"] == "command" else ns.F.text == f["value"]
-                for f in handler.get("filters", [])
-            ]
+            filters = [_filter(ns, command, f) for f in handler.get("filters", [])]
             router.observers[handler["event"]].register(_handler(handler["id"]), *filters)
     return next(iter(routers.values()))
+
+
+# the bench builds only these kinds (benchmarks/AGENTS.md); others carry `bench = false`
+def _middleware(spec: dict[str, Any]) -> Any:
+    if spec["kind"] != "pass":
+        msg = f"unknown middleware kind {spec['kind']!r}"
+        raise ValueError(msg)
+    return _pass
+
+
+def _filter(ns: ModuleType, command: Any, spec: dict[str, Any]) -> Any:
+    if spec["kind"] == "command":
+        return command(*spec["commands"])
+    if spec["kind"] == "text_eq":
+        return ns.F.text == spec["value"]
+    msg = f"unknown filter kind {spec['kind']!r}"
+    raise ValueError(msg)
 
 
 def prepare(
