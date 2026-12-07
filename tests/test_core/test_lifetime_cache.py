@@ -230,13 +230,16 @@ def test_reentrant_materialisation_does_not_deadlock():
     """R03: Python code that runs inside a cache build (a collector callback, a loser's
     ``__del__``, a render hook) and reads the same parent's cache finishes; a deadlock fails the
     test after 10 s."""
-    result = subprocess.run(
-        [sys.executable, "-c", REENTRY, str(CORPUS / "update.realistic.json")],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", REENTRY, str(CORPUS / "update.realistic.json")],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail("deadlock: the re-entry script did not finish in 10 s", pytrace=False)
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("done"), result.stdout
 

@@ -42,7 +42,9 @@ fn racing_publishes_share_one_value_and_free_the_losers() {
                 Python::attach(|py| {
                     let mine = pyo3::types::PyList::empty(py).into_any();
                     let got = slot.publish(mine.clone()).as_ptr() as usize;
-                    (mine.as_ptr() as usize, got, mine.get_refcnt())
+                    // SAFETY: `mine` is a live object this thread holds
+                    let refs = unsafe { pyo3::ffi::Py_REFCNT(mine.as_ptr()) };
+                    (mine.as_ptr() as usize, got, refs)
                 })
             })
         })
@@ -52,7 +54,10 @@ fn racing_publishes_share_one_value_and_free_the_losers() {
         .collect();
     let winner = results[0].1;
     assert!(results.iter().all(|&(_, got, _)| got == winner));
-    let winners = results.iter().filter(|&&(mine, _, _)| mine == winner).count();
+    let winners = results
+        .iter()
+        .filter(|&&(mine, _, _)| mine == winner)
+        .count();
     assert_eq!(winners, 1);
     for &(mine, _, refs) in &results {
         // `mine` plus the slot's reference for the winner; a leaked loser would show 2
