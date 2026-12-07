@@ -1099,3 +1099,272 @@ fn merge_cli_build_with_preview_and_no_schema() {
     // errors.json unreachable and no previous snapshot: no errors at all
     assert_eq!(ir.header.sources, [Source::Html]);
 }
+
+// -------------------------------------------------------------------------------------------------------------
+// review fixes (one test per finding)
+
+/// A split whose variants keep the field names but change a field's type is no split.
+#[test]
+fn merge_split_needs_equal_field_types() {
+    let (html, mut oa) = pair();
+    let star = oa
+        .types
+        .iter_mut()
+        .find(|t| t.name == "SuggestedPostPriceStar")
+        .unwrap();
+    star.fields[1].ty = Fact::explicit(TypeRef::Prim(Prim::String));
+    let business = oa
+        .types
+        .iter_mut()
+        .find(|t| t.name == "BusinessCallbackQuery")
+        .unwrap();
+    business.fields[1].ty = Fact::explicit(TypeRef::Prim(Prim::Int64));
+    let report = cross_check(&html, &oa, &Pins::new());
+    let found: Vec<_> = paths(&report).into_iter().map(|(p, _)| p).collect();
+    assert_eq!(
+        found,
+        [
+            "types.Update.fields.callback_query.type",
+            "types.SuggestedPostPrice",
+            "types.BusinessCallbackQuery",
+            "types.SuggestedPostPriceStar",
+            "types.SuggestedPostPriceGram",
+        ]
+    );
+}
+
+/// An inline variant stands for its HTML type only inside the union that holds both.
+#[test]
+fn merge_variant_alone_is_compared() {
+    let (mut html, mut oa) = pair();
+    let mut p = html.methods[0].params[0].clone();
+    p.name = "query".to_owned();
+    p.ty = Fact::explicit(TypeRef::Ref("CallbackQuery".to_owned()));
+    html.methods[0].params.push(p.clone());
+    p.ty = Fact::explicit(TypeRef::Ref("BusinessCallbackQuery".to_owned()));
+    oa.methods[0].params.push(p);
+    let report = cross_check(&html, &oa, &Pins::new());
+    assert_eq!(
+        paths(&report),
+        [("methods.getUpdates.params.query.type", Class::Structural)]
+    );
+}
+
+/// Pinning a re-split union's members to the HTML brings back the member types the split replaced.
+#[test]
+fn merge_split_union_pinned_html_keeps_its_members() {
+    let (mut html, oa) = pair();
+    let partner = html
+        .unions
+        .iter_mut()
+        .find(|u| u.name == "TransactionPartner")
+        .unwrap();
+    partner.members.value.push("OriginUser".to_owned());
+    let path = "unions.TransactionPartner.members";
+    assert_eq!(
+        paths(&cross_check(&html, &oa, &Pins::new())),
+        [(path, Class::Structural)]
+    );
+    let (ir, report) = merge::merge(&html, &oa, None, &pins(&[(path, Side::Html)])).unwrap();
+    assert!(report.dangling.is_empty());
+    let names = type_names(&ir);
+    assert!(names.contains(&"PartnerUser") && names.contains(&"PartnerOther"));
+}
+
+/// An `html` members pin also drops the discriminator entries of the members it removes.
+#[test]
+fn merge_members_pin_reconciles_the_discriminator() {
+    let (html, mut oa) = pair();
+    let mut chat = oa
+        .types
+        .iter()
+        .find(|t| t.name == "OriginUser")
+        .unwrap()
+        .clone();
+    chat.name = "OriginChat".to_owned();
+    oa.types.push(chat);
+    let origin = oa.unions.iter_mut().find(|u| u.name == "Origin").unwrap();
+    origin.members.value.push("OriginChat".to_owned());
+    let disc = json!({"value": {"field": "type", "mapping": {"user": "OriginUser", "chat": "OriginChat"}}});
+    origin.discriminator = Some(serde_json::from_value(disc).unwrap());
+    let both = pins(&[
+        ("unions.Origin.members", Side::Html),
+        ("types.OriginChat", Side::Html),
+    ]);
+    let (ir, report) = merge::merge(&html, &oa, None, &both).unwrap();
+    assert!(report.dangling.is_empty());
+    let mapping = &union(&ir, "Origin")
+        .discriminator
+        .as_ref()
+        .unwrap()
+        .value
+        .mapping;
+    assert_eq!(mapping.keys().collect::<Vec<_>>(), ["user"]);
+    // no member left in the mapping: no discriminator
+    let origin = oa.unions.iter_mut().find(|u| u.name == "Origin").unwrap();
+    origin
+        .discriminator
+        .as_mut()
+        .unwrap()
+        .value
+        .mapping
+        .remove("user");
+    let (ir, _) = merge::merge(&html, &oa, None, &both).unwrap();
+    assert_eq!(union(&ir, "Origin").discriminator, None);
+}
+
+/// A changed pin reaches the facts an html-only build reuses: the previous snapshot is merged again.
+#[test]
+fn merge_html_only_applies_current_pins_to_reused_facts() {
+    let mut html = next_html();
+    let mut prev = previous();
+    for ir in [&mut html, &mut prev.html] {
+        ir.methods[1].returns.by = heuristic("returns.r10");
+    }
+    prev.openapi.as_mut().unwrap().methods[1].returns = Fact::explicit(TypeRef::Prim(Prim::Bool));
+    let path = "methods.setChatPermissions.returns";
+    for (side, value) in [(Side::Openapi, Prim::Bool), (Side::Html, Prim::True)] {
+        let (ir, report) =
+            merge::html_only(&html, None, Some(&prev), &pins(&[(path, side)])).unwrap();
+        assert_eq!(paths(&report), [(path, Class::Heuristic)]);
+        assert_eq!(
+            method(&ir, "setChatPermissions").returns.value,
+            TypeRef::Prim(value)
+        );
+    }
+}
+
+/// An HTML-only field of a twin type pinned `html` keeps its request side on `InputX`; a field a request pin adds
+/// to `InputX` names that pin.
+#[test]
+fn merge_twin_field_pins() {
+    let (mut html, oa) = pair();
+    let perms = html
+        .types
+        .iter_mut()
+        .find(|t| t.name == "ChatPermissions")
+        .unwrap();
+    let mut new = perms.fields[0].clone();
+    new.name = "new_flag".to_owned();
+    perms.fields.push(new.clone());
+    new.name = "write_only".to_owned();
+    new.response = None;
+    perms.fields.push(new);
+    let mut both = oa.clone();
+    let x = both
+        .types
+        .iter_mut()
+        .find(|t| t.name == "ChatPermissions")
+        .unwrap();
+    let mut read = x.fields[0].clone();
+    read.name = "read".to_owned();
+    x.fields.push(read);
+    let perms = html
+        .types
+        .iter_mut()
+        .find(|t| t.name == "ChatPermissions")
+        .unwrap();
+    let mut read = perms.fields[0].clone();
+    read.name = "read".to_owned();
+    perms.fields.push(read);
+    let report = cross_check(&html, &both, &Pins::new());
+    let found: Vec<_> = paths(&report).into_iter().map(|(p, _)| p).collect();
+    assert_eq!(
+        found,
+        [
+            "types.ChatPermissions.fields.new_flag",
+            "types.ChatPermissions.fields.write_only",
+            "types.ChatPermissions.fields.read.request",
+        ]
+    );
+    let (ir, _) = merge::merge(&html, &both, None, &pin_all(&report, Side::Html)).unwrap();
+    let x = field(&ir, "ChatPermissions", "new_flag");
+    assert!(x.request.is_none() && x.response.is_some());
+    let input = field(&ir, "InputChatPermissions", "new_flag");
+    assert!(input.request.is_some() && input.response.is_none());
+    assert!(
+        !ty(&ir, "ChatPermissions")
+            .fields
+            .iter()
+            .any(|f| f.name == "write_only")
+    );
+    assert!(
+        field(&ir, "InputChatPermissions", "write_only")
+            .request
+            .is_some()
+    );
+    let added = field(&ir, "InputChatPermissions", "read");
+    assert_eq!(
+        added.ty.by,
+        pinned("types.ChatPermissions.fields.read.request")
+    );
+}
+
+#[test]
+fn merge_twin_needs_its_type_in_the_schema() {
+    let (html, mut oa) = pair();
+    oa.types.retain(|t| t.name != "ChatPermissions");
+    assert!(merge::twins(&oa, &html).is_empty());
+}
+
+#[test]
+fn merge_doc_pin_is_stale() {
+    let (mut html, oa) = pair();
+    html.types[0].doc.clear();
+    let report = merge::merge(
+        &html,
+        &oa,
+        None,
+        &pins(&[("types.Update.doc", Side::Openapi)]),
+    )
+    .unwrap_err();
+    assert_eq!(report.stale_pins, ["types.Update.doc"]);
+    assert_eq!(report.disagreements[0].resolved, None);
+}
+
+/// The gap fill carries a schema-only enum an unchanged entity references.
+#[test]
+fn merge_html_only_carries_enums() {
+    let html = next_html();
+    let mut prev = previous();
+    prev.openapi = None;
+    let kind: butcher::ir::Enum =
+        serde_json::from_value(json!({"name": "Kind", "values": {"value": ["user"]}})).unwrap();
+    prev.merged.enums.push(kind);
+    let origin = prev
+        .merged
+        .types
+        .iter_mut()
+        .find(|t| t.name == "OriginUser")
+        .unwrap();
+    origin.fields[0].ty = Fact::explicit(TypeRef::Ref("Kind".to_owned()));
+    let (ir, report) = merge::html_only(&html, None, Some(&prev), &Pins::new()).unwrap();
+    assert!(report.dangling.is_empty());
+    assert_eq!(ir.enums[0].values.by, heuristic(PREVIOUS_RULE));
+}
+
+#[test]
+fn merge_cli_build_refuses_to_drop_a_merged_snapshot() {
+    let dir = scratch("refuse");
+    let cache = cache(&dir, Some("10.5"), true);
+    build(&dir, &cache, None).unwrap_err();
+    let report: Value = serde_json::from_str(&read(&dir.join("out/report.json"))).unwrap();
+    let mut toml = format!("{RETURNS}[resolve]\n");
+    for d in report["disagreements"].as_array().unwrap() {
+        if d["class"] != "doc" {
+            toml.push_str(&format!("{} = \"openapi\"\n", d["path"]));
+        }
+    }
+    std::fs::write(dir.join("overlay/heuristics.toml"), toml).unwrap();
+    // a half-written snapshot of another version: a merged build never reads it
+    std::fs::create_dir_all(dir.join("snapshots/10.4")).unwrap();
+    std::fs::write(dir.join("snapshots/10.4/manifest.toml"), "").unwrap();
+    build(&dir, &cache, Some(dir.join("snapshots/10.4"))).unwrap();
+    // now the schema fetch fails: the merged 10.5 snapshot is not rewritten as html-only
+    let mut fetched = Fetched::load(&cache).unwrap();
+    fetched.sources.openapi = Some(record("https://corefork.telegram.org/bots/api.json", None));
+    std::fs::write(cache.join(INDEX), fetched.to_toml().unwrap()).unwrap();
+    let message = build(&dir, &cache, None).unwrap_err();
+    assert!(message.contains("schema is unreachable"), "{message}");
+    assert!(dir.join("snapshots/10.5/ir.openapi.json").exists());
+}

@@ -38,7 +38,7 @@
   (`merge_every_disagreement_pins_both_ways`), and an html-only build on its own output must reproduce it byte for
   byte (`merge_html_only_rebuild_is_a_fixpoint`). Real-data check: the 10.4 page
   (`web.archive.org/web/20261122050110id_/https://core.telegram.org/bots/api`, sha256 `a4b4d089…`) with the C-04
-  schema copy gives 188 disagreements; pinning them all `openapi`, then all `html`, must build.
+  schema copy gives 190 disagreements; pinning them all `openapi`, then all `html`, must build.
 - `cargo test -p butcher <name>` filters by test name, not by file: `cargo test -p butcher overlay` skips most of
   `tests/overlay.rs`. Run a test file with `--test <file>`.
 - A new workspace crate stays out of the sdist and the wheel: maturin rewrites the sdist's `members` to

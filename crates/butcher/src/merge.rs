@@ -25,8 +25,9 @@
 //! **Versions differ or no schema** ([`html_only`]): the HTML decides and the header gets `html_only`. An entity
 //! whose [`unchanged`] hash equals the previous snapshot's comes from the previous merged IR with the current docs;
 //! a fact that differs from the current HTML one, or replaces a heuristic one, gets
-//! `heuristic("merge.previous_snapshot")`. Building on its own output reproduces it byte for byte. Every heuristic
-//! disagreement of the previous snapshot's own cross-check must have a pin.
+//! `heuristic("merge.previous_snapshot")`. Building on its own output reproduces it byte for byte. A previous snapshot
+//! that was merged is merged again from its committed `ir.html.json` + `ir.openapi.json` with the current pins first:
+//! every disagreement of that cross-check must still be pinned (R24), and a changed pin reaches the reused facts.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -122,15 +123,15 @@ impl Report {
     }
 }
 
-/// The schema's request twins: `InputX` -> `X` for every schema type or union `InputX` the HTML lacks while it has
-/// `X` (D18; C-09 reuses it).
+/// The schema's request twins: `InputX` -> `X` for every schema type or union `InputX` the HTML lacks while both
+/// have `X` (D18; C-09 reuses it).
 pub fn twins(openapi: &Ir, html: &Ir) -> BTreeMap<String, String> {
-    let h = names(html);
-    names(openapi)
-        .into_iter()
+    let (h, o) = (names(html), names(openapi));
+    o.iter()
         .filter_map(|n| {
             let x = n.strip_prefix("Input")?;
-            (h.contains(x) && !h.contains(n)).then(|| (n.to_owned(), x.to_owned()))
+            let twin = h.contains(x) && o.contains(x) && !h.contains(n);
+            twin.then(|| ((*n).to_owned(), x.to_owned()))
         })
         .collect()
 }
@@ -179,17 +180,27 @@ pub fn html_only(
     let mut report = Report::new(&html.header.api_version, true);
     if let Some(prev) = previous {
         report.previous = Some(prev.merged.header.api_version.clone());
-        fill(&mut ir, html, prev);
-        // R24: the previous cross-check's heuristic findings must stay pinned. An html-only snapshot ran none.
-        if let (false, Some(openapi)) = (prev.merged.header.html_only, &prev.openapi) {
-            let check = cross_check(&prev.html, openapi, pins);
-            report.disagreements = check
-                .disagreements
-                .into_iter()
-                .filter(|d| d.class == Class::Heuristic)
-                .collect();
-            report.stale_pins = check.stale_pins;
-        }
+        // R24: a merged previous snapshot is merged again from its committed per-adapter IRs with the current
+        // pins, so its findings must stay pinned and a changed pin reaches the reused facts. An html-only
+        // snapshot ran no cross-check.
+        let remerged = match (prev.merged.header.html_only, &prev.openapi) {
+            (false, Some(openapi)) => {
+                let (merged, check) = Cx::new(&prev.html, openapi, pins).run(None);
+                let open = check
+                    .disagreements
+                    .into_iter()
+                    .filter(|d| d.class != Class::Doc);
+                report.disagreements = open.collect();
+                report.stale_pins = check.stale_pins;
+                Some(Previous {
+                    html: prev.html.clone(),
+                    openapi: None,
+                    merged,
+                })
+            }
+            _ => None,
+        };
+        fill(&mut ir, html, remerged.as_ref().unwrap_or(prev));
     }
     report.dangling = dangling(&ir);
     if report.failed() {
@@ -366,8 +377,10 @@ struct Cx<'a> {
     html_names: BTreeSet<&'a str>,
     /// `X` -> `InputX`
     twin_of: BTreeMap<String, String>,
-    /// schema-only name -> the HTML name it stands for in a comparison (twins, inline variants)
+    /// `InputX` -> `X`: the name a twin stands for in a comparison
     base: BTreeMap<String, String>,
+    /// inline variant `V` -> the HTML type `X` it stands for inside a union that also holds `X`
+    variants: BTreeMap<String, String>,
     /// schema-only types a twin or a split explains; never reported as missing from the HTML
     explained: BTreeSet<String>,
     /// HTML types a schema union re-split replaces (dropped from the merged IR)
@@ -390,6 +403,7 @@ impl<'a> Cx<'a> {
             twin_of: twins.iter().map(|(i, x)| (x.clone(), i.clone())).collect(),
             explained: twins.keys().cloned().collect(),
             base: twins,
+            variants: BTreeMap::new(),
             split_away: BTreeSet::new(),
             kind_split: BTreeSet::new(),
             union_split: BTreeMap::new(),
@@ -434,18 +448,26 @@ impl<'a> Cx<'a> {
             _ => None,
         });
         let named: Vec<&str> = named.collect();
-        for x in named.iter().filter(|x| find_ty(self.html, x).is_some()) {
-            let fields = field_names(self.html, x);
-            for v in &named {
-                let variant = self.schema_only(v) && find_ty(self.oa, v).is_some();
-                if variant && field_names(self.oa, v).is_subset(&fields) {
-                    self.base
-                        .entry((*v).to_owned())
-                        .or_insert_with(|| (*x).to_owned());
+        let (html, oa) = (self.html, self.oa);
+        for (x, xt) in named.iter().filter_map(|x| Some((x, find_ty(html, x)?))) {
+            for (v, vt) in named.iter().filter_map(|v| Some((v, find_ty(oa, v)?))) {
+                if self.schema_only(v) && self.fits(vt, &[xt]) {
+                    let x = (*x).to_owned();
+                    self.variants.entry((*v).to_owned()).or_insert(x);
                     self.explained.insert((*v).to_owned());
                 }
             }
         }
+    }
+
+    /// Every field of the schema variant `v` is a field of one of the HTML types `xs`, with the same type.
+    fn fits(&self, v: &Type, xs: &[&Type]) -> bool {
+        v.fields.iter().all(|f| {
+            let ty = self.norm(&f.ty.value);
+            let same =
+                |x: &&Type| find_field(x, &f.name).is_some_and(|h| self.norm(&h.ty.value) == ty);
+            xs.iter().any(same)
+        })
     }
 
     fn union_splits(&mut self) {
@@ -469,7 +491,12 @@ impl<'a> Cx<'a> {
                 .collect();
             let fa: BTreeSet<String> = a.iter().flat_map(|m| field_names(self.html, m)).collect();
             let fb: BTreeSet<String> = b.iter().flat_map(|m| field_names(self.oa, m)).collect();
-            if a.is_empty() || b.is_empty() || fa != fb {
+            let xs: Vec<&Type> = a.iter().filter_map(|m| find_ty(self.html, m)).collect();
+            let fit = b
+                .iter()
+                .filter_map(|m| find_ty(self.oa, m))
+                .all(|v| self.fits(v, &xs));
+            if a.is_empty() || b.is_empty() || fa != fb || !fit {
                 continue;
             }
             self.explained.extend(b.iter().cloned());
@@ -482,7 +509,8 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// The comparison form of a type: widths dropped, twins and variants named by their HTML type, union members
+    /// The comparison form of a type: widths dropped, twins (and inline variants next to their type) named by their
+    /// HTML type, union members
     /// deduplicated (first wins), a one-member union unwrapped.
     fn norm(&self, ty: &TypeRef) -> TypeRef {
         match ty {
@@ -491,8 +519,20 @@ impl<'a> Cx<'a> {
             TypeRef::Ref(n) => TypeRef::Ref(self.base.get(n).unwrap_or(n).clone()),
             TypeRef::Array(inner) => TypeRef::Array(Box::new(self.norm(inner))),
             TypeRef::Union(items) => {
+                // an inline variant stands for its HTML type only next to it
+                let variant = |i: &TypeRef| match i {
+                    TypeRef::Ref(v) => self
+                        .variants
+                        .get(v)
+                        .filter(|x| items.contains(&TypeRef::Ref((*x).clone())))
+                        .map(|x| TypeRef::Ref(x.clone())),
+                    _ => None,
+                };
                 let mut out: Vec<TypeRef> = Vec::new();
-                for item in items.iter().map(|i| self.norm(i)) {
+                for item in items
+                    .iter()
+                    .map(|i| variant(i).unwrap_or_else(|| self.norm(i)))
+                {
                     if !out.contains(&item) {
                         out.push(item);
                     }
@@ -560,14 +600,14 @@ impl<'a> Cx<'a> {
             return;
         }
         let side = |d: &str| (!d.is_empty()).then(|| Value::String(d.to_owned()));
-        let resolved = self.pins.get(&path).copied();
+        // docs always come from the HTML: a pin on a doc path is stale
         self.report.push(Disagreement {
             class: Class::Doc,
             path,
             rule: None,
             html: side(html),
             openapi: side(openapi),
-            resolved,
+            resolved: None,
         });
     }
 
@@ -634,7 +674,7 @@ impl<'a> Cx<'a> {
             .filter(|e| !enums.iter().any(|h| h.name == e.name));
         let extra: Vec<_> = extra.cloned().collect();
         enums.extend(extra);
-        let ir = Ir {
+        let mut ir = Ir {
             header: header(self.html, errors, false),
             types,
             methods,
@@ -644,7 +684,20 @@ impl<'a> Cx<'a> {
             shortcuts: Vec::new(),
             events: Vec::new(),
         };
-        let used: BTreeSet<&str> = self.report.iter().map(|d| d.path.as_str()).collect();
+        // an `html` pin can keep a reference to an HTML type a re-split replaced: bring it back
+        loop {
+            let missing: BTreeSet<String> = dangling_names(&ir).into_iter().collect();
+            let html = self.html.types.iter();
+            let back =
+                html.filter(|t| self.split_away.contains(&t.name) && missing.contains(&t.name));
+            let back: Vec<Type> = back.cloned().collect();
+            if back.is_empty() {
+                break;
+            }
+            ir.types.extend(back);
+        }
+        let open = self.report.iter().filter(|d| d.class != Class::Doc);
+        let used: BTreeSet<&str> = open.map(|d| d.path.as_str()).collect();
         let stale = self
             .pins
             .keys()
@@ -747,7 +800,19 @@ impl<'a> Cx<'a> {
                 if self.presence(path.clone(), Some("field"), None) == Some(Side::Html) {
                     let mut f = hf.clone();
                     f.ty.by = pinned(&path);
-                    merged.fields.push(f);
+                    // a twin keeps the request side on `InputX`
+                    if let Some(im) = input_m.as_deref_mut() {
+                        if f.request.is_some() {
+                            im.fields.push(Field {
+                                response: None,
+                                ..f.clone()
+                            });
+                        }
+                        f.request = None;
+                    }
+                    if f.request.is_some() || f.response.is_some() {
+                        merged.fields.push(f);
+                    }
                 }
                 continue;
             }
@@ -832,12 +897,12 @@ impl<'a> Cx<'a> {
                 (true, Some(im)) => {
                     let at = im.fields.iter().position(|f| f.name == hf.name);
                     let at = at.unwrap_or_else(|| {
-                        im.fields.push(skeleton(hf, path));
+                        im.fields.push(skeleton(hf, &upath));
                         im.fields.len() - 1
                     });
                     &mut im.fields[at]
                 }
-                _ => mx.get_or_insert_with(|| skeleton(hf, path)),
+                _ => mx.get_or_insert_with(|| skeleton(hf, &upath)),
             };
             set_usage(target, d, Some(new));
         }
@@ -870,6 +935,15 @@ impl<'a> Cx<'a> {
                 let at = format!("{path}.members");
                 let pin = self.note(at.clone(), Some(&h.members.by), Some(&hn), Some(&on));
                 m.members = pick(&at, pin, &h.members, &o.members);
+                // the discriminator only maps the members kept
+                let members = &m.members.value;
+                if let Some(d) = m.discriminator.as_mut() {
+                    d.value.mapping.retain(|_, t| members.contains(t));
+                }
+                m.discriminator = m
+                    .discriminator
+                    .take()
+                    .filter(|d| !d.value.mapping.is_empty());
             }
             let ho: Vec<TypeRef> = h.other.iter().map(|t| self.norm(t)).collect();
             let oo: Vec<TypeRef> = o.other.iter().map(|t| self.norm(t)).collect();
@@ -1223,7 +1297,15 @@ fn fill(ir: &mut Ir, html: &Ir, prev: &Previous) {
         }
     }
 
-    let present: BTreeSet<String> = names(ir).into_iter().map(str::to_owned).collect();
+    let known = |ir: &Ir| -> BTreeSet<String> {
+        let enums = ir.enums.iter().map(|e| e.name.as_str());
+        names(ir)
+            .into_iter()
+            .chain(enums)
+            .map(str::to_owned)
+            .collect()
+    };
+    let (present, old_known) = (known(ir), known(old));
     let mut wanted: Vec<String> = twins(old, &prev.html)
         .into_iter()
         .filter(|(_, x)| {
@@ -1238,10 +1320,7 @@ fn fill(ir: &mut Ir, html: &Ir, prev: &Previous) {
         .collect();
     let mut carry = BTreeSet::new();
     while let Some(name) = wanted.pop() {
-        if present.contains(&name)
-            || !names(old).contains(name.as_str())
-            || !carry.insert(name.clone())
-        {
+        if present.contains(&name) || !old_known.contains(&name) || !carry.insert(name.clone()) {
             continue;
         }
         for kind in ["types", "unions"] {
@@ -1258,6 +1337,11 @@ fn fill(ir: &mut Ir, html: &Ir, prev: &Previous) {
     ir.types.extend(types.map(|t| fill_type(t, None)));
     let unions = old.unions.iter().filter(|u| carry.contains(&u.name));
     ir.unions.extend(unions.map(|u| fill_union(u, None)));
+    for e in old.enums.iter().filter(|e| carry.contains(&e.name)) {
+        let mut e = e.clone();
+        e.values = keep(&e.values, None);
+        ir.enums.push(e);
+    }
 }
 
 fn dangling_names(ir: &Ir) -> Vec<String> {

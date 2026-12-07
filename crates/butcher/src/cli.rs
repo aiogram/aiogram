@@ -153,7 +153,11 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
         Error::Build(lines.join("\n"))
     })?;
     let schema = match sources.openapi.as_ref().and_then(blob) {
-        Some(path) => Some(openapi::parse(&path)?.ir),
+        Some(path) => {
+            let parsed = openapi::parse(&path)?;
+            warn("openapi", &parsed.warnings);
+            Some(parsed.ir)
+        }
         None => None,
     };
 
@@ -161,16 +165,12 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
         Some(dir) => Some(dir.clone()),
         None => current_snapshot(&args.snapshots)?,
     };
-    let previous = match &previous_dir {
-        Some(dir) => Some(Previous {
-            html: Ir::load(&dir.join("ir.html.json"))?,
-            openapi: load_if_exists(&dir.join("ir.openapi.json"))?,
-            merged: Ir::load(&dir.join("ir.json"))?,
-        }),
-        None => None,
-    };
     let (errors_ir, errors_reused) = match sources.errors.as_ref().and_then(blob) {
-        Some(path) => (Some(errors::parse(&path)?.ir), false),
+        Some(path) => {
+            let parsed = errors::parse(&path)?;
+            warn("errors", &parsed.warnings);
+            (Some(parsed.ir), false)
+        }
         None => {
             let reused = match &previous_dir {
                 Some(dir) => load_if_exists(&dir.join("ir.errors.json"))?,
@@ -186,7 +186,27 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
         .filter(|s| s.header.api_version == html.header.api_version);
     let result = match same {
         Some(schema) => merge::merge(&html, schema, errors_ir.as_ref(), pins),
-        None => merge::html_only(&html, errors_ir.as_ref(), previous.as_ref(), pins),
+        None => {
+            let previous = match &previous_dir {
+                Some(dir) => Some(Previous {
+                    html: Ir::load(&dir.join("ir.html.json"))?,
+                    openapi: load_if_exists(&dir.join("ir.openapi.json"))?,
+                    merged: Ir::load(&dir.join("ir.json"))?,
+                }),
+                None => None,
+            };
+            // a failed schema fetch must not turn a merged snapshot of this version into an html-only one
+            if let (None, Some(prev)) = (&schema, &previous)
+                && prev.openapi.is_some()
+                && prev.merged.header.api_version == html.header.api_version
+            {
+                return Err(Error::Build(format!(
+                    "the schema is unreachable, but the previous snapshot of {} was merged with one; fetch again",
+                    html.header.api_version
+                )));
+            }
+            merge::html_only(&html, errors_ir.as_ref(), previous.as_ref(), pins)
+        }
     };
     let report = match &result {
         Ok((_, report)) => report,
@@ -242,6 +262,13 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
         .count();
     println!("build: {} ({kind}, {docs} doc warnings)", dir.display());
     Ok(())
+}
+
+/// What an adapter dropped, on stderr: the build still passes.
+fn warn(source: &str, warnings: &[String]) {
+    for warning in warnings {
+        eprintln!("{source}: warning: {warning}");
+    }
 }
 
 fn failure(report: &Report, path: &Path) -> Error {
