@@ -148,7 +148,10 @@ freelist = true
 ```
 
 **9. `heuristics.toml`: heuristic pins.** Pins for facts the HTML heuristics infer in html-only releases: return
-types (in the IR `TypeRef` form), constants, union members, enum members.
+types (in the IR `TypeRef` form), constants, union members, enum members. `[resolve]` decides a disagreement of the
+same-version cross-check (C-08): the key is a `path` from `target/butcher/report.json`, the value the side whose fact
+the merged IR keeps, `"openapi"` or `"html"`. A structural or heuristic disagreement fails `butcher build` until it is
+pinned, and a key that matches no disagreement fails it too.
 
 ```toml
 [returns]
@@ -159,6 +162,9 @@ type = "default"
 ChatMember = ["ChatMemberOwner", "ChatMemberAdministrator"]
 [enum_members]
 ChatType = ["private", "group"]
+[resolve]
+"types.ChatPermissions.fields.can_send_messages.response.required" = "openapi"
+"methods.copyMessage.returns" = "openapi"
 ```
 
 **10. `docs.toml`: docstring notes.** An RST note appended to a type's or method's docstring.

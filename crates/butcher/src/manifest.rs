@@ -15,6 +15,9 @@ pub struct Manifest {
     /// `crates/butcher` package version that wrote the snapshot.
     pub butcher: String,
     pub html_only: bool,
+    /// `errors.json` was unreachable and the previous snapshot's `ir.errors.json` was reused (C-08).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub errors_reused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlay_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

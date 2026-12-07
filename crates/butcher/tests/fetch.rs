@@ -398,15 +398,25 @@ fn cli_fetch_then_build_offline() {
     assert!(dir.join("b.tar.gz").exists());
 
     let build = |offline: Option<PathBuf>, cache: &str| {
+        std::fs::create_dir_all(dir.join("overlay")).unwrap();
         run(Command::Build(BuildArgs {
             cache: dir.join(cache),
             offline,
+            overlay: dir.join("overlay"),
+            snapshots: dir.join("snapshots"),
+            previous: None,
+            report: dir.join("report.json"),
         }))
         .unwrap_err()
     };
-    // sources resolve (cache, then bundle); the build itself belongs to C-03..C-08
-    assert!(build(None, "cache").contains("build: not implemented"));
-    assert!(build(Some(dir.join("b.tar.gz")), "elsewhere").contains("build: not implemented"));
+    // sources resolve (cache, then bundle); the stand-in page then fails the HTML adapter (tests/merge.rs builds)
+    let page = sha256(PAGE.2.as_bytes());
+    assert!(
+        build(None, "cache").contains(&page),
+        "{}",
+        build(None, "cache")
+    );
+    assert!(build(Some(dir.join("b.tar.gz")), "elsewhere").contains(&page));
     assert!(dir.join("elsewhere").join(INDEX).exists());
     // no cache and no bundle: a source error, never a network call
     assert!(build(None, "empty").contains(INDEX));

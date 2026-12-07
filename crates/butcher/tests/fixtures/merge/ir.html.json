@@ -1,0 +1,391 @@
+{
+  "header": {
+    "api_version": "10.4",
+    "api_date": "2026-11-09",
+    "sources": [
+      "html"
+    ],
+    "html_only": false
+  },
+  "types": [
+    {
+      "name": "Update",
+      "section": "Getting updates",
+      "doc": "<p>An update.</p>",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "update_id",
+          "doc": "<p>Id</p>",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "callback_query",
+          "type": {
+            "value": {
+              "ref": "CallbackQuery"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "price",
+          "type": {
+            "value": {
+              "ref": "SuggestedPostPrice"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "partner",
+          "type": {
+            "value": {
+              "ref": "TransactionPartner"
+            },
+            "by": {
+              "heuristic": "type.ref"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "origin",
+          "type": {
+            "value": {
+              "ref": "Origin"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CallbackQuery",
+      "section": "Available types",
+      "doc": "<p>A query.</p>",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "message",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "inline_message_id",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ChatPermissions",
+      "section": "Available types",
+      "doc": "<p>Rights.</p>",
+      "direction": {
+        "value": "both",
+        "by": {
+          "heuristic": "direction.reach"
+        }
+      },
+      "fields": [
+        {
+          "name": "can_send",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SuggestedPostPrice",
+      "section": "Available types",
+      "doc": "<p>A price.</p>",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "currency",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "PartnerUser",
+      "section": "Available types",
+      "doc": "<p>A user.</p>",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "type",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "user"
+            }
+          }
+        },
+        {
+          "name": "user",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "PartnerOther",
+      "section": "Available types",
+      "doc": "<p>Other.</p>",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "type",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "other"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "OriginUser",
+      "section": "Available types",
+      "doc": "<p>Origin user.</p>",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "type",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "user"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "methods": [
+    {
+      "name": "getUpdates",
+      "doc": "<p>Gets updates.</p>",
+      "params": [
+        {
+          "name": "offset",
+          "doc": "<p>Offset.</p>",
+          "type": {
+            "value": {
+              "prim": "int"
+            }
+          },
+          "required": {
+            "value": false
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "array": {
+            "ref": "Update"
+          }
+        },
+        "by": {
+          "heuristic": "returns.r01"
+        }
+      }
+    },
+    {
+      "name": "setChatPermissions",
+      "doc": "<p>Sets rights.</p>",
+      "params": [
+        {
+          "name": "chat_id",
+          "doc": "<p>Chat.</p>",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "prim": "int"
+                },
+                {
+                  "prim": "string"
+                }
+              ]
+            }
+          },
+          "required": {
+            "value": true
+          }
+        },
+        {
+          "name": "permissions",
+          "doc": "<p>Rights.</p>",
+          "type": {
+            "value": {
+              "ref": "ChatPermissions"
+            }
+          },
+          "required": {
+            "value": true
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "prim": "true"
+        }
+      }
+    }
+  ],
+  "unions": [
+    {
+      "name": "TransactionPartner",
+      "doc": "<p>A partner.</p>",
+      "members": {
+        "value": [
+          "PartnerUser",
+          "PartnerOther"
+        ]
+      }
+    },
+    {
+      "name": "Origin",
+      "doc": "<p>An origin.</p>",
+      "members": {
+        "value": [
+          "OriginUser"
+        ]
+      }
+    }
+  ]
+}

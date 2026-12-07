@@ -31,6 +31,14 @@
   `Ir.events`; grammar and rules in `butcher/overlay/README.md`. Paths use Python names (`names.toml`), steps store
   wire names. `tests/fixtures/dsl/` is the 3.x corpus (all 189 `aliases.yml` shortcuts); 3.x shared `ignore` anchors
   list params some target methods lack, which C-06's check rejects, so a translator drops them.
+- Merge (C-08, `src/merge.rs`, module doc has the rules): `butcher build` merges when the schema's `api_version`
+  equals the page's, else builds html-only on the previous snapshot. Every build writes `report.json` (disagreements
+  with their class, `stale_pins`, `dangling`); a disagreement's `path` is its `[resolve]` key in `heuristics.toml`.
+  Every report path must stay pinnable both ways with no dangling ref in the merged IR
+  (`merge_every_disagreement_pins_both_ways`), and an html-only build on its own output must reproduce it byte for
+  byte (`merge_html_only_rebuild_is_a_fixpoint`). Real-data check: the 10.4 page
+  (`web.archive.org/web/20261122050110id_/https://core.telegram.org/bots/api`, sha256 `a4b4d089…`) with the C-04
+  schema copy gives 188 disagreements; pinning them all `openapi`, then all `html`, must build.
 - `cargo test -p butcher <name>` filters by test name, not by file: `cargo test -p butcher overlay` skips most of
   `tests/overlay.rs`. Run a test file with `--test <file>`.
 - A new workspace crate stays out of the sdist and the wheel: maturin rewrites the sdist's `members` to

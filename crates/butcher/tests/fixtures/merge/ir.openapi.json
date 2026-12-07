@@ -1,0 +1,503 @@
+{
+  "header": {
+    "api_version": "10.4",
+    "sources": [
+      "openapi"
+    ],
+    "html_only": false
+  },
+  "types": [
+    {
+      "name": "Update",
+      "doc": "An update.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "update_id",
+          "doc": "Id",
+          "type": {
+            "value": {
+              "prim": "int32"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "callback_query",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "ref": "CallbackQuery"
+                },
+                {
+                  "ref": "BusinessCallbackQuery"
+                }
+              ]
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "price",
+          "type": {
+            "value": {
+              "ref": "SuggestedPostPrice"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "partner",
+          "type": {
+            "value": {
+              "ref": "TransactionPartner"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "origin",
+          "type": {
+            "value": {
+              "ref": "Origin"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CallbackQuery",
+      "doc": "A query.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "message",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        },
+        {
+          "name": "inline_message_id",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "BusinessCallbackQuery",
+      "doc": "A business query.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "message",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ChatPermissions",
+      "doc": "Rights.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "can_send",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InputChatPermissions",
+      "doc": "Rights.",
+      "direction": {
+        "value": "request"
+      },
+      "fields": [
+        {
+          "name": "can_send",
+          "type": {
+            "value": {
+              "prim": "bool"
+            }
+          },
+          "request": {
+            "required": {
+              "value": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SuggestedPostPriceStar",
+      "doc": "Stars.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "currency",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "XTR"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "value": {
+              "prim": "int64"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SuggestedPostPriceGram",
+      "doc": "Grams.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "currency",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "TON"
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "value": {
+              "prim": "int64"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TypeUserSale",
+      "doc": "A sale.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "type",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        },
+        {
+          "name": "user",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TypeOther",
+      "doc": "Other.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "type",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "OriginUser",
+      "doc": "Origin user.",
+      "direction": {
+        "value": "response"
+      },
+      "fields": [
+        {
+          "name": "type",
+          "type": {
+            "value": {
+              "prim": "string"
+            }
+          },
+          "response": {
+            "required": {
+              "value": true
+            },
+            "constant": {
+              "value": "user"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "methods": [
+    {
+      "name": "getUpdates",
+      "doc": "Gets updates.",
+      "params": [
+        {
+          "name": "offset",
+          "doc": "Offset.",
+          "type": {
+            "value": {
+              "prim": "int32"
+            }
+          },
+          "required": {
+            "value": false
+          },
+          "constraints": [
+            {
+              "value": {
+                "minimum": 0
+              }
+            }
+          ]
+        }
+      ],
+      "returns": {
+        "value": {
+          "array": {
+            "ref": "Update"
+          }
+        }
+      },
+      "body": {
+        "media_type": "application/json"
+      },
+      "errors": {
+        "400": "BadRequest"
+      }
+    },
+    {
+      "name": "setChatPermissions",
+      "doc": "Sets rights.",
+      "params": [
+        {
+          "name": "chat_id",
+          "doc": "Chat.",
+          "type": {
+            "value": {
+              "union": [
+                {
+                  "prim": "int64"
+                },
+                {
+                  "prim": "string"
+                }
+              ]
+            }
+          },
+          "required": {
+            "value": true
+          }
+        },
+        {
+          "name": "permissions",
+          "doc": "Rights.",
+          "type": {
+            "value": {
+              "ref": "InputChatPermissions"
+            }
+          },
+          "required": {
+            "value": true
+          }
+        }
+      ],
+      "returns": {
+        "value": {
+          "prim": "true"
+        }
+      },
+      "body": {
+        "media_type": "application/json"
+      }
+    }
+  ],
+  "unions": [
+    {
+      "name": "SuggestedPostPrice",
+      "doc": "A price.",
+      "members": {
+        "value": [
+          "SuggestedPostPriceStar",
+          "SuggestedPostPriceGram"
+        ]
+      },
+      "discriminator": {
+        "value": {
+          "field": "currency",
+          "mapping": {
+            "TON": "SuggestedPostPriceGram",
+            "XTR": "SuggestedPostPriceStar"
+          }
+        }
+      }
+    },
+    {
+      "name": "TransactionPartner",
+      "doc": "A partner.",
+      "members": {
+        "value": [
+          "TypeUserSale",
+          "TypeOther"
+        ]
+      }
+    },
+    {
+      "name": "Origin",
+      "doc": "An origin.",
+      "members": {
+        "value": [
+          "OriginUser"
+        ]
+      }
+    }
+  ]
+}

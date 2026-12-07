@@ -9,6 +9,7 @@ pub mod dsl;
 pub mod fetch;
 pub mod ir;
 pub mod manifest;
+pub mod merge;
 pub mod overlay;
 pub mod sources;
 
@@ -27,6 +28,8 @@ pub enum Error {
     Encode(String),
     /// A source that cannot be fetched, a bundle that does not verify.
     Fetch(String),
+    /// A build that cannot run or did not pass (C-08).
+    Build(String),
 }
 
 impl fmt::Display for Error {
@@ -38,6 +41,7 @@ impl fmt::Display for Error {
             }
             Error::Encode(message) => write!(f, "encode: {message}"),
             Error::Fetch(message) => write!(f, "fetch: {message}"),
+            Error::Build(message) => write!(f, "build: {message}"),
         }
     }
 }
