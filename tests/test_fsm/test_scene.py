@@ -2191,8 +2191,9 @@ class TestMissingActionWarning:
             # widens the check-then-add window so that, without the lock, every thread
             # sees the pair as new
             def __contains__(self, item):
+                result = super().__contains__(item)
                 time.sleep(0.05)
-                return super().__contains__(item)
+                return result
 
         A.__scene_config__._warned_actions = SlowSet()
         threads_count = 8
