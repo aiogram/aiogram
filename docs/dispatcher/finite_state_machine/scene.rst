@@ -193,15 +193,14 @@ must include the destiny, or the history overwrites the user's data:
 
 **A transition is one batch.** :meth:`~aiogram.fsm.scene.SceneWizard.goto`, :meth:`~aiogram.fsm.scene.SceneWizard.back`,
 :meth:`~aiogram.fsm.scene.SceneWizard.leave`, :meth:`~aiogram.fsm.scene.SceneWizard.exit` and
-:meth:`~aiogram.fsm.scene.ScenesManager.enter` read the
-state, data and history in one :meth:`~aiogram.fsm.storage.base.BaseStorage.get_records` call
-and write them in one :meth:`~aiogram.fsm.storage.base.BaseStorage.apply_writes` call: a
-:code:`goto` on Redis takes two round trips. The staged writes are applied before every action
-handler except :code:`leave`, so an :code:`enter` or :code:`exit` handler finds the new state in
-storage. A :code:`leave` handler runs before them: the history snapshot of the transition is
-visible through the scene manager's :code:`history`, not in a raw read of the history key.
-When a handler or a transition raises, the writes staged since the last action handler are
-dropped. The batch is not atomic across keys: the event isolation serialises the updates of one key.
+:meth:`~aiogram.fsm.scene.ScenesManager.enter` read the state, data and history in one
+:meth:`~aiogram.fsm.storage.base.BaseStorage.get_records` call and stage their writes. The staged
+writes are applied with one :meth:`~aiogram.fsm.storage.base.BaseStorage.apply_writes` call before
+each :code:`enter`, :code:`leave` or :code:`exit` handler and at the end of the transition, so a
+handler always finds the transition's changes in storage. A :code:`goto` on Redis takes two round
+trips, or three when the scene being left has a :code:`leave` handler. When a transition raises,
+the writes it staged since the last handler are dropped; the ones applied before a handler stay.
+The batch is not atomic across keys: the event isolation serialises the updates of one key.
 
 **Actions bypass the target scene's middlewares.** An :code:`enter`, :code:`leave` or
 :code:`exit` action handler is called directly by the transition, not through the event

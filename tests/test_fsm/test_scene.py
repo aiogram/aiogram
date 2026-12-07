@@ -1946,7 +1946,8 @@ class TestBatchedTransitions:
             @on.message.leave()
             async def on_leave(self, message):
                 if log is not None:
-                    log.append(("leave a", await self.wizard.manager.history.all()))
+                    key = self.wizard.manager.history._history_state.key
+                    log.append(("leave a", await self.wizard.state.storage.get_data(key)))
 
             @on.message.exit()
             async def on_exit(self, message):
@@ -1963,7 +1964,13 @@ class TestBatchedTransitions:
 
     async def test_goto_one_read_one_write(self):
         storage = MemoryStorage()
-        A, B = self.scenes()
+
+        class A(Scene, state="a"):
+            pass
+
+        class B(Scene, state="b"):
+            pass
+
         manager = make_manager(storage, A, B)
         await manager.enter(A)
         await manager.state.update_data(x=1)
@@ -1987,10 +1994,21 @@ class TestBatchedTransitions:
 
         assert await storage.get_state(KEY) == "b"
         assert await manager.history.all() == [MemoryStorageRecord(state="a", data={"x": 1})]
-        # the leave handler runs before the flush: it sees the push through the overlay only
-        assert log[0] == ("leave a", [MemoryStorageRecord(state="a", data={"x": 1})])
-        # the enter handler runs after it: the new state is in storage
+        # every action handler runs after a flush: the leave handler finds the snapshot in
+        # storage, so a release_isolation() block in it carries no staged write
+        assert log[0] == ("leave a", {"history": [{"state": "a", "data": {"x": 1}}]})
         assert log[1] == ("enter b", "b")
+
+    async def test_goto_with_a_leave_handler_writes_twice(self):
+        storage = MemoryStorage()
+        A, B = self.scenes()
+        manager = make_manager(storage, A, B)
+        await manager.enter(A)
+        calls = count_storage_calls(storage)
+
+        await (await manager._get_scene(A)).wizard.goto(B)
+
+        assert counts(calls) == {"get_records": 1, "apply_writes": 2}
 
     async def test_back_one_read_one_write(self):
         storage = MemoryStorage()
@@ -2077,7 +2095,7 @@ class TestBatchedTransitions:
         assert await manager.state.get_state() == "c"
         assert [record.state for record in await manager.history.all()] == ["a", "extra", "b"]
 
-    async def test_error_drops_staged_writes(self):
+    async def test_raising_leave_handler_keeps_the_snapshot(self):
         storage = MemoryStorage()
 
         class A(Scene, state="a"):
@@ -2094,14 +2112,63 @@ class TestBatchedTransitions:
         with pytest.raises(ValueError, match="boom"):
             await (await manager._get_scene(A)).wizard.goto(B)
 
+        # as in 3.x: the snapshot was written before the handler ran
+        assert await manager.state.get_state() == "a"
+        assert [record.state for record in await manager.history.all()] == ["a"]
+
+    async def test_error_drops_staged_writes(self):
+        storage = MemoryStorage()
+
+        class A(Scene, state="a"):
+            pass
+
+        manager = make_manager(storage, A)
+        await manager.enter(A)
+
+        with pytest.raises(SceneException, match="is not registered"):
+            await (await manager._get_scene(A)).wizard.goto("missing")
+
         assert await manager.state.get_state() == "a"
         assert await manager.history.all() == []
         assert manager.history._staged == []
         assert manager.history._depth == 0
 
         # the manager is usable afterwards
-        await manager.enter(B, _check_active=False)
+        await manager.enter(None, _check_active=False)
+        assert await manager.state.get_state() is None
+
+    async def test_caught_nested_failure_keeps_the_outer_snapshot(self):
+        class A(Scene, state="a"):
+            @on.message.leave()
+            async def on_leave(self, message):
+                with pytest.raises(SceneException):
+                    await self.wizard.manager.enter("missing", _check_active=False)
+
+        class B(Scene, state="b"):
+            pass
+
+        manager = make_manager(MemoryStorage(), A, B)
+        await manager.enter(A)
+
+        await (await manager._get_scene(A)).wizard.goto(B)
+
         assert await manager.state.get_state() == "b"
+        assert [record.state for record in await manager.history.all()] == ["a"]
+
+    async def test_enter_unknown_scene_keeps_the_exit_of_the_active_one(self):
+        log = []
+        A, B = self.scenes(log)
+        manager = make_manager(MemoryStorage(), A, B)
+        await manager.enter(A)
+        await manager.history.push("x", {})
+
+        with pytest.raises(SceneException, match="is not registered"):
+            await manager.enter("missing")
+
+        # as in 3.x: the active scene exited before the target failed to resolve
+        assert log == [("exit a", "a")]
+        assert await manager.state.get_state() is None
+        assert await manager.history.all() == []
 
     async def test_writes_flushed_before_a_failing_handler_stay(self):
         storage = MemoryStorage()
@@ -2128,8 +2195,9 @@ class TestBatchedTransitions:
         async with history._batch():
             history._stage(history._history_state.key, data={"history": []})
             history._stage(KEY, state=State("s", group_name="G"))  # type: ignore[arg-type]
+            history._stage(KEY, data={"x": 1})
             (record,) = await history._read(KEY)
-        assert record == StorageRecord(state="G:s", data={})
+        assert record == StorageRecord(state="G:s", data={"x": 1})
 
 
 class TestMissingActionWarning:

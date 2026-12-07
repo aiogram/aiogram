@@ -697,9 +697,9 @@ class SceneWizard:
             return False
 
         history = self.manager.history
-        # the handler sees the transition's writes in storage; leave runs before them
-        if action is not SceneAction.leave:
-            await history._flush()
+        # the handler finds the transition's writes in storage, and carries none of them
+        # across a release_isolation() block
+        await history._flush()
         # a transition started by the handler is an outermost batch: it flushes before returning
         depth, history._depth = history._depth, 0
         try:
@@ -846,6 +846,9 @@ class ScenesManager:
                 scene = await self._get_scene(scene_type)
             except SceneException:
                 if scene_type is not None:
+                    if _check_active:
+                        # the active scene has exited: keep that, as 3.x did, before raising
+                        await self.history._flush()
                     raise
                 self.history._stage(self.state.key, state=None)
             else:
