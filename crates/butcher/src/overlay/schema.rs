@@ -234,6 +234,17 @@ pub struct Heuristics {
     /// enum -> values
     #[serde(default)]
     pub enum_members: Map<Vec<Value>>,
+    /// disagreement path from `report.json` -> the side whose fact the merged IR takes (C-08)
+    #[serde(default)]
+    pub resolve: Map<Side>,
+}
+
+/// Which source a `[resolve]` pin keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Html,
+    Openapi,
 }
 
 /// Kind 10, `docs.toml`.

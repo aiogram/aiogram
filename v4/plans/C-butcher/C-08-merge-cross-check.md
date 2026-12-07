@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | C — Reproducible butcher |
 | Target branch | `dev-4.x` |
 | Depends on | [C-03](C-03-html-adapter.md), [C-04](C-04-openapi-adapter.md), [C-05](C-05-errors-json-adapter.md), [C-06](C-06-overlay-schema-loader.md) |
