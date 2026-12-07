@@ -150,7 +150,7 @@ class Worker:
         if self.case.kind == "fresh":
             make, read = self.body
             for _ in range(self.settings.warmup):
-                read(make())
+                self._read_pool(read, [make()])
             self.warmed = True
             return {**common, "kind": "fresh", "unit": "us", "loops": 0}
         self.timer = make_timer(self.body, self.loop)
@@ -194,6 +194,20 @@ class Worker:
             return gc_off(self._fresh_sample)
         return gc_off(lambda: self.timer(self.loops)) / self.loops * 1e6
 
+    def _read_pool(self, read: Any, pool: list[Any]) -> None:
+        """``read`` each object; an async ``read`` (dispatch, B-12) in one loop pass per pool."""
+        if not inspect.iscoroutinefunction(read):
+            for obj in pool:
+                read(obj)
+            return
+
+        async def read_all() -> None:
+            for obj in pool:
+                await read(obj)
+
+        assert self.loop is not None
+        self.loop.run_until_complete(read_all())
+
     def _fresh_sample(self) -> float:
         """µs per ``read(obj)``, one read per freshly made object, pools of POOL made untimed."""
         make, read = self.body
@@ -202,8 +216,7 @@ class Worker:
         while elapsed < self.settings.min_sample_s:
             pool = [make() for _ in range(POOL)]
             started = clock()
-            for obj in pool:
-                read(obj)
+            self._read_pool(read, pool)
             elapsed += clock() - started
             reads += POOL
             del pool

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | B — Model spike |
 | Target branch | `dev-4.x` |
 | Depends on | [B-00](B-00-freeze-gate-spec.md), [B-02](B-02-bench-adapter-memory-estimator.md), [B-05](B-05-views-cache-gc-routing-keys.md), [B-07](B-07-bound-views.md), [B-09](B-09-sendmessage-encoder-response.md), [A-06](../A-contracts/A-06-record-3x-baselines.md), [A-10](../A-contracts/A-10-routing-oracle.md) |

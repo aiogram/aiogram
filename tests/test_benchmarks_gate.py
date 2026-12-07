@@ -178,23 +178,37 @@ def test_native_only_workload_is_not_applicable_on_3x():
         aiogram3.NOT_APPLICABLE()
 
 
-def test_dispatch_is_left_to_b12():
-    side = local("aiogram3")
+DISPATCH_CASES = [
+    ("dispatch.routing.52-handlers", {"position": "mid", "fsm": "on"}),
+    ("dispatch.routing.52-handlers.routing-keys", {"position": "unhandled", "fsm": "off"}),
+    ("dispatch.routing.5routers-30handlers", {"fsm": "on"}),
+]
+
+
+# on this tree the 3.x adapter builds dev-4.x's dispatcher, which warns on the 3.x middleware;
+# `compare` runs it on the tag
+@pytest.mark.filterwarnings("ignore:AG4072:DeprecationWarning")
+@pytest.mark.parametrize("adapter", ["aiogram3", "aiogram4"])
+@pytest.mark.parametrize(("case", "variant"), DISPATCH_CASES)
+def test_dispatch_cases_run_fresh_and_undo_the_shims(adapter, case, variant):
+    if adapter == "aiogram4" and not HAS_CORE:
+        pytest.skip("no aiogram._core in this tree")
+    raw = (ROOT / "benchmarks/corpus/wire/update.text.small.json").read_bytes()
+    side = local(adapter)
     try:
-        variant = {"position": "first", "fsm": "on"}
-        prep = side.call("prepare", case="dispatch.routing.52-handlers", variant=variant)
+        prep = side.call("prepare", case=case, variant=variant)
+        assert (prep["status"], prep["kind"]) == ("ok", "fresh")
+        assert side.call("sample") > 0
+        side.call("finish")
     finally:
         side.close()
-    assert (prep["status"], prep["reason"]) == ("missing", "dispatch")
+    if adapter == "aiogram4":
+        from aiogram._core import views
+        from benchmarks.b_gate.dispatch import scratch
 
-    class Ctx:  # a side that has the hook, before B-12 writes the workload body
-        adapter = type("Adapter", (), {"GATE": {"dispatch": print}})
-
-        def entry(self, input_id):
-            return {}
-
-    with pytest.raises(NotImplementedError, match="B-12"):
-        gate.setup_for(WORKLOADS["dispatch.routing.52-handlers"])(Ctx())
+        update = aiogram4.GATE["decode_update"](raw)
+        assert type(update) is views.Update
+        assert not isinstance(update, scratch.load().types.Update)  # pydantic's checks are back
 
 
 # -- the 3.x side -------------------------------------------------------------------------------

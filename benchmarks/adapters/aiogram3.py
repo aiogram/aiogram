@@ -15,7 +15,9 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiohttp import web
+from benchmarks.b_gate import dispatch as b12
 
+import aiogram
 from aiogram import Bot, Dispatcher, F, Router, methods
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -334,6 +336,27 @@ def _not_applicable(*args: Any) -> Any:
 
 NOT_APPLICABLE: Callable[..., Any] = _not_applicable
 
+
+def _dispatch(
+    topology: dict[str, Any],
+    updates: dict[str, Any],
+    *,
+    fsm: bool,
+    position: str | None,
+    routing_keys: bool,
+) -> Any:
+    """B-12: the installed aiogram's dispatcher (the tag's, as ``compare``'s base) on pydantic
+    updates. ``routing_keys`` is the native side's extra work only."""
+    return b12.prepare(
+        aiogram,
+        topology,
+        updates,
+        fsm=fsm,
+        position=position,
+        decode=lambda raw, bot: Update.model_validate_json(raw, context={"bot": bot}),
+    )
+
+
 GATE: dict[str, Callable[..., Any]] = {
     "decode_update": decode_update,
     "response_decoder": response_decoder,
@@ -351,6 +374,7 @@ GATE: dict[str, Callable[..., Any]] = {
     "text_eq_resolver": _text_eq_resolver,
     "build_method": build_method,
     "remount": NOT_APPLICABLE,
+    "dispatch": _dispatch,
 }
 # the tag's 3x-09 JSON body; an older 3.x has none, so encode is `missing` there
 GATE.update({"encoder": _encoder} if hasattr(AiohttpSession, "_build_json_body") else {})

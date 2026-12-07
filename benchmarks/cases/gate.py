@@ -23,7 +23,9 @@ Hooks per metric:
 | shortcut     | ``decode_bound(raw)`` (bound to a bot); ``message.answer(text=)``   |
 | subclass     | ``subclass_decoder() -> decode(raw)``; native ``subclass_reset()``   |
 |              | undoes the registration when the case closes                       |
-| dispatch     | ``dispatch`` (B-12)                                                |
+| dispatch     | ``dispatch(topology, updates, fsm=, position=, routing_keys=)``     |
+|              | -> ``benchmarks.b_gate.dispatch.Cell``; native ``dispatch_reset()`` |
+|              | undoes the process-wide shims when the case closes (B-12)          |
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from benchmarks.b_gate.dispatch import check
 from benchmarks.harness import REGISTRY, Ctx, Missing, NotApplicable, compile_path, load_gate
 
 SPEC = load_gate()
@@ -48,7 +51,7 @@ KINDS: dict[str, str] = {
     "serialise": "time",
     "shortcut": "time",
     "subclass": "time",
-    "dispatch": "time",
+    "dispatch": "fresh",  # freshly decoded updates, dispatched in the timed pass (B-12)
 }
 SERIALISE = {
     "serialise.to_json": "to_json",
@@ -148,11 +151,27 @@ def setup_for(workload: dict[str, Any]) -> Callable[[Ctx], Any]:  # noqa: C901, 
             if reset is not None:  # B-08: the native registry is process-wide
                 ctx.on_close(reset)
             return lambda: decode(raw)
-        hooks(ctx, "dispatch")  # B-12 registers it; until then `missing`
-        msg = f"{wid}: the dispatch hook is B-12's"
-        raise NotImplementedError(msg)
+        return _dispatch(ctx, workload)
 
     return setup
+
+
+def _dispatch(ctx: Ctx, workload: dict[str, Any]) -> Any:
+    """B-12: ``(make, read)`` over the tag's dispatcher, outcomes checked against ``expect``."""
+    (dispatch,) = hooks(ctx, "dispatch")
+    topology = ctx.toml(workload["inputs"][0]["id"])
+    cell = dispatch(
+        topology,
+        {e["update"]: ctx.json(e["update"]) for e in topology["event"]},
+        fsm=ctx.variant.get("fsm", "on") == "on",
+        position=ctx.variant.get("position"),
+        routing_keys=workload["id"].endswith(".routing-keys"),
+    )
+    reset = getattr(ctx.adapter, "GATE", {}).get("dispatch_reset")
+    if reset is not None:  # the native shims are process-wide
+        ctx.on_close(reset)
+    check(ctx.run(cell.outcomes()), cell.expected)
+    return cell.make, cell.read
 
 
 def _retained(ctx: Ctx, workload: dict[str, Any]) -> Callable[[], Any]:
