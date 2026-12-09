@@ -44,6 +44,14 @@ class Child(Order, state="child"):
     pass
 
 
+class AnyScene(Scene[Any], state="any"):
+    pass
+
+
+class DictScene(Scene[dict], state="dict"):  # type: ignore[type-arg]
+    pass
+
+
 class Stringly(Scene[dict[str, Any]], state="stringly"):
     pass
 
@@ -67,7 +75,19 @@ class Mixed(Unrelated[int], Scene[OrderForm], state="mixed"):
     pass
 
 
-SCENES = (Order, Plain, Explicit, Both, Child, Stringly, Open, NotAType, Mixed)
+SCENES = (
+    AnyScene,
+    DictScene,
+    Order,
+    Plain,
+    Explicit,
+    Both,
+    Child,
+    Stringly,
+    Open,
+    NotAType,
+    Mixed,
+)
 
 
 async def wizard_of(scene: type[Scene[Any]], storage: MemoryStorage | None = None) -> SceneWizard:
@@ -92,6 +112,8 @@ async def wizard_of(scene: type[Scene[Any]], storage: MemoryStorage | None = Non
         (Both, Point),
         (Child, OrderForm),
         (Stringly, None),
+        (AnyScene, None),
+        (DictScene, None),
         (Open, None),
         (NotAType, None),
         (Mixed, OrderForm),

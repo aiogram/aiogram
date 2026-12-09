@@ -401,6 +401,11 @@ class SceneHandlerWrapper:
 DataT = TypeVar("DataT", default=dict[str, Any])
 
 
+def _is_data_type(tp: object) -> bool:
+    """A class a scene can load its data into: not ``Any`` (a class on 3.11+) nor a dict type"""
+    return isinstance(tp, type) and tp is not Any and not issubclass(tp, Mapping)
+
+
 class Scene(Generic[DataT]):
     """
     Represents a scene in a conversation flow.
@@ -465,7 +470,7 @@ class Scene(Generic[DataT]):
             attrs_resolver = get_sorted_mro_attrs_resolver
 
         # an explicit `data = Form` wins over the generic argument, which wins over the parent's
-        if not isinstance(cls.__dict__.get("data"), type):
+        if not _is_data_type(cls.__dict__.get("data")):
             for orig in cls.__dict__.get("__orig_bases__", ()):
                 origin = get_origin(orig)
                 args = get_args(orig)
@@ -473,7 +478,7 @@ class Scene(Generic[DataT]):
                     isinstance(origin, type)
                     and issubclass(origin, Scene)
                     and args
-                    and isinstance(args[0], type)
+                    and _is_data_type(args[0])
                 ):
                     cls.data = args[0]
 
@@ -749,7 +754,7 @@ class SceneWizard(Generic[DataT]):
     @property
     def _data_type(self) -> type[Any] | None:
         tp = getattr(type(self.scene), "data", None)
-        return tp if isinstance(tp, type) else None
+        return tp if _is_data_type(tp) else None
 
     async def set_data(self, data: DataT | Mapping[str, Any]) -> None:
         """
