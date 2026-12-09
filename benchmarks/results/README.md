@@ -6,7 +6,7 @@
 | File | Platform | Interpreter |
 |---|---|---|
 | `b-gate-baseline-macos-arm64-cp313.json` | macOS, Apple Silicon | uv CPython 3.13 |
-| `b-gate-baseline-macos-arm64-cp314.json` | macOS, Apple Silicon | uv CPython 3.14 |
+| `b-gate-baseline-macos-arm64-cp314t.json` | macOS, Apple Silicon | uv CPython 3.14.10, free-threaded (recorded as `cp314`; renamed by B-13, bytes unchanged) |
 | `b-gate-baseline-linux-arm64-cp313.json` | Linux arm64, OrbStack container on the same Mac | `ghcr.io/astral-sh/uv:python3.13-bookworm` |
 | `b-gate-baseline-linux-arm64-cp314.json` | Linux arm64, OrbStack container on the same Mac | `ghcr.io/astral-sh/uv:python3.14-bookworm` |
 
