@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | F — FSM & scenes |
 | Target branch | `dev-4.x` |
 | Depends on | [F-09](F-09-fsmdata-typed-fsmcontext.md), [F-13](F-13-scenes-d33.md) |

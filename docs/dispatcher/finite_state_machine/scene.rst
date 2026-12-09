@@ -177,6 +177,34 @@ and :code:`FSMContext` in a scene handler read and write the same record as
 Prefix the keys a scene owns (:code:`"quiz:step"` instead of :code:`"step"`) so that scenes and
 regular handlers do not overwrite each other.
 
+**Typed scene data.** A scene is generic in its data type: pass an :code:`FSMData` model (or a
+dataclass) as the argument and :meth:`~aiogram.fsm.scene.SceneWizard.get_data` returns that type, for
+the type checker and at runtime. :meth:`~aiogram.fsm.scene.SceneWizard.update_data` is then a typed
+patch (each field is checked) and returns the merged object; a scene without an argument keeps the
+plain dict. The data is still the user's shared FSM data, so keys the model does not declare are
+ignored on read and stay in storage, and :class:`~aiogram.fsm.data.FSMDataError` is raised when the
+stored data does not load into the model:
+
+.. code-block:: python
+
+    class OrderForm(FSMData):
+        item_id: int
+        qty: int = 1
+
+
+    class Order(Scene[OrderForm], state="order"):
+        @on.message.enter()
+        async def on_enter(self, message: Message) -> None:
+            await self.wizard.update_data(item_id=42)
+
+        @on.message()
+        async def on_message(self, message: Message) -> None:
+            form = await self.wizard.get_data()  # OrderForm
+            await self.wizard.update_data(qty=form.qty + 1)
+
+Write :code:`data = OrderForm` in the class body instead of the generic argument when the scene
+cannot be generic; it wins when both are given. A subclass of a typed scene inherits the type.
+
 **History needs its own storage key.** The scene history (:meth:`~aiogram.fsm.scene.SceneWizard.back`) is kept under
 the same storage key with :code:`destiny="scenes_history"`. On Redis and MongoDB the key builder
 must include the destiny, or the history overwrites the user's data:
