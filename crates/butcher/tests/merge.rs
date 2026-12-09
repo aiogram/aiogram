@@ -866,8 +866,25 @@ fn scratch(name: &str) -> PathBuf {
     std::fs::create_dir_all(dir.join("overlay")).unwrap();
     // the C-03 page excerpt needs its one return-type pin (tests/html.rs)
     std::fs::write(dir.join("overlay/heuristics.toml"), RETURNS).unwrap();
+    // C-09's resolve check: a keyword field and an undiscriminated decoded union
+    std::fs::write(dir.join("overlay/names.toml"), NAMES).unwrap();
+    std::fs::write(dir.join("overlay/unions.toml"), UNIONS).unwrap();
     dir
 }
+
+const NAMES: &str = "[types.Message]\nfrom = \"from_user\"\n";
+const UNIONS: &str = r#"[MessageOrigin]
+tag = "type"
+
+[MaybeInaccessibleMessage]
+rules = [{ member = "InaccessibleMessage", field = "date", eq = 0 }]
+
+[RichText]
+rules = [{ member = "RichTextBold", field = "type", present = true }]
+
+["Message.dice"]
+rules = [{ member = "StakeDice", field = "stake", present = true }]
+"#;
 
 const RETURNS: &str = "[returns]\ngetChatMenuButton = { ref = \"Widget\" }\n";
 
@@ -931,6 +948,30 @@ fn build(dir: &Path, cache: &Path, previous: Option<PathBuf>) -> Result<(), Stri
 
 fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn merge_cli_build_fails_on_a_resolve_error() {
+    let dir = scratch("resolve");
+    std::fs::remove_file(dir.join("overlay/names.toml")).unwrap();
+    let cache = cache(&dir, None, true);
+    let e = build(&dir, &cache, None).unwrap_err();
+    assert_eq!(
+        e,
+        "build: Message.from: `from` is not a Python identifier (or is a keyword); add a rename to names.toml"
+    );
+    assert!(
+        !dir.join("snapshots/10.5").exists(),
+        "a failed resolve writes no snapshot"
+    );
+    // a decoded undiscriminated union without a `unions.toml` rule fails the build (D107)
+    let dir = scratch("resolve-union");
+    std::fs::remove_file(dir.join("overlay/unions.toml")).unwrap();
+    let e = build(&dir, &cache, None).unwrap_err();
+    assert_eq!(
+        e,
+        "build: MessageOrigin: decoded union without a discriminator; add a `tag` or `rules` to unions.toml (D107)"
+    );
 }
 
 #[test]

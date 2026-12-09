@@ -39,6 +39,11 @@
   byte (`merge_html_only_rebuild_is_a_fixpoint`). Real-data check: the 10.4 page
   (`web.archive.org/web/20261122050110id_/https://core.telegram.org/bots/api`, sha256 `a4b4d089…`) with the C-04
   schema copy gives 190 disagreements; pinning them all `openapi`, then all `html`, must build.
+- Resolve (C-09, `src/resolve.rs`, module doc has the passes): the merged IR plus the overlay -> the in-memory emit
+  IR (`Emit`); nothing is written, `build` runs it as a check and emitters recompute it. `BASE_RESERVED` mirrors the
+  base-class surface by hand: change both together. The live check on the C-08 real-data pair
+  (`BUTCHER_LIVE=1 BUTCHER_CACHE=<cache> cargo test -p butcher resolve_counts -- --ignored`) pins 39 twins, the 16
+  name collisions and the undiscriminated decoded unions; a real build needs their `names.toml` / `unions.toml`.
 - `cargo test -p butcher <name>` filters by test name, not by file: `cargo test -p butcher overlay` skips most of
   `tests/overlay.rs`. Run a test file with `--test <file>`.
 - A new workspace crate stays out of the sdist and the wheel: maturin rewrites the sdist's `members` to

@@ -9,7 +9,7 @@ use super::schema::{Fill, Map, Refs};
 use crate::Error;
 use crate::ir::{Field, Ir, Method, Param, Prim, Source, Type, TypeRef};
 
-const KEYWORDS: [&str; 35] = [
+pub(crate) const KEYWORDS: [&str; 35] = [
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
     "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",
     "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while",
@@ -387,12 +387,12 @@ impl<'a> Checker<'a> {
     fn unions(&mut self) {
         self.at("unions.toml");
         for (name, rule) in &self.overlay.unions {
-            let Some(union) = self.union(name, name) else {
+            let Some((label, members)) = self.union_members(name) else {
                 continue;
             };
             match (&rule.tag, rule.rules.is_empty()) {
                 (Some(tag), true) => {
-                    for member in &union.members.value {
+                    for member in &members {
                         if let Some(ty) = self.ty(&format!("{name}.tag"), member) {
                             self.field(&format!("{name}.tag"), ty, tag);
                         }
@@ -403,12 +403,12 @@ impl<'a> Checker<'a> {
             }
             for (i, r) in rule.rules.iter().enumerate() {
                 let at = format!("{name}.rules[{i}]");
-                if !union.members.value.contains(&r.member) {
-                    let members = union.members.value.iter().map(String::as_str);
-                    self.missing(format!("{at}.member"), "member", &r.member, members);
+                if !members.contains(&r.member) {
+                    let names = members.iter().map(String::as_str);
+                    self.missing(format!("{at}.member"), "member", &r.member, names);
                 } else if r.absent {
                     // a member is often picked by the absence of a field only another member has
-                    self.member_field(&format!("{at}.field"), union, &r.field);
+                    self.member_field(&format!("{at}.field"), &label, &members, &r.field);
                 } else if let Some(ty) = self.ty(&at, &r.member) {
                     self.field(&format!("{at}.field"), ty, &r.field);
                 }
@@ -423,17 +423,36 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `name` is a field of at least one member type of `union`.
-    fn member_field(&mut self, at: &str, union: &'a crate::ir::Union, name: &str) {
+    /// The members of a named union, or of the inline union of field `<Type>.<field>` (two or more named types).
+    fn union_members(&mut self, key: &str) -> Option<(String, Vec<String>)> {
+        let Some((t, f)) = key.split_once('.') else {
+            let union = self.union(key, key)?;
+            return Some((key.to_owned(), union.members.value.clone()));
+        };
+        let ty = self.ty(key, t)?;
+        let field = self.field(key, ty, f)?;
+        let Some(items) = crate::resolve::inline_union(&field.ty.value) else {
+            self.fail(key, "not an inline union of two or more types");
+            return None;
+        };
+        let names = items.iter().filter_map(|i| match i {
+            TypeRef::Ref(n) => Some(n.clone()),
+            _ => None,
+        });
+        Some((key.to_owned(), names.collect()))
+    }
+
+    /// `name` is a field of at least one of `members`.
+    fn member_field(&mut self, at: &str, label: &str, members: &[String], name: &str) {
         let ir = self.ir;
         let fields: Vec<&str> = ir
             .types
             .iter()
-            .filter(|t| union.members.value.contains(&t.name))
+            .filter(|t| members.contains(&t.name))
             .flat_map(|t| t.fields.iter().map(|f| f.name.as_str()))
             .collect();
         if !fields.contains(&name) {
-            let what = format!("field on any member of `{}`:", union.name);
+            let what = format!("field on any member of `{label}`:");
             self.missing(at, &what, name, fields.into_iter());
         }
     }
@@ -623,7 +642,7 @@ impl<'a> Checker<'a> {
     }
 }
 
-fn is_identifier(name: &str) -> bool {
+pub(crate) fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
     chars
         .next()

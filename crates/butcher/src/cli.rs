@@ -11,7 +11,7 @@ use crate::manifest::{Manifest, SourceRecord};
 use crate::merge::{self, Previous, Report};
 use crate::overlay::{self, Overlay};
 use crate::sources::{errors, html, openapi};
-use crate::{Error, bundle, fetch};
+use crate::{Error, bundle, dsl, fetch, resolve};
 
 #[derive(Debug, Parser)]
 #[command(name = "butcher", about = "Reproducible Bot API code generator")]
@@ -223,6 +223,16 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
     create_dir(args.report.parent().unwrap_or(Path::new("")))?;
     crate::write(&args.report, &report.to_json()?)?;
     let (ir, report) = result.map_err(|report| failure(&report, &args.report))?;
+    // the emit IR is not written (emitters recompute it): resolving it checks the overlay against the merged IR
+    let emit = resolve::resolve(&ir, &html, &overlay, &dsl::Helpers::new()).map_err(|errors| {
+        // every resolve error is an `Error::Build`: keep one `build:` prefix
+        let lines: Vec<String> = errors
+            .iter()
+            .map(|e| e.to_string().trim_start_matches("build: ").to_owned())
+            .collect();
+        Error::Build(lines.join("\n"))
+    })?;
+    warn("resolve", &emit.warnings);
 
     let version = ir.header.api_version.clone();
     let dir = args.snapshots.join(&version);
