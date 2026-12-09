@@ -437,7 +437,7 @@ fn resolve_twin_required_only_where_both_require() {
 }
 
 #[test]
-fn resolve_twin_const_dropped_direction_facts_kept() {
+fn resolve_twin_true_widens_to_bool_and_keeps_its_constant() {
     let emit = ok(&base("twins-const", &[]));
     let polls = field(&emit, "ChatPermissions", "can_send_polls");
     assert_eq!(polls.field.ty.value, TypeRef::Prim(Prim::Bool));
@@ -578,6 +578,33 @@ fn resolve_twin_stale_overlay_keys_fail() {
              key the entry by `ChatPermissions`",
             "build: twins.toml: ChatPermissions.required.can_send_media_messages: no such field after the merge \
              (dropped, or never on either shape)",
+        ]
+    );
+    // an inline-union key and a rule member naming `InputX`; overrides on a kept pair and on a union twin
+    let unions = format!(
+        "{UNIONS}\n[\"InputBotCommand.login_url\"]\nrules = [{{ member = \"InputBotCommand\", field = \"command\", present = true }}]\n"
+    );
+    let twins = "[LinkPreviewOptions]\nmerge = false\n[LinkPreviewOptions.required]\nvalue = true\n\
+                 [RichText.required]\nid = true\n";
+    let files = [
+        ("names.toml", NAMES),
+        ("unions.toml", unions.as_str()),
+        ("twins.toml", twins),
+    ];
+    let e = errors(
+        &merged(),
+        &overlay("twins-stale-more", &files),
+        &Helpers::new(),
+    );
+    assert_eq!(
+        e,
+        [
+            "build: unions.toml: InputBotCommand.login_url: `InputBotCommand` is merged into `BotCommand` (D18): \
+             key the entry by `BotCommand`",
+            "build: unions.toml: InputBotCommand.login_url: rule member `InputBotCommand` is merged into \
+             `BotCommand` (D18)",
+            "build: twins.toml: LinkPreviewOptions.required: no effect: not a merged type twin",
+            "build: twins.toml: RichText.required: no effect: not a merged type twin",
         ]
     );
 }
@@ -932,6 +959,37 @@ fn resolve_unions_tag_and_rules_fail() {
     assert_eq!(
         e,
         ["build: MessageOrigin: unions.toml: needs exactly one of `tag`, `rules`"]
+    );
+    // also on a union the schema discriminates
+    let both = format!(
+        "{UNIONS}\n[ChatMember]\ntag = \"type\"\nrules = [{{ member = \"ChatMemberLeft\", field = \"id\", present = true }}]\n"
+    );
+    let files = [("names.toml", NAMES), ("unions.toml", both.as_str())];
+    let e = errors(
+        &merged(),
+        &overlay("unions-both-disc", &files),
+        &Helpers::new(),
+    );
+    assert_eq!(
+        e,
+        ["build: ChatMember: unions.toml: needs exactly one of `tag`, `rules`"]
+    );
+}
+
+#[test]
+fn resolve_unions_boolean_tag_is_not_single_valued() {
+    let mut ir = merged();
+    for t in ir
+        .types
+        .iter_mut()
+        .filter(|t| t.name.starts_with("MessageOrigin"))
+    {
+        t.fields[0].ty.value = TypeRef::Prim(Prim::Bool);
+    }
+    let e = errors(&ir, &base("unions-bool", &[]), &Helpers::new());
+    assert_eq!(
+        e[0],
+        "build: MessageOrigin: member `MessageOriginUser` has no single-valued field `type`"
     );
 }
 

@@ -8,7 +8,10 @@
 //!    `X`. The merged type keeps `X`'s fields, order and docs, then appends the `InputX`-only fields the page documents
 //!    on `X` (with the page's doc); an `InputX`-only field the page lacks is dropped ([`TwinMerge::dropped`]). A
 //!    field in both takes `request` from `InputX` and `response` from `X` (D118); their types must be equal, except
-//!    `True` vs `Boolean`, which merges to `Boolean`. A union twin adds its members to `X`'s. [`dsl::apply`] then
+//!    `True` vs `Boolean`, which merges to `Boolean` with `constant: true` kept on the `True` side. A union twin adds
+//!    its members to `X`'s (a union listing both keeps `X` once) and merges the discriminator mappings; a
+//!    discriminator that misses a member is dropped, so `unions.toml` decides. An overlay entry that still names a
+//!    merged `InputX`, and a `twins.toml` `required` override that acts on nothing, are errors. [`dsl::apply`] then
 //!    runs on the merged IR, so shortcuts and event paths name `X`.
 //! 2. **Names (D109).** The Python name is the `names.toml` rename or the wire name. It must be an identifier, not a
 //!    keyword, unique in its type, and outside the type's reserved set: [`BASE_RESERVED`], [`UPDATE_RESERVED`] on
@@ -269,7 +272,7 @@ impl Cx<'_> {
             })
             .collect();
         rename_refs(ir, &pairs);
-        self.stale_twin_keys(&pairs);
+        self.stale_twin_keys(&pairs, ir);
 
         let mut out = Vec::new();
         let mut required = TwinRequired::new();
@@ -306,8 +309,9 @@ impl Cx<'_> {
                         (Some(a), Some(b)) if a.value.field != b.value.field => None,
                         (Some(mut a), Some(b)) => {
                             for (tag, m) in b.value.mapping {
-                                let prev = a.value.mapping.insert(tag.clone(), m.clone());
-                                if prev.as_ref().is_some_and(|p| *p != m) {
+                                // on a clash `X`'s member stays
+                                let kept = a.value.mapping.entry(tag.clone()).or_insert(m.clone());
+                                if *kept != m {
                                     let message = format!("tag `{tag}` maps to two members");
                                     self.fail(x, message);
                                 }
@@ -347,7 +351,7 @@ impl Cx<'_> {
 
     /// An overlay entry keyed by a merged-away `InputX`: `Overlay::check` (on the merged IR) accepts it, resolve would
     /// silently skip it.
-    fn stale_twin_keys(&mut self, pairs: &BTreeMap<String, String>) {
+    fn stale_twin_keys(&mut self, pairs: &BTreeMap<String, String>, ir: &Ir) {
         let o = self.overlay;
         let files: [(&str, Vec<&String>); 9] = [
             ("names.toml", o.names.types.keys().collect()),
@@ -362,11 +366,29 @@ impl Cx<'_> {
         ];
         for (file, keys) in files {
             for key in keys {
-                if let Some(x) = pairs.get(key) {
+                // an inline-union key is `<Type>.<field>`
+                let ty = key.split_once('.').map_or(key.as_str(), |(t, _)| t);
+                if let Some(x) = pairs.get(ty) {
                     let message =
-                        format!("`{key}` is merged into `{x}` (D18): key the entry by `{x}`");
+                        format!("`{ty}` is merged into `{x}` (D18): key the entry by `{x}`");
                     self.fail(&format!("{file}: {key}"), message);
                 }
+            }
+        }
+        for (key, rule) in &o.unions {
+            for r in rule.rules.iter().filter(|r| pairs.contains_key(&r.member)) {
+                let x = &pairs[&r.member];
+                let message = format!("rule member `{}` is merged into `{x}` (D18)", r.member);
+                self.fail(&format!("unions.toml: {key}"), message);
+            }
+        }
+        // a `required` override only acts on a merged type twin
+        for (x, twin) in &o.twins {
+            let ty = ir.types.iter().any(|t| t.name == *x);
+            let merged = ty && twin.merge && pairs.values().any(|v| v == x);
+            if !twin.required.is_empty() && !merged {
+                let at = format!("twins.toml: {x}.required");
+                self.fail(&at, "no effect: not a merged type twin");
             }
         }
     }
@@ -675,6 +697,11 @@ impl Cx<'_> {
         discriminator: Option<&ir::Fact<Discriminator>>,
         ir: &Ir,
     ) -> Option<Decode> {
+        let rule = self.overlay.unions.get(name);
+        if rule.is_some_and(|r| r.tag.is_some() && !r.rules.is_empty()) {
+            self.fail(name, "unions.toml: needs exactly one of `tag`, `rules`");
+            return None;
+        }
         if let Some(d) = discriminator {
             return Some(Decode::Tag {
                 field: d.value.field.clone(),
@@ -682,7 +709,6 @@ impl Cx<'_> {
             });
         }
         // an entry with neither `tag` nor `rules` decides nothing (`build` does not run `Overlay::check`)
-        let rule = self.overlay.unions.get(name);
         let Some(rule) = rule.filter(|r| r.tag.is_some() || !r.rules.is_empty()) else {
             self.fail(
                 name,
@@ -693,10 +719,6 @@ impl Cx<'_> {
         let Some(tag) = &rule.tag else {
             return Some(Decode::Rules(rule.rules.clone()));
         };
-        if !rule.rules.is_empty() {
-            self.fail(name, "unions.toml: needs exactly one of `tag`, `rules`");
-            return None;
-        }
         let mut mapping = BTreeMap::new();
         for m in members {
             let field = ir
@@ -943,6 +965,10 @@ fn upper_snake(v: &Value) -> String {
 
 /// The one value a member's tag field can hold: a constant, or a one-value set.
 fn single_value(f: &Field) -> Option<&Value> {
+    // a `Boolean` is never single-valued, not even a twin field that keeps `constant: true` on one side
+    if f.ty.value == TypeRef::Prim(Prim::Bool) {
+        return None;
+    }
     let constant = [&f.response, &f.request]
         .into_iter()
         .flatten()
