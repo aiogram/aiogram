@@ -1,1 +1,1 @@
-Added Uzbek (``uz``) translation of the documentation: index, installation, contributing and migration (2.x -> 3.x) pages.
+Added Uzbek (``uz``) translation of the documentation: index, installation, contributing, migration (2.x -> 3.x) and utils (keyboard builder, callback answer, media group builder) pages.
