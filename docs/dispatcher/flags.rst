@@ -32,6 +32,8 @@ Or just for rate-limit or something else
     @flags.rate_limit(rate=2, key="something")
     async def my_handler(message: Message)
 
+A middleware that reads this flag is shown in the :ref:`throttling example <throttling-middleware>`.
+
 Via handler registration method
 ===============================
 
