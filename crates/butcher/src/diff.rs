@@ -181,6 +181,21 @@ pub fn compare(old: &Ir, new: &Ir, error_names: &BTreeMap<String, String>) -> Ch
         },
     );
 
+    // a name that changed kind (a type that became a union) is one change, not a removal and an addition
+    let top = |c: &Change, kind: Kind| (c.change == kind).then(|| top_name(&c.path)).flatten();
+    let removed: BTreeSet<String> = out.iter().filter_map(|c| top(c, Kind::Removed)).collect();
+    let moved: BTreeSet<String> = out
+        .iter()
+        .filter_map(|c| top(c, Kind::Added))
+        .filter(|n| removed.contains(n))
+        .collect();
+    out.retain(|c| top(c, Kind::Removed).is_none_or(|n| !moved.contains(&n)));
+    for c in &mut out {
+        if top(c, Kind::Added).is_some_and(|n| moved.contains(&n)) {
+            (c.change, c.what) = (Kind::Changed, vec!["kind"]);
+        }
+    }
+
     let messages = |ir: &Ir| -> BTreeSet<(i32, String)> {
         ir.errors
             .iter()
@@ -218,6 +233,12 @@ pub fn compare(old: &Ir, new: &Ir, error_names: &BTreeMap<String, String>) -> Ch
         changes: out,
         renames,
     }
+}
+
+/// `X` of an entity path `types.X`; `None` for a deeper path.
+fn top_name(path: &str) -> Option<String> {
+    let (_, name) = path.split_once('.')?;
+    (!name.contains('.')).then(|| name.to_owned())
 }
 
 fn changed(path: String, what: Vec<&'static str>) -> Change {
@@ -442,15 +463,30 @@ impl Record {
     }
 }
 
+/// The registry's `api-ledger` records (title -> id) and the next free id of their block.
+fn ledger_block(registry: &str) -> Result<(BTreeMap<String, u32>, u32), String> {
+    let parsed: toml::Table = toml::from_str(registry).map_err(|e| format!("registry: {e}"))?;
+    let entries = parsed.get("entry").and_then(toml::Value::as_array);
+    let str_of =
+        |e: &toml::Value, key: &str| e.get(key).and_then(toml::Value::as_str).map(str::to_owned);
+    let mut known = BTreeMap::new();
+    let mut last = None;
+    for e in entries.into_iter().flatten() {
+        let id = str_of(e, "id").and_then(|id| id.strip_prefix("AG")?.parse::<u32>().ok());
+        let Some(id) = id.filter(|n| (FIRST_ID..=LAST_ID).contains(n)) else {
+            continue;
+        };
+        last = last.max(Some(id));
+        if str_of(e, "kind").as_deref() == Some("api-ledger") {
+            known.extend(str_of(e, "title").map(|title| (title, id)));
+        }
+    }
+    Ok((known, last.map_or(FIRST_ID, |n| n + 1)))
+}
+
 /// The next free id of the api-ledger block in a registry's text.
 pub fn next_id(registry: &str) -> Result<u32, String> {
-    let used = registry.lines().filter_map(|line| {
-        let id = line.strip_prefix("id = \"AG")?.strip_suffix('"')?;
-        id.parse::<u32>()
-            .ok()
-            .filter(|n| (FIRST_ID..=LAST_ID).contains(n))
-    });
-    let next = used.max().map_or(FIRST_ID, |n| n + 1);
+    let (_, next) = ledger_block(registry)?;
     if next > LAST_ID {
         return Err(format!(
             "the api-ledger block AG{FIRST_ID}-AG{LAST_ID} is full"
@@ -459,17 +495,10 @@ pub fn next_id(registry: &str) -> Result<u32, String> {
     Ok(next)
 }
 
-/// One record per entity with removed fields, then one per removed entity. A record whose title `registry` already
-/// has keeps that id (`existing`); the others get the next free ids of the api-ledger block.
+/// One record per entity with removed fields, then one per removed entity. An `api-ledger` record whose title
+/// `registry` already has keeps that id (`existing`); the others get the next free ids of the block.
 pub fn records(entries: &Ledger, registry: &str) -> Result<Vec<Record>, String> {
-    let parsed: toml::Table = toml::from_str(registry).map_err(|e| format!("registry: {e}"))?;
-    let known: BTreeMap<&str, &str> = parsed
-        .get("entry")
-        .and_then(toml::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|e| Some((e.get("title")?.as_str()?, e.get("id")?.as_str()?)))
-        .collect();
+    let (known, mut next) = ledger_block(registry)?;
     let mut groups: BTreeMap<(&str, &str), (Vec<String>, &'static str)> = BTreeMap::new();
     for e in &entries.removed_field {
         let area = match e.definition {
@@ -503,11 +532,9 @@ pub fn records(entries: &Ledger, registry: &str) -> Result<Vec<Record>, String> 
         },
         existing: false,
     }));
-    let mut next = next_id(registry)?;
     for record in &mut out {
-        let id = known.get(record.title().as_str());
-        match id.and_then(|id| id.strip_prefix("AG")?.parse::<u32>().ok()) {
-            Some(id) => (record.id, record.existing) = (id, true),
+        match known.get(&record.title()) {
+            Some(&id) => (record.id, record.existing) = (id, true),
             None if next > LAST_ID => {
                 return Err(format!(
                     "the api-ledger block AG{FIRST_ID}-AG{LAST_ID} is full"

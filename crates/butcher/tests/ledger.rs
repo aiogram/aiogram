@@ -607,13 +607,16 @@ fn ledger_diff_change_list() {
 
 #[test]
 fn ledger_registry_records() {
-    assert_eq!(diff::next_id("id = \"AG4073\"\n").unwrap(), 4800);
-    assert_eq!(
-        diff::next_id("id = \"AG4800\"\nid = \"AG4802\"\n").unwrap(),
-        4803
+    let entry = |id: &str| format!("[[entry]]\nid = \"{id}\"\n");
+    assert_eq!(diff::next_id(&entry("AG4073")).unwrap(), 4800);
+    // ids are read from the parsed entries, whatever their spacing
+    let two = format!(
+        "{}[[entry]]\nid=\"AG4802\"\n[[entry]]\nid = 4900\n",
+        entry("AG4800")
     );
+    assert_eq!(diff::next_id(&two).unwrap(), 4803);
     assert!(
-        diff::next_id("id = \"AG4999\"\n")
+        diff::next_id(&entry("AG4999"))
             .unwrap_err()
             .contains("is full")
     );
@@ -659,7 +662,10 @@ fn ledger_registry_records() {
             .starts_with("registry: ")
     );
     // a title the registry has keeps its id; the rest continue after the highest api-ledger id
-    let known = "[[entry]]\nid = \"AG4810\"\ntitle = \"Bot API getMe removed in 10.5\"\n";
+    // a hand-written entry with the same title is not the record
+    let known = "[[entry]]\nid = \"AG4810\"\nkind = \"api-ledger\"\ntitle = \"Bot API getMe removed in 10.5\"\n\
+                 [[entry]]\nid = \"AG4705\"\nkind = \"removal-4.0\"\ntitle = \"Bot API ChatPermissions removed in 10.5\"\n\
+                 [[entry]]\nid = \"AG4805\"\nkind = \"api-ledger\"\n";
     let again = diff::records(&fresh, known).unwrap();
     let ids: Vec<(u32, bool)> = again.iter().map(|r| (r.id, r.existing)).collect();
     assert_eq!(
@@ -721,17 +727,17 @@ fn ledger_diff_command_edges() {
             .is_empty()
     );
 
-    // nothing removed: nothing written to the ledger or the registry
-    let Setup { args, .. } = setup("same", &fixture());
-    let registry = read(&args.registry);
+    // nothing removed: the registry is not even read, nothing is written to the ledger
+    let Setup { mut args, .. } = setup("same", &fixture());
+    args.registry = args.out.join("missing.toml");
     run(Command::Diff(args.clone())).unwrap();
     assert_eq!(read(&args.ledger), HEADER);
-    assert_eq!(read(&args.registry), registry);
+    assert!(!args.registry.exists());
     assert_eq!(read(&args.out.join("CHANGES.misc.rst")), "");
 
     // a full api-ledger block
     let Setup { args, .. } = setup("full", &bumped(fixture()));
-    std::fs::write(&args.registry, "id = \"AG4999\"\n").unwrap();
+    std::fs::write(&args.registry, "[[entry]]\nid = \"AG4999\"\n").unwrap();
     let message = run(Command::Diff(args)).unwrap_err();
     assert!(message.contains("is full"), "{message}");
 }
@@ -875,4 +881,22 @@ fn ledger_diff_kind_change_is_not_a_removal() {
         ..fixture().methods[2].clone()
     });
     assert!(diff::removals(&old, &new, date(2027, 1, 15)).is_empty());
+    // and the change list says so in one change each
+    let changes = diff::compare(&old, &new, &Default::default());
+    let kinds: Vec<String> = changes
+        .changes
+        .iter()
+        .filter(|c| c.what == ["kind"])
+        .map(|c| format!("{:?} {}", c.change, c.path))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "Changed types.MessageOrigin",
+            "Changed methods.DiceValue",
+            "Changed enums.getMe",
+            "Changed unions.ChatPermissions",
+        ]
+    );
+    assert!(!changes.changes.iter().any(|c| c.change == Kind::Removed));
 }

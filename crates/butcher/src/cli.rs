@@ -299,7 +299,9 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
         };
         diff::extend(&mut ledger, diff::removals(&previous, &ir, epoch));
     }
-    ledger_errors(&args.ledger, ledger.check(&ir))?;
+    // a rebuild of the new version no longer sees the previous snapshot: `diff` writes the entries first
+    let hint = " (an entry whose owner this release dropped: run `butcher diff` before rebuilding)";
+    ledger_errors(&args.ledger, ledger.check(&ir), hint)?;
     let mut emitted = ir.clone();
     ledger::apply(&mut emitted, &ledger).map_err(Error::Build)?;
     let dangling = merge::dangling(&emitted);
@@ -359,12 +361,12 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
     Ok(())
 }
 
-fn ledger_errors(path: &Path, errors: Vec<String>) -> Result<(), Error> {
+fn ledger_errors(path: &Path, errors: Vec<String>, hint: &str) -> Result<(), Error> {
     if errors.is_empty() {
         return Ok(());
     }
     Err(Error::Build(format!(
-        "{}:\n{}",
+        "{}:{hint}\n{}",
         path.display(),
         errors.join("\n")
     )))
@@ -398,15 +400,19 @@ fn run_diff(args: &DiffArgs) -> Result<(), Error> {
     let returned = diff::returned(&ledger, &new);
     // records are matched by title, so a re-run (or one after a failed write) appends only what is missing; the
     // registry goes first, the ledger entries then mark the removals as handled
-    let mut registry = crate::read(&args.registry)?;
-    let records = diff::records(&entries, &registry).map_err(Error::Build)?;
-    let appended: Vec<&diff::Record> = records.iter().filter(|r| !r.existing).collect();
-    if !appended.is_empty() {
-        for record in &appended {
+    let mut records = Vec::new();
+    if !entries.is_empty() {
+        let mut registry = crate::read(&args.registry)?;
+        records = diff::records(&entries, &registry).map_err(Error::Build)?;
+        let appended = records.iter().filter(|r| !r.existing);
+        for record in appended.clone() {
+            println!("registry: AG{} {}", record.id, record.title());
             registry.push('\n');
             registry.push_str(&record.to_toml());
         }
-        crate::write(&args.registry, &registry)?;
+        if appended.count() > 0 {
+            crate::write(&args.registry, &registry)?;
+        }
     }
     if !fresh.is_empty() {
         ledger.write(&args.ledger)?;
@@ -431,9 +437,6 @@ fn run_diff(args: &DiffArgs) -> Result<(), Error> {
         crate::write(&args.out.join(name), &text)?;
     }
     print_changes(&changes);
-    for record in &appended {
-        println!("registry: AG{} {}", record.id, record.title());
-    }
     for label in &returned {
         eprintln!("ledger: `{label}` is back upstream; delete its entry by hand (R28)");
     }
@@ -453,7 +456,7 @@ fn run_check(args: &CheckArgs) -> Result<(), Error> {
     let dir = current_snapshot(&args.snapshots)?
         .ok_or_else(|| Error::Build(format!("no snapshot under {}", args.snapshots.display())))?;
     let ir = Ir::load(&dir.join("ir.json"))?;
-    ledger_errors(&args.ledger, ledger.check(&ir))?;
+    ledger_errors(&args.ledger, ledger.check(&ir), "")?;
     let today = args.today.unwrap_or_else(fetch::today);
     let due = ledger
         .due(&ir.header.api_version, today)
