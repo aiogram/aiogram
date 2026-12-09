@@ -135,6 +135,8 @@ def main(argv: list[str] | None = None) -> None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
         sys.stdout.writelines(f"{t['outcome']:8} {t['test']}\n" for t in doc["tests"])
+        if any(t["outcome"] != "passed" for t in doc["tests"]):
+            raise SystemExit(1)
         return
     if args.command == "selfcheck":
         if not selfcheck(sys.stdout):

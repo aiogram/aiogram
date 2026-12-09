@@ -415,6 +415,15 @@ def _cpu() -> dict[str, Any]:
     }
 
 
+def boot_session() -> str | None:
+    """A hash of this boot of the machine: B-13 pairs a runner VM's run with its own baseline."""
+    if sys.platform == "darwin":
+        raw = _cmd("sysctl", "-n", "kern.bootsessionuuid")
+    else:
+        raw = _read("/proc/sys/kernel/random/boot_id")
+    return hashlib.sha256(raw.encode()).hexdigest()[:16] if raw else None
+
+
 def _version(module: str) -> str | None:
     try:
         mod = __import__(module)
@@ -443,6 +452,7 @@ def process_env(loop_name: str, corpus: Corpus) -> dict[str, Any]:
             "machine": platform.machine(),
         },
         "cpu": _cpu(),
+        "boot": boot_session(),
         "loop": {
             "name": loop_name,
             "uvloop": _version("uvloop") if loop_name == "uvloop" else None,

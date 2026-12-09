@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -84,6 +85,7 @@ def frozen(key, base=100.0, only=None, name=None):
     return {
         "kind": "run",
         "created": "2026-12-01T00:00:00+00:00",
+        "settings": asdict(Settings()),
         "env": env(key),
         "results": rows,
         "_file": name or f"b-gate-baseline-{plat}-{interp}.json",
@@ -238,10 +240,17 @@ def test_native_missing_fails_and_fixes_no_go_with_incomplete_data():
     )
     head.clear()
     head.update(row("parse.update.text.small", 0, "head", status="missing"))
+    # what `measure` writes next to it: the 3.x side ran alone, so it is unpaired, unmeasured
+    base = _set(docs["compare"][0], "parse.update.text.small", "base")
+    base.clear()
+    base.update(row("parse.update.text.small", 0, "base", status="unpaired"))
     items, all_items = items_of(docs)
     assert items[("parse.update.text.small", "speedup")].status == "fail"
     assert judge.verdict(all_items) == "NO-GO"
     assert any(i.status == "incomplete" for i in all_items)
+    base["status"] = "missing"  # neither side ran: nothing to judge
+    items, _ = items_of(docs)
+    assert "3.x side missing" in items[("parse.update.text.small", "speedup")].attempts[0][1]
 
 
 def test_drift_attempts_first_valid_is_final():
@@ -369,13 +378,13 @@ def test_frozen_files_merge_and_reject_duplicates():
     supplement = frozen(
         key, only={"dispatch.routing.52-handlers"}, name="b-gate-baseline-x-dispatch.json"
     )
-    index = judge.frozen_index([main, supplement])
+    index = judge.frozen_index([main, supplement], SPEC)
     assert set(index[key]) == {
         "parse.update.realistic",
         *labels(WORKLOADS["dispatch.routing.52-handlers"]),
     }
     with pytest.raises(ValueError, match="in two frozen files"):
-        judge.frozen_index([main, copy.deepcopy(main)])
+        judge.frozen_index([main, copy.deepcopy(main)], SPEC)
     bad = {**SPEC, "toolchain": {**SPEC["toolchain"], "pyo3": "~=0.30"}}
     with pytest.raises(ValueError, match="only '>=' is read"):
         judge.doc_problems(compare(key), bad)
@@ -431,7 +440,9 @@ def test_run_semantic_collects_outcomes(monkeypatch, tmp_path):
 
     monkeypatch.setattr(real_pytest, "main", fake_main)
     out = tmp_path / "semantic.json"
-    cli.main(["semantic", "--out", str(out)])
+    with pytest.raises(SystemExit) as exit_info:  # not every id passed: the CI leg fails
+        cli.main(["semantic", "--out", str(out)])
+    assert exit_info.value.code == 1
     doc = json.loads(out.read_text())
     assert [t["outcome"] for t in doc["tests"]] == [
         "passed",
@@ -536,7 +547,10 @@ def test_edge_rows():
     docs = complete_docs()
     _set(docs["compare"][0], "remount.flat[input=update.text.small]", "head", median=0)
     items, _ = items_of(docs)
-    assert "no native median" in items[("remount.flat", "native-flat")].attempts[0][1]
+    assert (
+        "native side ok without a positive median"
+        in items[("remount.flat", "native-flat")].attempts[0][1]
+    )
     docs["compare"][0]["results"] = [
         r
         for r in docs["compare"][0]["results"]
@@ -598,3 +612,111 @@ def test_cost_helper_edit_toggles_a_real_body_edit(tmp_path):
     ]:
         (deps / name).write_bytes(b"x" * size)
     assert cost.unit_sizes(tmp_path) == [7, 3]
+
+
+def test_attempt_cap_and_problems_found_before_a_row_is_final():
+    key = ("macos-arm64", "cp313")
+    only = {"memory.sustained-gc"}
+    docs = complete_docs()
+    rest = docs["compare"][0]
+    rest["results"] = [r for r in rest["results"] if r["label"] != "memory.sustained-gc"]
+    # no growth figure: an invalid attempt, so the next run can become final
+    first = compare(key, "2026-12-10T01:00:00+00:00", only=only)
+    _set(first, "memory.sustained-gc", "head")["sustained"]["growth"] = None
+    second = compare(key, "2026-12-10T02:00:00+00:00", only=only)
+    docs["compare"] = [rest, first, second]
+    items, _ = items_of(docs)
+    item = items[("memory.sustained-gc", "growth")]
+    assert item.status == "pass" and item.source == second["_file"]
+    assert "no native growth figure" in item.attempts[0][1]
+    # three invalid attempts stop the cell: a fourth, valid one is never judged
+    bad = [compare(key, f"2026-12-10T0{h}:00:00+00:00", base=80.0, only=only) for h in (1, 2, 3)]
+    good = compare(key, "2026-12-10T04:00:00+00:00", only=only)
+    docs["compare"] = [rest, *bad, good]
+    items, _ = items_of(docs)
+    item = items[("memory.sustained-gc", "growth")]
+    assert item.status == "invalid" and item.reason.endswith("stop, 3 reached")
+    assert item.attempts[-1] == (good["_file"], "ignored: 3 invalid attempts reached")
+
+
+def test_frozen_rows_pair_by_machine_session():
+    key = ("linux-x86_64", "cp313")
+    docs = complete_docs()
+    first_vm = docs["frozen"][2]
+    assert key_of_semantic({"env": first_vm["env"]}) == key
+    first_vm["env"]["boot"] = "vm-a"
+    second_vm = frozen(key, base=200.0, name="b-gate-baseline-linux-x86_64-cp313-b.json")
+    second_vm["env"]["boot"] = "vm-b"
+    docs["frozen"].append(second_vm)
+    on_b = docs["compare"][2]
+    for side in ("base", "head"):
+        on_b["env"][side]["boot"] = "vm-b"
+    for r in on_b["results"]:  # measured on VM b: twice VM a's 3.x numbers
+        if r.get("median"):
+            r["median"] *= 2
+            r["samples"] = [r["median"]] * 7
+    items, _ = items_of(docs, key)
+    assert items[("parse.update.realistic", "speedup")].status == "pass"
+    for side in ("base", "head"):
+        on_b["env"][side]["boot"] = "vm-c"  # neither VM's baseline: no pairing
+    items, _ = items_of(docs, key)
+    why = items[("parse.update.realistic", "speedup")].attempts[0][1]
+    assert "several frozen rows, none of this machine session" in why
+    # one session holding a label twice, or a second file without a session, is an error
+    twin = copy.deepcopy(second_vm)
+    twin["_file"] = "twin.json"
+    with pytest.raises(ValueError, match="in two frozen files"):
+        judge.frozen_index([second_vm, twin], SPEC)
+    plain = copy.deepcopy(second_vm)
+    plain["env"].pop("boot")
+    with pytest.raises(ValueError, match="in two frozen files"):
+        judge.frozen_index([second_vm, plain], SPEC)
+
+
+@pytest.mark.parametrize(
+    ("edit", "problem"),
+    [
+        (lambda d: d["env"]["git"].update(commit="0" * 40), "not the 3.x tag"),
+        (lambda d: d["settings"].update(warmup=2), "not the gate protocol (warmup)"),
+        (lambda d: d["env"]["loop"].update(name="asyncio"), "gate.toml wants uvloop"),
+    ],
+)
+def test_frozen_files_must_be_gate_baselines(edit, problem):
+    doc = frozen(("linux-x86_64", "cp313"))
+    edit(doc)
+    with pytest.raises(ValueError, match=re.escape(problem)):
+        judge.frozen_index([doc], SPEC)
+
+
+def test_every_gated_document_measures_the_same_code():
+    docs = complete_docs()  # the first gated document (macOS cp313) measured commit f...
+    docs["compare"][1]["env"]["head"]["git"]["commit"] = "e" * 40  # macOS cp314: other code
+    docs["semantic"][0]["env"]["git"]["commit"] = "e" * 40
+    trees = {"f" * 40: "tree-1", "e" * 40: "tree-2"}
+    items = judge.judge(SPEC, docs, trees.__getitem__)
+    other = [i for i in items if (i.platform, i.interpreter) == ("macos-arm64", "cp314")]
+    assert {i.status for i in other if i.rule != "no-slower median"} == {"invalid"}
+    assert "measures other code than ffffffffff" in other[0].attempts[0][1]
+    sem = [i for i in items if i.rule == "semantic" and i.status != "pass"]
+    assert len(sem) == len(SPEC["semantic"])
+    assert all("measures other code" in i.attempts[0][1] for i in sem)
+    assert judge.verdict(items) == "INCOMPLETE"
+    trees["e" * 40] = "tree-1"  # a later commit that changed nothing measured
+    assert judge.verdict(judge.judge(SPEC, docs, trees.__getitem__)) == "GO"
+    sources = judge.git_sources(ROOT)
+    assert sources("HEAD") and sources("0" * 40) == ""
+
+
+def test_semantic_attempt_that_did_not_run_is_invalid():
+    docs = complete_docs()
+    first = docs["semantic"][0]
+    first["tests"][0]["outcome"] = "skipped"
+    again = copy.deepcopy(first)
+    again["tests"][0]["outcome"] = "passed"
+    again["created"], again["_file"] = "2026-12-11T00:00:00+00:00", "again.json"
+    docs["semantic"].append(again)
+    items = judge.judge(SPEC, docs)
+    item = next(
+        i for i in items if i.workload == SPEC["semantic"][0]["id"] and i.source == "again.json"
+    )
+    assert item.status == "pass" and item.attempts[0][1] == "invalid: test skipped"

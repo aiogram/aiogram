@@ -16,8 +16,9 @@ Rules (gate.toml, ``b_gate/README.md`` rules 8 and 13, the B-13 plan):
   this checkout (clean, ``aiogram4``, a release ``_core`` with ``alloc-stats`` and the gate.toml
   pyo3) as head, the gate protocol (samples, warm-up, GC off, round-trips), the platform's loop.
   Its 3.x side: status ``ok``, its median within ``[protocol.drift]`` of the frozen row of the same
-  label, measured on the frozen file's CPU model and loop. A native-only row (``remount.flat``) is
-  valid when every checked row of its document is.
+  label (the frozen row of the run's machine session when there are several), measured on the
+  frozen file's CPU model and loop. A native-only row (``remount.flat``) is valid when every
+  checked row of its document is. Every gated document measures the same code (``SOURCES``).
 - Attempts: documents are read in ``created`` order and the first valid attempt of a cell is
   final; later ones are listed as ignored. ``MAX_ATTEMPTS`` invalid attempts stop the cell.
 - Pass: ``speedup`` base / head >= min, ``slowdown`` head / base <= max, ``no-slower`` every cell's
@@ -35,6 +36,7 @@ import os
 import statistics
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -58,6 +60,26 @@ BEGIN, END = "<!-- judge:begin -->", "<!-- judge:end -->"
 MAX_ATTEMPTS = 3
 PROTOCOL = ("repeats", "warmup", "min_sample_s", "round_trips")  # Settings defaults = gate run
 NATIVE_ONLY = {"native-flat"}
+# what a gated document measures: every one must measure the same trees as the first
+SOURCES = (
+    "aiogram",
+    "crates/aiogram-core",
+    "Cargo.toml",
+    "Cargo.lock",
+    "pyproject.toml",
+    "uv.lock",
+    "rust-toolchain.toml",
+    "benchmarks/adapters",
+    "benchmarks/b_gate/dispatch",
+    "benchmarks/b_gate/gate.toml",
+    "benchmarks/cases",
+    "benchmarks/corpus",
+    "benchmarks/harness.py",
+    "benchmarks/memory.py",
+    "benchmarks/runner.py",
+    "benchmarks/worker.py",
+    "tests/test_core",
+)
 
 
 @dataclass
@@ -112,21 +134,66 @@ def classify(paths: list[Path]) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+def frozen_problems(doc: dict[str, Any], spec: dict[str, Any]) -> list[str]:
+    """A frozen baseline must be the tag, under the gate protocol, on the platform's loop."""
+    env, problems = doc["env"], []
+    if env["git"]["commit"] != spec["baseline"]["commit"] or env.get("adapter") != "aiogram3":
+        problems.append("not the 3.x tag")
+    problems += _protocol_problems(doc["settings"], spec)
+    loop = spec["platforms"]["loop"].get(platform_key(env), "auto")
+    if loop != "auto" and env["loop"]["name"] != loop:
+        problems.append(f"loop {env['loop']['name']}, gate.toml wants {loop}")
+    return problems
+
+
+Frozen = dict[str, list[tuple[dict[str, Any], dict[str, Any]]]]
+
+
 def frozen_index(
-    frozen: list[dict[str, Any]],
-) -> dict[tuple[str, str], dict[str, tuple[dict[str, Any], dict[str, Any]]]]:
-    """Usable frozen rows (``ok``, median > 0) per platform x interpreter and label."""
-    index: dict[tuple[str, str], dict[str, tuple[dict[str, Any], dict[str, Any]]]] = {}
+    frozen: list[dict[str, Any]], spec: dict[str, Any]
+) -> dict[tuple[str, str], Frozen]:
+    """Usable frozen rows (``ok``, median > 0) per platform x interpreter and label.
+
+    A label may have one row per machine session (a runner VM's own baseline); two rows of one
+    session, or of unknown sessions, are an error, as is a frozen file that is not a gate baseline.
+    """
+    index: dict[tuple[str, str], Frozen] = {}
     for doc in frozen:
+        problems = frozen_problems(doc, spec)
+        if problems:
+            msg = f"{doc['_file']}: not a frozen gate baseline ({'; '.join(problems)})"
+            raise ValueError(msg)
         rows = index.setdefault(key_of(doc["env"]), {})
         for row in doc["results"]:
             if row.get("status") != "ok" or not row.get("median", 0) > 0:
                 continue
-            if row["label"] in rows:
-                msg = f"{row['label']}: in two frozen files ({rows[row['label']][1]['_file']}, "
+            same = rows.setdefault(row["label"], [])
+            twin = next(
+                (d for _, d in same if d["env"].get("boot") == doc["env"].get("boot")), None
+            )
+            if twin is not None or (same and doc["env"].get("boot") is None):
+                msg = f"{row['label']}: in two frozen files ({(twin or same[0][1])['_file']}, "
                 raise ValueError(msg + f"{doc['_file']})")
-            rows[row["label"]] = (row, doc)
+            same.append((row, doc))
     return index
+
+
+def pick_frozen(
+    candidates: list[tuple[dict[str, Any], dict[str, Any]]], env: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """The frozen row of the run's machine session, else the only one there is."""
+    same = [c for c in candidates if env.get("boot") and c[1]["env"].get("boot") == env["boot"]]
+    if same:
+        return same[0]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _protocol_problems(settings: dict[str, Any], spec: dict[str, Any]) -> list[str]:
+    defaults = Settings()
+    protocol = [name for name in PROTOCOL if settings.get(name) != getattr(defaults, name)]
+    if protocol or settings.get("gc") or settings.get("repeats") != spec["protocol"]["samples"]:
+        return [f"not the gate protocol ({', '.join(protocol) or 'gc / samples'})"]
+    return []
 
 
 def doc_problems(doc: dict[str, Any], spec: dict[str, Any]) -> list[str]:
@@ -152,52 +219,79 @@ def doc_problems(doc: dict[str, Any], spec: dict[str, Any]) -> list[str]:
         problems.append("_core without alloc-stats")
     if key_of(base) != key_of(head):
         problems.append("base and head on different interpreters")
-    settings, defaults = doc["settings"], Settings()
-    protocol = [name for name in PROTOCOL if settings.get(name) != getattr(defaults, name)]
-    if protocol or settings.get("gc") or settings.get("repeats") != spec["protocol"]["samples"]:
-        problems.append(f"not the gate protocol ({', '.join(protocol) or 'gc / samples'})")
+    problems += _protocol_problems(doc["settings"], spec)
     loop = spec["platforms"]["loop"].get(platform_key(base), "auto")
     if loop != "auto" and base["loop"]["name"] != loop:
         problems.append(f"loop {base['loop']['name']}, gate.toml wants {loop}")
     return problems
 
 
-def row_problems(
+def row_problems(  # noqa: C901, PLR0912, PLR0913
     base: dict[str, Any] | None,
     head: dict[str, Any] | None,
-    frozen: tuple[dict[str, Any], dict[str, Any]] | None,
+    candidates: list[tuple[dict[str, Any], dict[str, Any]]],
     doc: dict[str, Any],
     workload: dict[str, Any],
     max_deviation: float,
 ) -> list[str]:
-    """What makes one gated row invalid (3.x side and protocol only; never the ratio)."""
-    problems = []
-    for row in (base, head):
-        gate = (row or {}).get("gate") or {}
-        if row and (
-            gate.get("threshold") != workload["threshold"]
-            or gate.get("inputs") != workload["inputs"]
-        ):
-            problems.append(f"{row.get('side')}: gate fields differ from gate.toml")
+    """What makes one gated row invalid; decided without reading its ratio.
+
+    The 3.x side: status ``ok``, the gate's sample count, within ``max_deviation`` of the frozen
+    row on the same CPU model and loop. The native side: a positive median from the gate's sample
+    count, and what its rule reads (the sustained growth figure, the bootstrap CI). A native side
+    that reports ``missing`` measured nothing, so the 3.x side next to it is ``unpaired``: the row
+    is judged (a fail) on its document alone.
+    """
+    problems = [
+        f"{row.get('side')}: gate fields differ from gate.toml"
+        for row in (base, head)
+        if row
+        and (
+            (row.get("gate") or {}).get("threshold") != workload["threshold"]
+            or (row.get("gate") or {}).get("inputs") != workload["inputs"]
+        )
+    ]
+    if head is None:
+        return [*problems, "native side absent"]
+    if head["status"] == "missing":
+        if base is None or base.get("status") not in {"ok", "unpaired"}:
+            problems.append(f"3.x side {base.get('status') if base else 'absent'}")
+        return problems
     if base is None or base.get("status") != "ok" or not base.get("median", 0) > 0:
         return [*problems, f"3.x side {base.get('status') if base else 'absent'}"]
-    if len(base["samples"]) != doc["settings"]["repeats"]:
+    repeats = doc["settings"]["repeats"]
+    if len(base["samples"]) != repeats:
         problems.append("3.x side sample count")
-    if (
-        "duration_s" in workload
-        and (base.get("sustained") or {}).get("duration_s") != workload["duration_s"]
-    ):
+    duration = workload.get("duration_s")
+    if duration is not None and (base.get("sustained") or {}).get("duration_s") != duration:
         problems.append("3.x sustained duration")
+    frozen = pick_frozen(candidates, doc["env"]["base"])
     if frozen is None:
-        return [*problems, "no frozen row"]
-    want, frozen_doc = frozen
-    deviation = base["median"] / want["median"] - 1
-    if abs(deviation) > max_deviation:
-        problems.append(f"drift {deviation:+.1%}")
-    if frozen_doc["env"]["cpu"]["model"] != doc["env"]["base"]["cpu"]["model"]:
-        problems.append("CPU model differs from the frozen baseline")
-    if frozen_doc["env"]["loop"]["name"] != doc["env"]["base"]["loop"]["name"]:
-        problems.append("loop differs from the frozen baseline")
+        problems.append(
+            "several frozen rows, none of this machine session" if candidates else "no frozen row"
+        )
+    else:
+        want, frozen_doc = frozen
+        deviation = base["median"] / want["median"] - 1
+        if abs(deviation) > max_deviation:
+            problems.append(f"drift {deviation:+.1%}")
+        if frozen_doc["env"]["cpu"]["model"] != doc["env"]["base"]["cpu"]["model"]:
+            problems.append("CPU model differs from the frozen baseline")
+        if frozen_doc["env"]["loop"]["name"] != doc["env"]["base"]["loop"]["name"]:
+            problems.append("loop differs from the frozen baseline")
+    if head["status"] != "ok" or not head.get("median", 0) > 0:
+        return [*problems, f"native side {head['status']} without a positive median"]
+    if len(head["samples"]) != repeats:
+        problems.append("native side sample count")
+    sustained = head.get("sustained") or {}
+    if duration is not None and (
+        sustained.get("growth") is None or sustained.get("duration_s") != duration
+    ):
+        problems.append("no native growth figure for the gated window")
+    if workload["threshold"].get("ratio") == "no-slower":
+        stats = next((c for c in doc.get("comparison", []) if c["label"] == base["label"]), None)
+        if stats is None or not stats.get("ci95"):
+            problems.append("no bootstrap CI")
     return problems
 
 
@@ -209,73 +303,87 @@ def _rows(doc: dict[str, Any], label: str) -> tuple[dict[str, Any] | None, dict[
     return sides.get("base"), sides.get("head")
 
 
-def _head_problem(head: dict[str, Any] | None, doc: dict[str, Any]) -> str | None:
-    """A native side that ran but has no usable number (``missing`` is a fail, not this)."""
-    if head is None:
-        return "native side absent"
-    if head["status"] == "missing":
-        return None
-    if head["status"] != "ok" or not head.get("median", 0) > 0:
-        return f"native side {head['status']} without a positive median"
-    if len(head["samples"]) != doc["settings"]["repeats"]:
-        return "native side sample count"
-    return None
+Attempts = list[tuple[str, str]]
 
 
-class Cell:
-    """The attempts of one label on one platform x interpreter; the first valid one is final."""
-
-    def __init__(self) -> None:
-        self.attempts: list[tuple[str, str]] = []
-        self.final: tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None] | None = (
-            None
-        )
-
-
-def select(
+def first_valid(
     docs: list[dict[str, Any]],
-    labels: list[str],
-    problems_of: Any,
-) -> dict[str, Cell]:
-    cells = {label: Cell() for label in labels}
+    present: Callable[[dict[str, Any]], bool],
+    problems_of: Callable[[dict[str, Any]], list[str]],
+) -> tuple[dict[str, Any] | None, Attempts]:
+    """The first document (``created`` order) without problems; MAX_ATTEMPTS invalid ones stop."""
+    final, attempts, invalid = None, [], 0
     for doc in docs:
-        for label, cell in cells.items():
-            base, head = _rows(doc, label)
-            if base is None and head is None:
-                continue
-            if cell.final is not None:
-                cell.attempts.append((doc["_file"], "ignored: after a valid attempt"))
-                continue
-            problems = problems_of(doc, label, base, head)
-            if problems:
-                cell.attempts.append((doc["_file"], "invalid: " + "; ".join(problems)))
-            else:
-                cell.final = (doc, base, head)
-    return cells
+        if not present(doc):
+            continue
+        if final is not None or invalid >= MAX_ATTEMPTS:
+            why = "after a valid attempt" if final else f"{MAX_ATTEMPTS} invalid attempts reached"
+            attempts.append((doc["_file"], f"ignored: {why}"))
+            continue
+        problems = problems_of(doc)
+        if problems:
+            invalid += 1
+            attempts.append((doc["_file"], "invalid: " + "; ".join(problems)))
+        else:
+            final = doc
+    return final, attempts
 
 
-def judge(spec: dict[str, Any], docs: dict[str, list[dict[str, Any]]]) -> list[Item]:
-    """Every gated item on every gated platform x interpreter, and the semantic ids."""
-    frozen = frozen_index(docs["frozen"])
+def _unjudged(item: Item) -> Item:
+    """No valid attempt: incomplete (nothing measured) or invalid (re-run, up to MAX_ATTEMPTS)."""
+    invalid = sum(1 for _, why in item.attempts if why.startswith("invalid"))
+    item.status = "invalid" if invalid else "incomplete"
+    item.reason = f"{invalid} invalid attempt(s)" if invalid else "not measured"
+    if invalid >= MAX_ATTEMPTS:
+        item.reason += f": stop, {MAX_ATTEMPTS} reached"
+    return item
+
+
+def judge(
+    spec: dict[str, Any],
+    docs: dict[str, list[dict[str, Any]]],
+    sources: Callable[[str], Any] | None = None,
+) -> list[Item]:
+    """Every gated item on every gated platform x interpreter, and the semantic ids.
+
+    ``sources(commit)`` names the measured code of a head commit: every gated document must
+    measure the same code as the first one (``created`` order), so no cell comes from other code.
+    """
+    frozen = frozen_index(docs["frozen"], spec)
     max_dev = spec["protocol"]["drift"]["max_deviation"]
+    gated = {(p, i) for p in spec["platforms"]["gated"] for i in spec["interpreters"]["gated"]}
+    compares = [d for d in docs["compare"] if key_of(d["env"]["base"]) in gated]
+    commits = [d["env"]["head"]["git"]["commit"] for d in compares]
+    commits += [d["env"]["git"]["commit"] for d in docs["semantic"]]
+    reference = sources(commits[0]) if sources and commits else None
+
+    def other_code(commit: str) -> list[str]:
+        if sources is None or sources(commit) == reference:
+            return []
+        return [f"measures other code than {commits[0][:10]}"]
+
+    def problems(doc: dict[str, Any]) -> list[str]:
+        return doc_problems(doc, spec) + other_code(doc["env"]["head"]["git"]["commit"])
+
     items: list[Item] = []
-    for platform in spec["platforms"]["gated"]:
-        for interp in spec["interpreters"]["gated"]:
-            key = (platform, interp)
-            mine = [d for d in docs["compare"] if key_of(d["env"]["base"]) == key]
-            checked = _checked_documents(spec, mine, frozen.get(key, {}), max_dev)
-            for workload in spec["workload"]:
-                if "threshold" in workload:
-                    items += _workload_items(
-                        spec, key, workload, mine, frozen.get(key, {}), checked, max_dev
-                    )
-    return items + _semantic_items(spec, docs["semantic"])
+    for key in sorted(gated, key=lambda k: (spec["platforms"]["gated"].index(k[0]), k[1])):
+        mine = [d for d in compares if key_of(d["env"]["base"]) == key]
+        rows = frozen.get(key, {})
+        for workload in spec["workload"]:
+            if "threshold" not in workload:
+                continue
+            if workload["threshold"].get("ratio") in NATIVE_ONLY:
+                checked = _checked_documents(spec, mine, rows, max_dev)
+                items.append(_native_flat(key, workload, mine, checked, problems))
+                continue
+            items += _workload_items(key, workload, mine, rows, max_dev, problems)
+    return items + _semantic_items(spec, docs["semantic"], other_code)
 
 
 def _checked_documents(
     spec: dict[str, Any],
     docs: list[dict[str, Any]],
-    frozen: dict[str, Any],
+    frozen: Frozen,
     max_dev: float,
 ) -> set[str]:
     """Documents with at least one drift-checked gated row, all valid (``remount.flat``)."""
@@ -288,13 +396,9 @@ def _checked_documents(
             for label in _labels(workload["id"])
         ]
         rows = [row for row in rows if row[2] is not None]
-        if (
-            rows
-            and not doc_problems(doc, spec)
-            and not any(
-                row_problems(base, head, frozen.get(label), doc, workload, max_dev)
-                for workload, label, base, head in rows
-            )
+        if rows and not any(
+            row_problems(base, head, frozen.get(label, []), doc, workload, max_dev)
+            for workload, label, base, head in rows
         ):
             ok.add(doc["_file"])
     return ok
@@ -305,29 +409,28 @@ def _labels(workload_id: str) -> list[str]:
 
 
 def _workload_items(  # noqa: PLR0913
-    spec: dict[str, Any],
     key: tuple[str, str],
     workload: dict[str, Any],
     docs: list[dict[str, Any]],
-    frozen: dict[str, Any],
-    checked: set[str],
+    frozen: Frozen,
     max_dev: float,
+    doc_problems_of: Callable[[dict[str, Any]], list[str]],
 ) -> list[Item]:
-    threshold, wid = workload["threshold"], workload["id"]
-    rule = threshold.get("ratio", "growth")
-    labels = _labels(wid)
-    if rule in NATIVE_ONLY:
-        return [_native_flat(key, workload, docs, labels, checked, spec)]
+    rule = workload["threshold"].get("ratio", "growth")
+    items = []
+    for label in _labels(workload["id"]):
 
-    def problems_of(doc: dict[str, Any], label: str, base: Any, head: Any) -> list[str]:
-        problems = doc_problems(doc, spec) + row_problems(
-            base, head, frozen.get(label), doc, workload, max_dev
+        def problems_of(doc: dict[str, Any], label: str = label) -> list[str]:
+            base, head = _rows(doc, label)
+            row = row_problems(base, head, frozen.get(label, []), doc, workload, max_dev)
+            return doc_problems_of(doc) + row
+
+        final, attempts = first_valid(
+            docs, lambda d, label=label: _rows(d, label) != (None, None), problems_of
         )
-        head_problem = _head_problem(head, doc)
-        return problems + ([head_problem] if head_problem else [])
-
-    cells = select(docs, labels, problems_of)
-    items = [_row_item(key, workload, label, cells[label], docs) for label in labels]
+        item = _item(key, workload, label, "no-slower cell" if rule == "no-slower" else rule)
+        item.attempts = attempts
+        items.append(_row_item(item, workload, final) if final else _unjudged(item))
     if rule == "no-slower":
         items.append(_no_slower_median(key, workload, items))
     return items
@@ -337,50 +440,28 @@ def _item(key: tuple[str, str], workload: dict[str, Any], label: str, rule: str)
     return Item(key[0], key[1], workload["id"], label, rule, "incomplete")
 
 
-def _row_item(  # noqa: C901, PLR0912
-    key: tuple[str, str],
-    workload: dict[str, Any],
-    label: str,
-    cell: Cell,
-    docs: list[dict[str, Any]],
-) -> Item:
+def _row_item(item: Item, workload: dict[str, Any], doc: dict[str, Any]) -> Item:
+    """Judge a valid row: its threshold, from gate.toml only."""
     threshold = workload["threshold"]
-    rule = threshold.get("ratio", "growth")
-    item = _item(key, workload, label, "no-slower cell" if rule == "no-slower" else rule)
-    item.attempts = cell.attempts
-    invalid = sum(1 for _, why in cell.attempts if why.startswith("invalid"))
-    if cell.final is None:
-        item.status = "invalid" if invalid else "incomplete"
-        item.reason = "not measured" if not invalid else f"{invalid} invalid attempt(s)"
-        if invalid >= MAX_ATTEMPTS:
-            item.reason += f": stop, {MAX_ATTEMPTS} reached"
-        return item
-    doc, base, head = cell.final
+    base, head = _rows(doc, item.label)
     item.source, item.base, item.head = doc["_file"], base, head
     assert head is not None and base is not None
     if head["status"] == "missing":
         item.status, item.reason = "fail", f"native side missing ({head.get('reason', '')})"
         return item
-    if rule == "growth":
-        growth = (head.get("sustained") or {}).get("growth")
-        if growth is None or head["sustained"].get("duration_s") != workload["duration_s"]:
-            item.status, item.reason = "invalid", "no growth figure for the gated window"
-            return item
-        item.value = growth
-        item.status = "pass" if growth <= threshold["growth_max"] else "fail"
+    if item.rule == "growth":
+        item.value = head["sustained"]["growth"]
+        item.status = "pass" if item.value <= threshold["growth_max"] else "fail"
         return item
     ratio = head["median"] / base["median"]
-    if rule == "speedup":
+    if item.rule == "speedup":
         item.value = 1 / ratio
         item.status = "pass" if item.value >= threshold["min"] else "fail"
-    elif rule == "slowdown":
+    elif item.rule == "slowdown":
         item.value = ratio
         item.status = "pass" if ratio <= threshold["max"] else "fail"
-    else:  # no-slower cell: the bootstrap CI of this document's comparison row
-        stats = next((c for c in doc.get("comparison", []) if c["label"] == label), None)
-        if stats is None or not stats.get("ci95"):
-            item.status, item.reason = "invalid", "no bootstrap CI"
-            return item
+    else:  # no-slower cell: the upper bound of this document's bootstrap CI
+        stats = next(c for c in doc["comparison"] if c["label"] == item.label)
         item.value = 1 + stats["ci95"][1]
         item.reason = f"ratio {ratio:.4f}"
         item.status = "pass" if item.value <= threshold["ci_upper_max"] else "fail"
@@ -406,69 +487,78 @@ def _native_flat(
     key: tuple[str, str],
     workload: dict[str, Any],
     docs: list[dict[str, Any]],
-    labels: list[str],
     checked: set[str],
-    spec: dict[str, Any],
+    doc_problems_of: Callable[[dict[str, Any]], list[str]],
 ) -> Item:
-    """Both native rows from one document whose checked rows are all valid."""
-    item = _item(key, workload, workload["id"], "native-flat")
-    item.reason = "not measured"
-    for doc in docs:
-        heads = [_rows(doc, label)[1] for label in labels]  # gate.toml order: realistic, small
-        if all(h is None for h in heads):
-            continue
-        if item.source:
-            item.attempts.append((doc["_file"], "ignored: after a valid attempt"))
-            continue
-        problems = doc_problems(doc, spec)
+    """Both native rows from one document whose drift-checked rows are all valid."""
+    labels = _labels(workload["id"])  # gate.toml order: realistic, then text.small
+
+    def problems_of(doc: dict[str, Any]) -> list[str]:
+        problems = doc_problems_of(doc)
         if not problems and doc["_file"] not in checked:
             problems.append("no valid drift-checked row in its document")
+        heads = [_rows(doc, label)[1] for label in labels]
         if any(h is None or h["gate"]["threshold"] != workload["threshold"] for h in heads):
-            problems.append("a native row is absent or its gate fields differ")
-        elif not all(h["status"] == "missing" or h.get("median", 0) > 0 for h in heads if h):
-            problems.append("no native median")
-        if problems:
-            item.attempts.append((doc["_file"], "invalid: " + "; ".join(problems)))
-            continue
-        item.source, item.reason = doc["_file"], ""
-        realistic, small = heads
-        assert realistic is not None and small is not None
-        if "missing" in {realistic["status"], small["status"]}:
-            item.status, item.reason = "fail", "native side missing"
-            continue
-        item.head, item.base = realistic, small  # rendered as realistic / text.small
-        item.value = realistic["median"] / small["median"]
-        item.status = "pass" if item.value <= workload["threshold"]["max"] else "fail"
-    invalid = sum(1 for _, why in item.attempts if why.startswith("invalid"))
-    if item.status == "incomplete" and invalid:
-        item.status, item.reason = "invalid", f"{invalid} invalid attempt(s)"
+            return [*problems, "a native row is absent or its gate fields differ"]
+        for head in heads:
+            assert head is not None
+            if head["status"] == "missing":
+                continue
+            if head["status"] != "ok" or not head.get("median", 0) > 0:
+                problems.append(f"native side {head['status']} without a positive median")
+            elif len(head["samples"]) != doc["settings"]["repeats"]:
+                problems.append("native side sample count")
+        return problems
+
+    present = lambda doc: any(_rows(doc, label)[1] for label in labels)  # noqa: E731
+    final, attempts = first_valid(docs, present, problems_of)
+    item = _item(key, workload, workload["id"], "native-flat")
+    item.attempts = attempts
+    if final is None:
+        return _unjudged(item)
+    realistic, small = (_rows(final, label)[1] for label in labels)
+    assert realistic is not None and small is not None
+    item.source = final["_file"]
+    if "missing" in {realistic["status"], small["status"]}:
+        item.status, item.reason = "fail", "native side missing"
+        return item
+    item.head, item.base = realistic, small  # rendered as realistic / text.small
+    item.value = realistic["median"] / small["median"]
+    item.status = "pass" if item.value <= workload["threshold"]["max"] else "fail"
     return item
 
 
-def _semantic_items(spec: dict[str, Any], docs: list[dict[str, Any]]) -> list[Item]:
+def _semantic_items(
+    spec: dict[str, Any],
+    docs: list[dict[str, Any]],
+    other_code: Callable[[str], list[str]],
+) -> list[Item]:
     items = []
     for entry in spec.get("semantic", []):
+        test = entry["test"]
+
+        def outcome(doc: dict[str, Any], test: str = test) -> str | None:
+            return next((t["outcome"] for t in doc["tests"] if t["test"] == test), None)
+
+        def problems_of(doc: dict[str, Any], test: str = test) -> list[str]:
+            problems = semantic_problems(doc) + other_code(doc["env"]["git"]["commit"])
+            if outcome(doc, test) not in {"passed", "failed"}:
+                problems.append(f"test {outcome(doc, test)}")
+            return problems
+
         for platform in spec["platforms"]["gated"]:
             for interp in entry["interpreters"]:
-                item = Item(platform, interp, entry["id"], entry["test"], "semantic", "incomplete")
-                for doc in docs:
-                    if key_of(doc["env"]) != (platform, interp):
-                        continue
-                    outcome = next(
-                        (t["outcome"] for t in doc["tests"] if t["test"] == entry["test"]), None
-                    )
-                    if outcome is None:
-                        continue
-                    if item.source:
-                        item.attempts.append((doc["_file"], "ignored: after a valid attempt"))
-                        continue
-                    problems = semantic_problems(doc)
-                    if problems:
-                        item.attempts.append((doc["_file"], "invalid: " + "; ".join(problems)))
-                        continue
-                    item.source = doc["_file"]
-                    item.reason = outcome
-                    item.status = {"passed": "pass", "failed": "fail"}.get(outcome, "invalid")
+                mine = [d for d in docs if key_of(d["env"]) == (platform, interp)]
+                final, attempts = first_valid(
+                    mine, lambda d, test=test: outcome(d, test) is not None, problems_of
+                )
+                item = Item(platform, interp, entry["id"], test, "semantic", "incomplete")
+                item.attempts = attempts
+                if final is None:
+                    items.append(_unjudged(item))
+                    continue
+                item.source, item.reason = final["_file"], outcome(final) or ""
+                item.status = "pass" if item.reason == "passed" else "fail"
                 items.append(item)
     return items
 
@@ -679,10 +769,29 @@ def write_result(path: Path, block: str) -> None:
     path.write_text(text[:start] + block + text[end + len(END) + 1 :], encoding="utf-8")
 
 
+def git_sources(repo: Path) -> Callable[[str], str]:
+    """``commit`` -> the git tree ids of ``SOURCES`` (empty when git does not know it)."""
+    cache: dict[str, str] = {}
+
+    def sources(commit: str) -> str:
+        if commit not in cache:
+            out = subprocess.run(
+                ["git", "rev-parse", *(f"{commit}:{path}" for path in SOURCES)],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            cache[commit] = out.stdout.strip() if out.returncode == 0 else ""
+        return cache[commit]
+
+    return sources
+
+
 def main(paths: list[Path], result: Path | None, repo: Path) -> str:
     spec = load_gate()
     docs = classify(paths)
-    items = judge(spec, docs)
+    items = judge(spec, docs, git_sources(repo))
     commit = subprocess.run(
         ["git", "log", "-1", "--format=%h", "--", "benchmarks/judge.py"],
         cwd=repo,

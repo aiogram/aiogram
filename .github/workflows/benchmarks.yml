@@ -155,8 +155,10 @@ jobs:
           assert info["profile"] == "release" and hasattr(core, "_alloc_stats")
           tag = f"cp{sys.version_info[0]}{sys.version_info[1]}"
           tag += "t" if sysconfig.get_config_var("Py_GIL_DISABLED") else ""
+          # every attempt keeps its own files: the run id and attempt in each name
+          run = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
           with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"CP={tag}\nDAY={__import__('datetime').date.today()}\n")
+              env.write(f"CP={tag}\nDAY={__import__('datetime').date.today()}\nRUN={run}\n")
           EOF
           lscpu
           free -g
@@ -169,16 +171,20 @@ jobs:
         run: |
           uv run --no-sync python -m benchmarks compare --base "$TAG" --head "$TAG" --loop uvloop \
             --cases dispatch.routing.52-handlers,encode.request.sendMessage.plain,encode.request.sendMessage.defaults \
-            --out "out/probe-aa-$VM.json"
+            --out "out/probe-aa-$VM-$RUN.json"
 
       - name: One retained-child RSS probe per side
         if: matrix.kind == 'probe'
         run: |
           tag_python=$(uv run --no-sync python -c \
             'import os; from benchmarks.runner import resolve; print(resolve(os.environ["TAG"])[0])')
+          # a copy of the harness alone, as `compare` runs it: by its own path the worker would put
+          # the checkout (4.x aiogram) first on sys.path, also under the tag's interpreter
+          harness=$(mktemp -d)
+          cp -R benchmarks "$harness/"
           for python in "$tag_python" .venv/bin/python; do
-            /usr/bin/time -v "$python" -I benchmarks/worker.py --rss memory.retained.child '{}' \
-              100000 '{"loop": "uvloop"}' 2>&1 | grep -E '^\{|Elapsed|Maximum resident'
+            /usr/bin/time -v "$python" -I "$harness/benchmarks/worker.py" --rss memory.retained.child \
+              '{}' 100000 '{"loop": "uvloop"}' 2>&1 | grep -E '^\{|Elapsed|Maximum resident'
           done
 
       - name: 3.x baseline of the group (this VM)
@@ -189,7 +195,7 @@ jobs:
           RSS_JOBS: ${{ matrix.rss_jobs }}
         run: |
           uv run --no-sync python -m benchmarks run --ref "$TAG" --cases "$CASES" --loop uvloop \
-            --rss-jobs "$RSS_JOBS" --out "out/b-gate-baseline-linux-x86_64-$CP-$GROUP.json" \
+            --rss-jobs "$RSS_JOBS" --out "out/b-gate-baseline-linux-x86_64-$CP-$GROUP-$RUN.json" \
             2>&1 | tee "out/baseline-$CP-$GROUP.log"
 
       - name: Compare
@@ -204,7 +210,7 @@ jobs:
           if [ "$KIND" = gated ]; then loop=uvloop; fi  # gate.toml [platforms.loop]
           uv run --no-sync python -m benchmarks compare --base "$TAG" --head WORKTREE \
             --cases "$CASES" --loop "$loop" --rss-jobs "$RSS_JOBS" \
-            --out "out/b-gate-$DAY-linux-x86_64-$CP-$GROUP.json" \
+            --out "out/b-gate-$DAY-linux-x86_64-$CP-$GROUP-$RUN.json" \
             2>&1 | tee "out/compare-$CP-$GROUP.log"
 
       - name: Semantic test ids
@@ -212,11 +218,11 @@ jobs:
         run: |
           if [ "$CP" = cp314t ]; then export PYTHON_GIL=0; fi
           uv run --no-sync python -m benchmarks semantic \
-            --out "out/b-gate-$DAY-linux-x86_64-$CP-semantic.json"
+            --out "out/b-gate-$DAY-linux-x86_64-$CP-semantic-$RUN.json"
 
       - name: Build and import cost (informational)
         if: matrix.kind == 'cost'
-        run: uv run --no-sync python -m benchmarks.b_gate.cost --out "out/b-gate-$DAY-linux-x86_64-$CP-cost.json"
+        run: uv run --no-sync python -m benchmarks.b_gate.cost --out "out/b-gate-$DAY-linux-x86_64-$CP-cost-$RUN.json"
 
       - uses: actions/upload-artifact@v7
         if: always()
