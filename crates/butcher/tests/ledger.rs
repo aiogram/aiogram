@@ -899,4 +899,26 @@ fn ledger_diff_kind_change_is_not_a_removal() {
         ]
     );
     assert!(!changes.changes.iter().any(|c| c.change == Kind::Removed));
+
+    // a name dropped from two kinds and added in one is not folded: every change stays listed
+    let mut old = old;
+    old.enums.push(butcher::ir::Enum {
+        name: "ChatPermissions".to_owned(),
+        ..fixture().enums[0].clone()
+    });
+    let changes = diff::compare(&old, &new, &Default::default());
+    let lines: Vec<String> = changes
+        .changes
+        .iter()
+        .filter(|c| c.path.ends_with(".ChatPermissions"))
+        .map(|c| format!("{:?} {}", c.change, c.path))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "Removed types.ChatPermissions",
+            "Removed enums.ChatPermissions",
+            "Added unions.ChatPermissions",
+        ]
+    );
 }

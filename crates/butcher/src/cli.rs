@@ -300,8 +300,16 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
         diff::extend(&mut ledger, diff::removals(&previous, &ir, epoch));
     }
     // a rebuild of the new version no longer sees the previous snapshot: `diff` writes the entries first
-    let hint = " (an entry whose owner this release dropped: run `butcher diff` before rebuilding)";
-    ledger_errors(&args.ledger, ledger.check(&ir), hint)?;
+    let errors = ledger.check(&ir);
+    let owner_gone = errors
+        .iter()
+        .any(|e| e.contains(": no type `") || e.contains(": no method `"));
+    let hint = if owner_gone {
+        " (an entry whose owner this release dropped: run `butcher diff` before rebuilding)"
+    } else {
+        ""
+    };
+    ledger_errors(&args.ledger, errors, hint)?;
     let mut emitted = ir.clone();
     ledger::apply(&mut emitted, &ledger).map_err(Error::Build)?;
     let dangling = merge::dangling(&emitted);
@@ -404,14 +412,16 @@ fn run_diff(args: &DiffArgs) -> Result<(), Error> {
     if !entries.is_empty() {
         let mut registry = crate::read(&args.registry)?;
         records = diff::records(&entries, &registry).map_err(Error::Build)?;
-        let appended = records.iter().filter(|r| !r.existing);
-        for record in appended.clone() {
-            println!("registry: AG{} {}", record.id, record.title());
+        let appended: Vec<&diff::Record> = records.iter().filter(|r| !r.existing).collect();
+        for record in &appended {
             registry.push('\n');
             registry.push_str(&record.to_toml());
         }
-        if appended.count() > 0 {
+        if !appended.is_empty() {
             crate::write(&args.registry, &registry)?;
+        }
+        for record in appended {
+            println!("registry: AG{} {}", record.id, record.title());
         }
     }
     if !fresh.is_empty() {

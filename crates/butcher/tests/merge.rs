@@ -1597,6 +1597,7 @@ fn ledger_build_checks_the_ledger_and_records_its_digest() {
     });
     let message = build(&dir).unwrap_err();
     assert!(message.contains("`Update` is in the IR again"), "{message}");
+    assert!(!message.contains("run `butcher diff`"), "{message}");
 
     // a re-added field whose type is gone fails the reference check
     let mut gone = update.fields[0].clone();
@@ -1642,4 +1643,11 @@ fn ledger_build_checks_the_ledger_and_records_its_digest() {
     build(&dir).unwrap();
     let built = Ir::load(&snapshot).unwrap();
     assert!(!built.types.iter().any(|t| t.name == "Legacy"));
+    // a rebuild no longer sees the dropped owner: the error says to run `diff` first
+    let message = build(&dir).unwrap_err();
+    assert!(message.contains("no type `Legacy`"), "{message}");
+    assert!(
+        message.contains("run `butcher diff` before rebuilding"),
+        "{message}"
+    );
 }

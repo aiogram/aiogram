@@ -183,11 +183,19 @@ pub fn compare(old: &Ir, new: &Ir, error_names: &BTreeMap<String, String>) -> Ch
 
     // a name that changed kind (a type that became a union) is one change, not a removal and an addition
     let top = |c: &Change, kind: Kind| (c.change == kind).then(|| top_name(&c.path)).flatten();
-    let removed: BTreeSet<String> = out.iter().filter_map(|c| top(c, Kind::Removed)).collect();
-    let moved: BTreeSet<String> = out
-        .iter()
-        .filter_map(|c| top(c, Kind::Added))
-        .filter(|n| removed.contains(n))
+    let count = |kind: Kind| {
+        let mut n: BTreeMap<String, usize> = BTreeMap::new();
+        out.iter()
+            .filter_map(|c| top(c, kind))
+            .for_each(|name| *n.entry(name).or_default() += 1);
+        n
+    };
+    // only one removal and one addition of the name: anything else stays listed as it is
+    let (removed, added) = (count(Kind::Removed), count(Kind::Added));
+    let moved: BTreeSet<String> = added
+        .into_iter()
+        .filter(|(name, n)| *n == 1 && removed.get(name) == Some(&1))
+        .map(|(name, _)| name)
         .collect();
     out.retain(|c| top(c, Kind::Removed).is_none_or(|n| !moved.contains(&n)));
     for c in &mut out {
@@ -498,7 +506,8 @@ pub fn next_id(registry: &str) -> Result<u32, String> {
 /// One record per entity with removed fields, then one per removed entity. An `api-ledger` record whose title
 /// `registry` already has keeps that id (`existing`); the others get the next free ids of the block.
 pub fn records(entries: &Ledger, registry: &str) -> Result<Vec<Record>, String> {
-    let (known, mut next) = ledger_block(registry)?;
+    let (known, _) = ledger_block(registry)?;
+    let mut next = next_id(registry)?;
     let mut groups: BTreeMap<(&str, &str), (Vec<String>, &'static str)> = BTreeMap::new();
     for e in &entries.removed_field {
         let area = match e.definition {
