@@ -1,0 +1,2782 @@
+# Uzbek translations for aiogram.
+# Copyright (C) 2026, aiogram Team
+# This file is distributed under the same license as the aiogram package.
+# Abdirimov Zokir, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: aiogram \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-29 03:14+0500\n"
+"PO-Revision-Date: 2026-11-29 21:20+0500\n"
+"Last-Translator: Abdirimov Zokir\n"
+"Language: uz\n"
+"Language-Team: Uzbek\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../migration_2_to_3.rst:7
+msgid "Migration FAQ (2.x -> 3.x)"
+msgstr "Migratsiya boʻyicha FAQ (2.x -> 3.x)"
+
+#: ../../migration_2_to_3.rst:9
+msgid ""
+"This version introduces numerous breaking changes and architectural "
+"improvements. It helps reduce the count of global variables in your code,"
+" provides useful mechanisms to modularize your code, and enables the "
+"creation of shareable modules via packages on PyPI. It also makes "
+"middlewares and filters more controllable, among other improvements."
+msgstr ""
+"Ushbu versiya koʻplab mos kelmaydigan (breaking) oʻzgarishlar va "
+"arxitektura yaxshilanishlarini olib keladi. U kodingizdagi global "
+"oʻzgaruvchilar sonini kamaytirishga yordam beradi, kodni modullarga "
+"ajratish uchun foydali mexanizmlarni taqdim etadi va PyPIʼdagi paketlar "
+"orqali qayta foydalaniladigan modullar yaratish imkonini beradi. "
+"Shuningdek, middleware va filterlarni boshqarish ancha osonlashdi va "
+"boshqa yaxshilanishlar ham bor."
+
+#: ../../migration_2_to_3.rst:14
+msgid ""
+"On this page, you can read about the changes made in relation to the last"
+" stable 2.x version."
+msgstr ""
+"Ushbu sahifada soʻnggi barqaror 2.x versiyaga nisbatan kiritilgan "
+"oʻzgarishlar haqida oʻqishingiz mumkin."
+
+#: ../../migration_2_to_3.rst:18
+msgid ""
+"Most breaking changes on this page fall into two groups: code that "
+"**fails loudly** right after the upgrade (import errors, removed methods)"
+" and code that **fails silently** — it imports and runs, but misbehaves "
+"only on specific updates or under specific conditions. The silent group "
+"is marked with warnings across this page; pay extra attention to it."
+msgstr ""
+"Ushbu sahifadagi mos kelmaydigan oʻzgarishlarning aksariyati ikki guruhga"
+" boʻlinadi: yangilanishdan keyin darhol **ochiq xato beradigan** kod "
+"(import xatolari, olib tashlangan metodlar) va **jimgina buziladigan** "
+"kod — u import qilinadi va ishlaydi, lekin faqat maʼlum yangilanishlarda "
+"yoki maʼlum sharoitlarda notoʻgʻri ishlaydi. Jimgina buziladigan guruh "
+"sahifa boʻylab ogohlantirishlar bilan belgilangan; ularga alohida eʼtibor"
+" bering."
+
+#: ../../migration_2_to_3.rst:24
+msgid ""
+"Renames are cheap to migrate: imports and linters catch them within an "
+"hour. The dangerous group is **changed defaults and implicit contracts** "
+"— the state and content-type filters implied by v2 handlers, "
+":code:`parse_mode=None`, model equality, optional lists becoming "
+":code:`None` — which compile, pass smoke tests, and break only on live "
+"behavior."
+msgstr ""
+"Nomi oʻzgargan narsalarni koʻchirish oson: importlar va linterlar ularni "
+"bir soat ichida aniqlab beradi. Xavfli guruh — bu **oʻzgargan standart "
+"qiymatlar va yashirin kelishuvlar**: v2 handlerlarida nazarda tutilgan "
+"state va content-type filterlari, :code:`parse_mode=None`, modellarning "
+"tengligi, :code:`None`\\ ʼga aylangan ixtiyoriy roʻyxatlar. Ular "
+"kompilyatsiya qilinadi, oddiy testlardan oʻtadi va faqat real ishlash "
+"jarayonida buziladi."
+
+#: ../../migration_2_to_3.rst:32
+msgid ""
+"Feel free to contribute to this page, if you find something that is not "
+"mentioned here."
+msgstr ""
+"Agar bu yerda aytilmagan biror narsani topsangiz, ushbu sahifani "
+"toʻldirishga bemalol hissa qoʻshing."
+
+#: ../../migration_2_to_3.rst:36
+msgid "Dependencies"
+msgstr "Bogʻliqliklar"
+
+#: ../../migration_2_to_3.rst:38
+msgid ""
+"The dependencies required for :code:`i18n` are no longer part of the "
+"default package. If your application uses translation functionality, be "
+"sure to add an optional dependency:"
+msgstr ""
+":code:`i18n` uchun zarur boʻlgan bogʻliqliklar endi standart paket "
+"tarkibiga kirmaydi. Agar ilovangiz tarjima funksiyasidan foydalansa, "
+"ixtiyoriy bogʻliqlikni qoʻshishni unutmang:"
+
+#: ../../migration_2_to_3.rst:41
+msgid ":code:`pip install aiogram[i18n]`"
+msgstr ":code:`pip install aiogram[i18n]`"
+
+#: ../../migration_2_to_3.rst:43
+msgid ""
+"Note that the i18n API itself has also been changed, see :ref:`i18n "
+"migration <migration-i18n>` below."
+msgstr ""
+"Eʼtibor bering, i18n APIʼning oʻzi ham oʻzgargan, quyidagi :ref:`i18n "
+"migratsiyasi <migration-i18n>` boʻlimiga qarang."
+
+#: ../../migration_2_to_3.rst:45
+msgid ""
+"aiogram 3.x requires a much newer aiohttp than v2 did (:code:`aiohttp >= "
+"3.9` at the time of writing — check aiogram's project metadata for the "
+"current bounds). If your project uses aiohttp directly (for example, for "
+"a webhook web application), check your own code against the aiohttp "
+"changelog: arguments that were deprecated in older aiohttp versions have "
+"been removed (e.g. the :code:`loop=` argument of "
+":code:`aiohttp.web.Application`)."
+msgstr ""
+"aiogram 3.x ga v2ʼga qaraganda ancha yangi aiohttp kerak (yozilish "
+"vaqtida :code:`aiohttp >= 3.9` — joriy chegaralarni aiogram loyihasi "
+"metamaʼlumotlaridan tekshiring). Agar loyihangiz aiohttpʼdan bevosita "
+"foydalansa (masalan, webhook uchun veb-ilovada), oʻz kodingizni aiohttp "
+"changelogʼi bilan solishtiring: aiohttpʼning eski versiyalarida eskirgan "
+"deb belgilangan argumentlar olib tashlangan (masalan, "
+":code:`aiohttp.web.Application`\\ ʼning :code:`loop=` argumenti)."
+
+#: ../../migration_2_to_3.rst:53
+msgid ""
+"Redis storage is now based on the `redis "
+"<https://pypi.org/project/redis/>`_ package (with asyncio support) "
+"instead of :code:`aioredis`."
+msgstr ""
+"Redis storage endi :code:`aioredis` oʻrniga `redis "
+"<https://pypi.org/project/redis/>`_ paketiga (asyncio qoʻllab-quvvatlovi "
+"bilan) asoslangan."
+
+#: ../../migration_2_to_3.rst:56
+msgid ""
+"aiogram 3.x is built on `pydantic <https://docs.pydantic.dev/>`_ v2. If "
+"your project used pydantic v1 for its **own** models (settings, database "
+"schemas), upgrading aiogram is often the moment pydantic v2 first enters "
+"the project — and some v1 patterns break **silently**: for example, "
+":code:`Field(..., env=\"REDIS_URL\")` is ignored by pydantic v2 "
+"(:code:`BaseSettings` moved to the separate :code:`pydantic-settings` "
+"package), so a config quietly stops reading environment variables. Check "
+"your own models against the `pydantic v1 -> v2 migration guide "
+"<https://docs.pydantic.dev/latest/migration/>`_."
+msgstr ""
+"aiogram 3.x `pydantic <https://docs.pydantic.dev/>`_ v2 asosida qurilgan."
+" Agar loyihangiz **oʻz** modellari (sozlamalar, maʼlumotlar bazasi "
+"sxemalari) uchun pydantic v1ʼdan foydalangan boʻlsa, aiogramʼni yangilash"
+" koʻpincha loyihaga pydantic v2 birinchi marta kiradigan payt boʻladi — "
+"va v1ʼning baʼzi naqshlari **jimgina** buziladi: masalan, "
+":code:`Field(..., env=\"REDIS_URL\")` pydantic v2 tomonidan eʼtiborga "
+"olinmaydi (:code:`BaseSettings` alohida :code:`pydantic-settings` "
+"paketiga koʻchirilgan), natijada konfiguratsiya muhit oʻzgaruvchilarini "
+"oʻqishni jimgina toʻxtatadi. Oʻz modellaringizni `pydantic v1 -> v2 "
+"migratsiya qoʻllanmasi <https://docs.pydantic.dev/latest/migration/>`_ "
+"boʻyicha tekshiring."
+
+#: ../../migration_2_to_3.rst:65
+msgid ""
+"Recent aiogram releases pin an **upper** Python bound as well (e.g. "
+":code:`>=3.11,<3.16` — check the current project metadata). With Poetry, "
+"a caret constraint like :code:`python = \"^3.11\"` (which means "
+":code:`<4.0`) then fails to lock; use an explicitly bounded range such as"
+" :code:`>=3.11,<3.16`."
+msgstr ""
+"aiogramʼning soʻnggi relizlari Python uchun **yuqori** chegarani ham "
+"belgilaydi (masalan, :code:`>=3.11,<3.16` — joriy loyiha "
+"metamaʼlumotlarini tekshiring). Poetryʼda :code:`python = \"^3.11\"` kabi"
+" caret cheklovi (bu :code:`<4.0` degani) lock qilishda xato beradi; "
+":code:`>=3.11,<3.16` kabi aniq chegaralangan oraliqdan foydalaning."
+
+#: ../../migration_2_to_3.rst:72
+msgid "Bot"
+msgstr "Bot"
+
+#: ../../migration_2_to_3.rst:75
+msgid "Default bot properties (parse_mode and others)"
+msgstr "Botning standart xususiyatlari (parse_mode va boshqalar)"
+
+#: ../../migration_2_to_3.rst:77
+msgid ""
+"In v2 the global parse mode was configured directly on the |Bot| instance"
+" (:code:`Bot(token, parse_mode=\"HTML\")`). In v3 all per-bot defaults "
+"are grouped into :class:`~aiogram.client.default.DefaultBotProperties`:"
+msgstr ""
+"v2ʼda global parse mode bevosita |Bot| obyektida sozlanardi "
+"(:code:`Bot(token, parse_mode=\"HTML\")`). v3ʼda botning barcha standart "
+"qiymatlari :class:`~aiogram.client.default.DefaultBotProperties` ichida "
+"jamlangan:"
+
+#: ../../migration_2_to_3.rst:97
+msgid ""
+":class:`~aiogram.client.default.DefaultBotProperties` also covers other "
+"defaults: :code:`disable_notification`, :code:`protect_content`, "
+":code:`link_preview_is_disabled` and other link preview options, etc."
+msgstr ""
+":class:`~aiogram.client.default.DefaultBotProperties` boshqa standart "
+"qiymatlarni ham oʻz ichiga oladi: :code:`disable_notification`, "
+":code:`protect_content`, :code:`link_preview_is_disabled` va havolani "
+"oldindan koʻrishning boshqa sozlamalari va hokazo."
+
+#: ../../migration_2_to_3.rst:103
+msgid ""
+"In aiogram 3.0 - 3.6 the :code:`Bot(parse_mode=...)` form was still "
+"accepted; it was removed in 3.7 in favor of :code:`DefaultBotProperties`."
+" If you migrate straight to a recent 3.x release, use "
+":code:`DefaultBotProperties` only."
+msgstr ""
+"aiogram 3.0 - 3.6 da :code:`Bot(parse_mode=...)` shakli hali qabul "
+"qilinardi; 3.7 da u :code:`DefaultBotProperties` foydasiga olib "
+"tashlandi. Agar toʻgʻridan-toʻgʻri soʻnggi 3.x relizga oʻtayotgan "
+"boʻlsangiz, faqat :code:`DefaultBotProperties`\\ ʼdan foydalaning."
+
+#: ../../migration_2_to_3.rst:109
+msgid ""
+":code:`parse_mode=None` in an API call now means the **opposite** of v2. "
+"In v2, method arguments equal to :code:`None` were dropped from the "
+"payload and the bot-level default was applied "
+"(:code:`payload.setdefault(\"parse_mode\", self.parse_mode)`), so "
+":code:`parse_mode=None` meant \"use the bot default\". In v3 the \"use "
+"the default\" marker is the :code:`Default(\"parse_mode\")` sentinel, and"
+" an **explicit** :code:`None` overrides it — i.e. disables formatting "
+"entirely."
+msgstr ""
+"API chaqiruvidagi :code:`parse_mode=None` endi v2 dagining "
+"**teskarisini** anglatadi. v2ʼda :code:`None`\\ ʼga teng metod "
+"argumentlari soʻrovdan olib tashlanar va bot darajasidagi standart qiymat"
+" qoʻllanardi (:code:`payload.setdefault(\"parse_mode\", "
+"self.parse_mode)`), yaʼni :code:`parse_mode=None` \"botning standart "
+"qiymatidan foydalan\" degani edi. v3ʼda \"standart qiymatdan foydalan\" "
+"belgisi :code:`Default(\"parse_mode\")` sentinel obyekti hisoblanadi, "
+"**aniq** berilgan :code:`None` esa uni bekor qiladi — yaʼni formatlashni "
+"butunlay oʻchiradi."
+
+#: ../../migration_2_to_3.rst:116
+msgid ""
+"Any wrapper that forwards the parameter, like :code:`async def send(..., "
+"parse_mode=None): await message.answer(text, parse_mode=parse_mode)`, "
+"compiles and silently shows users raw :code:`<b>` tags. Make the wrapper "
+"default to the sentinel instead of :code:`None`:"
+msgstr ""
+"Parametrni uzatib yuboradigan har qanday oʻram (wrapper), masalan "
+":code:`async def send(..., parse_mode=None): await message.answer(text, "
+"parse_mode=parse_mode)`, kompilyatsiya qilinadi va foydalanuvchilarga "
+"jimgina xom :code:`<b>` teglarini koʻrsatadi. Oʻramning standart "
+"qiymatini :code:`None` emas, sentinel qilib belgilang:"
+
+#: ../../migration_2_to_3.rst:129
+msgid ":code:`bot.me` is now a method"
+msgstr ":code:`bot.me` endi metod"
+
+#: ../../migration_2_to_3.rst:131
+msgid ""
+"In v2 :code:`me` was a property (:code:`me = await bot.me`), in v3 it is "
+"a method (with cached result):"
+msgstr ""
+"v2ʼda :code:`me` xususiyat (property) edi (:code:`me = await bot.me`), "
+"v3ʼda esa u metod (natijasi keshlanadi):"
+
+#: ../../migration_2_to_3.rst:144
+msgid ""
+"This is a silent breakage: :code:`await bot.me` in v3 fails only at "
+"runtime (awaiting a method object), so grep your project for :code:`.me` "
+"usages."
+msgstr ""
+"Bu jimgina buzilish: v3ʼda :code:`await bot.me` faqat ishlash vaqtida "
+"xato beradi (metod obyektini await qilish), shuning uchun loyihangizda "
+":code:`.me` ishlatilgan joylarni grep orqali qidiring."
+
+#: ../../migration_2_to_3.rst:148
+msgid "Bot is no longer a context storage"
+msgstr "Bot endi kontekst ombori emas"
+
+#: ../../migration_2_to_3.rst:150
+msgid ""
+"In v2 both |Bot| and |Dispatcher| could be used as dictionaries to store "
+"arbitrary runtime data (:code:`bot[\"db\"] = ...`, documented as a "
+"feature). In v3:"
+msgstr ""
+"v2ʼda |Bot| ham, |Dispatcher| ham ishlash vaqtidagi ixtiyoriy "
+"maʼlumotlarni saqlash uchun lugʻat sifatida ishlatilishi mumkin edi "
+"(:code:`bot[\"db\"] = ...`, bu imkoniyat hujjatlarda ham yozilgan edi). "
+"v3ʼda:"
+
+#: ../../migration_2_to_3.rst:153
+msgid ""
+"|Dispatcher| still supports this via :code:`dispatcher.workflow_data` "
+"(:code:`dp[\"key\"] = value` still works), and all values stored there "
+"are automatically injected into handlers, filters, and middlewares as "
+"keyword arguments by name."
+msgstr ""
+"|Dispatcher| buni hali ham :code:`dispatcher.workflow_data` orqali "
+"qoʻllab-quvvatlaydi (:code:`dp[\"key\"] = value` hali ham ishlaydi), u "
+"yerda saqlangan barcha qiymatlar handlerlar, filterlar va "
+"middlewareʼlarga nomi boʻyicha kalit soʻzli argumentlar sifatida "
+"avtomatik uzatiladi."
+
+#: ../../migration_2_to_3.rst:157
+msgid "|Bot| is no longer a data storage of any kind."
+msgstr "|Bot| endi hech qanday maʼlumot ombori emas."
+
+#: ../../migration_2_to_3.rst:174
+msgid ""
+"If you stored data on the |Bot| instance because multiple bots shared one"
+" dispatcher, move that data to a middleware or derive it from the "
+":code:`bot` argument (e.g. keyed by :code:`bot.id`)."
+msgstr ""
+"Agar maʼlumotlarni |Bot| obyektida bir nechta bot bitta dispetcherdan "
+"foydalangani uchun saqlagan boʻlsangiz, bu maʼlumotlarni middlewareʼga "
+"koʻchiring yoki ularni :code:`bot` argumentidan oling (masalan, "
+":code:`bot.id` kaliti boʻyicha)."
+
+#: ../../migration_2_to_3.rst:180
+msgid "Dispatcher"
+msgstr "Dispatcher"
+
+#: ../../migration_2_to_3.rst:182
+msgid ""
+"The |Dispatcher| class no longer accepts a |Bot| instance in its "
+"initializer. Instead, the |Bot| instance should be passed to the "
+"dispatcher only for starting polling or handling events from webhooks. "
+"This approach also allows for the use of multiple bot instances "
+"simultaneously (\"multibot\")."
+msgstr ""
+"|Dispatcher| klassi endi oʻz initsializatorida |Bot| obyektini qabul "
+"qilmaydi. Buning oʻrniga |Bot| obyekti dispetcherga faqat pollingʼni "
+"ishga tushirish yoki webhookʼlardan kelgan hodisalarni qayta ishlash "
+"uchun uzatiladi. Bu yondashuv bir vaqtning oʻzida bir nechta bot "
+"obyektidan foydalanish (\"multibot\") imkonini ham beradi."
+
+#: ../../migration_2_to_3.rst:186
+msgid ""
+"|Dispatcher| now can be extended with another Dispatcher-like thing named"
+" |Router|. With routes, you can easily modularize your code and "
+"potentially share these modules between projects. (:ref:`Read more » "
+"<Nested routers>`.)"
+msgstr ""
+"|Dispatcher| ni endi |Router| deb nomlangan Dispatcherʼga oʻxshash boshqa"
+" obyekt bilan kengaytirish mumkin. Routerlar yordamida kodingizni "
+"osongina modullarga ajratishingiz va bu modullardan turli loyihalarda "
+"foydalanishingiz mumkin. (:ref:`Batafsil » <Nested routers>`.)"
+
+#: ../../migration_2_to_3.rst:189
+msgid ""
+"Removed the **_handler** suffix from all event handler decorators and "
+"registering methods. (:ref:`Read more » <Event observers>`)"
+msgstr ""
+"Barcha hodisa handlerlari dekoratorlari va roʻyxatga olish metodlaridan "
+"**_handler** qoʻshimchasi olib tashlandi. (:ref:`Batafsil » <Event "
+"observers>`)"
+
+#: ../../migration_2_to_3.rst:191
+msgid ""
+"The :code:`Executor` has been entirely removed; you can now use the "
+"|Dispatcher| directly to start poll the API or handle webhooks from it."
+msgstr ""
+":code:`Executor` butunlay olib tashlandi; endi API pollingʼni ishga "
+"tushirish yoki webhookʼlarni qayta ishlash uchun bevosita |Dispatcher| "
+"dan foydalanishingiz mumkin."
+
+#: ../../migration_2_to_3.rst:192
+msgid ""
+"Throttling (:code:`dp.throttle`, :code:`Throttled`, the "
+":code:`rate_limit` pattern) has been completely removed; see the "
+":ref:`Throttling <migration-throttling>` section for the replacement "
+"recipe based on middlewares and flags."
+msgstr ""
+"Throttling (:code:`dp.throttle`, :code:`Throttled`, :code:`rate_limit` "
+"naqshi) butunlay olib tashlandi; middleware va flaglarga asoslangan "
+"oʻrinbosar retsept uchun :ref:`Throttling <migration-throttling>` "
+"boʻlimiga qarang."
+
+#: ../../migration_2_to_3.rst:195
+msgid ""
+"Removed global context variables from the API types, |Bot| and "
+"|Dispatcher| object. From now on, if you want to access the current bot "
+"instance within handlers or filters, you should accept the argument "
+":code:`bot: Bot` and use it instead of :code:`Bot.get_current()`. In "
+"middlewares, it can be accessed via :code:`data[\"bot\"]`."
+msgstr ""
+"API turlari, |Bot| va |Dispatcher| obyektidan global kontekst "
+"oʻzgaruvchilari olib tashlandi. Bundan buyon handlerlar yoki filterlar "
+"ichida joriy bot obyektiga murojaat qilmoqchi boʻlsangiz, :code:`bot: "
+"Bot` argumentini qabul qilib, :code:`Bot.get_current()` oʻrniga undan "
+"foydalanishingiz kerak. Middlewareʼlarda unga :code:`data[\"bot\"]` "
+"orqali murojaat qilish mumkin."
+
+#: ../../migration_2_to_3.rst:199
+msgid ""
+"To skip pending updates, you should now call the "
+":class:`~aiogram.methods.delete_webhook.DeleteWebhook` method directly, "
+"rather than passing :code:`skip_updates=True` to the start polling "
+"method."
+msgstr ""
+"Kutilayotgan yangilanishlarni oʻtkazib yuborish uchun endi pollingʼni "
+"ishga tushirish metodiga :code:`skip_updates=True` uzatish oʻrniga "
+":class:`~aiogram.methods.delete_webhook.DeleteWebhook` metodini bevosita "
+"chaqirishingiz kerak."
+
+#: ../../migration_2_to_3.rst:200
+msgid ""
+"To feed updates to the |Dispatcher|, instead of method "
+":code:`process_update()`, you should use method "
+":meth:`~aiogram.dispatcher.dispatcher.Dispatcher.feed_update`. "
+"(:ref:`Read more » <Handling updates>`)"
+msgstr ""
+"|Dispatcher| ga yangilanishlarni uzatish uchun :code:`process_update()` "
+"metodi oʻrniga "
+":meth:`~aiogram.dispatcher.dispatcher.Dispatcher.feed_update` metodidan "
+"foydalanishingiz kerak. (:ref:`Batafsil » <Handling updates>`)"
+
+#: ../../migration_2_to_3.rst:205
+msgid "Background handler execution (:code:`run_task`) is removed"
+msgstr "Handlerlarni fonda bajarish (:code:`run_task`) olib tashlandi"
+
+#: ../../migration_2_to_3.rst:207
+msgid ""
+"The v2 options :code:`Dispatcher(run_tasks_by_default=True)` and "
+":code:`@dp.message_handler(run_task=True)`, which executed handlers in "
+"background tasks, were removed without a direct equivalent."
+msgstr ""
+"Handlerlarni fon vazifalarida bajaradigan v2ʼdagi "
+":code:`Dispatcher(run_tasks_by_default=True)` va "
+":code:`@dp.message_handler(run_task=True)` sozlamalari toʻgʻridan-toʻgʻri"
+" muqobilsiz olib tashlandi."
+
+#: ../../migration_2_to_3.rst:211
+msgid ""
+"In v3, each **update** is already processed in its own task during "
+"polling (:code:`start_polling(handle_as_tasks=True)` is the default), so "
+"slow handlers do not block other users. If you still need fire-and-forget"
+" behavior inside a handler, schedule the work explicitly:"
+msgstr ""
+"v3ʼda polling vaqtida har bir **yangilanish** allaqachon oʻz vazifasida "
+"qayta ishlanadi (:code:`start_polling(handle_as_tasks=True)` standart "
+"holat), shuning uchun sekin handlerlar boshqa foydalanuvchilarni "
+"bloklamaydi. Agar handler ichida hali ham \"ishga tushir va unut\" (fire-"
+"and-forget) xatti-harakati kerak boʻlsa, ishni aniq rejalashtiring:"
+
+#: ../../migration_2_to_3.rst:228
+msgid ""
+"Note that an exception raised inside a detached task never reaches the "
+"aiogram error handlers — the update is already considered processed by "
+"then. Keep a reference to the task and handle (or at least log) errors "
+"inside it yourself."
+msgstr ""
+"Eʼtibor bering, ajratilgan vazifa ichida yuzaga kelgan istisno hech "
+"qachon aiogram xato handlerlariga yetib bormaydi — bu paytga kelib "
+"yangilanish allaqachon qayta ishlangan hisoblanadi. Vazifaga havolani "
+"saqlab qoʻying va undagi xatolarni oʻzingiz qayta ishlang (yoki hech "
+"boʻlmaganda logʼga yozing)."
+
+#: ../../migration_2_to_3.rst:233
+msgid ":code:`AllowedUpdates` helper is removed"
+msgstr ":code:`AllowedUpdates` yordamchisi olib tashlandi"
+
+#: ../../migration_2_to_3.rst:235
+msgid ""
+"The v2 helper :code:`aiogram.types.AllowedUpdates` no longer exists. In "
+"v3 pass plain strings or :class:`aiogram.enums.update_type.UpdateType` "
+"members, or resolve the list from your registered handlers via "
+":meth:`~aiogram.dispatcher.router.Router.resolve_used_update_types`:"
+msgstr ""
+"v2ʼdagi :code:`aiogram.types.AllowedUpdates` yordamchisi endi mavjud "
+"emas. v3ʼda oddiy satrlar yoki "
+":class:`aiogram.enums.update_type.UpdateType` aʼzolarini uzating yoki "
+"roʻyxatni roʻyxatdan oʻtgan handlerlaringizdan "
+":meth:`~aiogram.dispatcher.router.Router.resolve_used_update_types` "
+"orqali oling:"
+
+#: ../../migration_2_to_3.rst:256
+msgid ""
+"When :code:`allowed_updates` is not passed to :code:`start_polling`, "
+"aiogram 3 automatically requests **only the update types for which you "
+"have handlers** (it calls :code:`resolve_used_update_types()` for you). "
+"This differs from v2, where the bot received the server-default set of "
+"updates. If some of your updates are consumed only by middlewares or "
+"outside the dispatcher, pass :code:`allowed_updates` explicitly."
+msgstr ""
+"Agar :code:`start_polling`\\ ʼga :code:`allowed_updates` uzatilmasa, "
+"aiogram 3 avtomatik ravishda **faqat handlerlaringiz mavjud boʻlgan "
+"yangilanish turlarini** soʻraydi (u siz uchun "
+":code:`resolve_used_update_types()`\\ ʼni chaqiradi). Bu v2ʼdan farq "
+"qiladi, u yerda bot serverning standart yangilanishlar toʻplamini olardi."
+" Agar baʼzi yangilanishlaringiz faqat middlewareʼlar tomonidan yoki "
+"dispetcherdan tashqarida ishlatilsa, :code:`allowed_updates`\\ ʼni aniq "
+"uzating."
+
+#: ../../migration_2_to_3.rst:265
+msgid "Filtering events"
+msgstr "Hodisalarni filterlash"
+
+#: ../../migration_2_to_3.rst:267
+msgid ""
+"Keyword filters can no longer be used; use filters explicitly. (`Read "
+"more » <https://github.com/aiogram/aiogram/issues/942>`_)"
+msgstr ""
+"Kalit soʻzli filterlardan endi foydalanib boʻlmaydi; filterlarni aniq "
+"koʻrsating. (`Batafsil » "
+"<https://github.com/aiogram/aiogram/issues/942>`_)"
+
+#: ../../migration_2_to_3.rst:268
+msgid ""
+"Due to the removal of keyword filters, all previously enabled-by-default "
+"filters (such as state and content_type) are now disabled. You must "
+"specify them explicitly if you wish to use them. For example instead of "
+"using :code:`@dp.message_handler(content_types=ContentType.PHOTO)` you "
+"should use :code:`@router.message(F.photo)`"
+msgstr ""
+"Kalit soʻzli filterlar olib tashlangani sababli, avval standart holatda "
+"yoqilgan barcha filterlar (masalan, state va content_type) endi "
+"oʻchirilgan. Ulardan foydalanmoqchi boʻlsangiz, ularni aniq "
+"koʻrsatishingiz kerak. Masalan, "
+":code:`@dp.message_handler(content_types=ContentType.PHOTO)` oʻrniga "
+":code:`@router.message(F.photo)`\\ ʼdan foydalanishingiz kerak"
+
+#: ../../migration_2_to_3.rst:273
+msgid ""
+"Most common filters have been replaced with the \"magic filter.\" "
+"(:ref:`Read more » <magic-filters>`)"
+msgstr ""
+"Eng koʻp ishlatiladigan filterlar \"magic filter\" bilan almashtirildi. "
+"(:ref:`Batafsil » <magic-filters>`)"
+
+#: ../../migration_2_to_3.rst:274
+msgid ""
+"Added the possibility to register global filters for each router, which "
+"helps to reduce code repetition and provides an easier way to control the"
+" purpose of each router."
+msgstr ""
+"Har bir router uchun global filterlarni roʻyxatdan oʻtkazish imkoniyati "
+"qoʻshildi, bu kod takrorlanishini kamaytirishga yordam beradi va har bir "
+"routerning vazifasini boshqarishni osonlashtiradi."
+
+#: ../../migration_2_to_3.rst:279
+msgid ""
+"**A bare v2 handler had two implicit filters; a bare v3 handler has "
+"none.**"
+msgstr ""
+"**Argumentsiz v2 handlerida ikkita yashirin filter bor edi; argumentsiz "
+"v3 handlerida esa ular yoʻq.**"
+
+#: ../../migration_2_to_3.rst:281
+msgid ""
+":code:`@dp.message_handler()` without arguments implicitly meant "
+":code:`content_types=ContentType.TEXT` **and** :code:`state=None` "
+"(outside of any FSM state). :code:`@router.message()` means neither — it "
+"receives every content type in every state. Consequences of a straight-"
+"across migration:"
+msgstr ""
+"Argumentsiz :code:`@dp.message_handler()` yashirin tarzda "
+":code:`content_types=ContentType.TEXT` **va** :code:`state=None` (hech "
+"qanday FSM holatidan tashqarida) degani edi. :code:`@router.message()` "
+"esa ularning hech birini anglatmaydi — u har qanday holatda har qanday "
+"kontent turini qabul qiladi. Toʻgʻridan-toʻgʻri koʻchirishning "
+"oqibatlari:"
+
+#: ../../migration_2_to_3.rst:287
+msgid ""
+"stickers and photos land in \"text\" handlers, and "
+":code:`message.text.lower()` raises :code:`AttributeError: 'NoneType' "
+"object has no attribute 'lower'` on the first non-text message;"
+msgstr ""
+"stikerlar va rasmlar \"matn\" handlerlariga tushadi va birinchi matn "
+"boʻlmagan xabardayoq :code:`message.text.lower()` :code:`AttributeError: "
+"'NoneType' object has no attribute 'lower'` xatosini beradi;"
+
+#: ../../migration_2_to_3.rst:290
+msgid ""
+"handlers fire in the middle of FSM dialogs where v2 silently skipped them"
+" (see `Default state filter behavior is inverted`_);"
+msgstr ""
+"handlerlar v2 ularni jimgina oʻtkazib yuborgan FSM dialoglari oʻrtasida "
+"ishga tushadi (`Default state filter behavior is inverted`_\\ ʼga "
+"qarang);"
+
+#: ../../migration_2_to_3.rst:292
+msgid ""
+":code:`Command()` now also matches commands in **media captions** — in v2"
+" the implicit :code:`TEXT` filter masked that."
+msgstr ""
+":code:`Command()` endi **media izohlaridagi** (caption) buyruqlarga ham "
+"mos keladi — v2ʼda buni yashirin :code:`TEXT` filteri yashirib turardi."
+
+#: ../../migration_2_to_3.rst:295
+msgid "Add the content filter explicitly:"
+msgstr "Kontent filterini aniq qoʻshing:"
+
+#: ../../migration_2_to_3.rst:311
+msgid ""
+"Use the matching magic filter for other content types (:code:`F.photo`, "
+":code:`F.document`, :code:`F.sticker`, ...), or keep the handler "
+"unfiltered on purpose and guard every field access."
+msgstr ""
+"Boshqa kontent turlari uchun mos magic filterdan foydalaning "
+"(:code:`F.photo`, :code:`F.document`, :code:`F.sticker`, ...) yoki "
+"handlerni ataylab filtersiz qoldiring va har bir maydonga murojaatni "
+"tekshiring."
+
+#: ../../migration_2_to_3.rst:316
+msgid "The :code:`chat_type` filter"
+msgstr ":code:`chat_type` filteri"
+
+#: ../../migration_2_to_3.rst:318
+msgid ""
+"The commonly used v2 keyword filter :code:`chat_type=` should be replaced"
+" with a magic filter. Note that **the path to the chat differs between "
+"event types**:"
+msgstr ""
+"v2ʼda keng ishlatilgan :code:`chat_type=` kalit soʻzli filterini magic "
+"filter bilan almashtirish kerak. Eʼtibor bering, **chatgacha boʻlgan yoʻl"
+" hodisa turlariga qarab farq qiladi**:"
+
+#: ../../migration_2_to_3.rst:338
+msgid ""
+"For a message the chat is :code:`F.chat`, but for a callback query the "
+"chat lives on the attached message: :code:`F.message.chat`. A copied-over"
+" :code:`F.chat.type` filter on a callback query handler compiles and "
+"**simply never matches** — the handler goes silently dead."
+msgstr ""
+"Xabar uchun chat — bu :code:`F.chat`, callback query uchun esa chat "
+"biriktirilgan xabarda joylashgan: :code:`F.message.chat`. Callback query "
+"handleriga koʻchirib qoʻyilgan :code:`F.chat.type` filteri kompilyatsiya "
+"qilinadi va **shunchaki hech qachon mos kelmaydi** — handler jimgina "
+"ishlamay qoladi."
+
+#: ../../migration_2_to_3.rst:344
+msgid "The :code:`Text` filter"
+msgstr ":code:`Text` filteri"
+
+#: ../../migration_2_to_3.rst:346
+msgid ""
+"The v2 :code:`Text` filter has no equivalent in v3: it was dropped during"
+" the 3.0 beta cycle (in 3.0.0b8), before the first stable 3.0 release, so"
+" it is not available in any stable 3.x version. Use the magic filter:"
+msgstr ""
+"v2ʼdagi :code:`Text` filterining v3ʼda muqobili yoʻq: u 3.0 beta davrida "
+"(3.0.0b8 da), birinchi barqaror 3.0 relizidan oldin olib tashlangan, "
+"shuning uchun u hech bir barqaror 3.x versiyada mavjud emas. Magic "
+"filterdan foydalaning:"
+
+#: ../../migration_2_to_3.rst:366
+msgid ""
+"Don't confuse the removed filter with "
+":class:`aiogram.utils.formatting.Text` — that one is a text formatting "
+"tool, not a filter."
+msgstr ""
+"Olib tashlangan filterni :class:`aiogram.utils.formatting.Text` bilan "
+"adashtirmang — bu filter emas, matnni formatlash vositasi."
+
+#: ../../migration_2_to_3.rst:370
+msgid "Command arguments (:code:`message.get_args`)"
+msgstr "Buyruq argumentlari (:code:`message.get_args`)"
+
+#: ../../migration_2_to_3.rst:372
+msgid ""
+"The v2 method :code:`Message.get_args()` is removed. The "
+":class:`~aiogram.filters.command.Command` filter now passes a "
+":class:`~aiogram.filters.command.CommandObject` into the handler:"
+msgstr ""
+"v2ʼdagi :code:`Message.get_args()` metodi olib tashlandi. Endi "
+":class:`~aiogram.filters.command.Command` filteri handlerga "
+":class:`~aiogram.filters.command.CommandObject`\\ ʼni uzatadi:"
+
+#: ../../migration_2_to_3.rst:391
+msgid ""
+"Note that :code:`command.args` is :code:`None` (not an empty string) when"
+" the command has no arguments."
+msgstr ""
+"Eʼtibor bering, buyruqda argumentlar boʻlmasa, :code:`command.args` "
+"qiymati :code:`None` boʻladi (boʻsh satr emas)."
+
+#: ../../migration_2_to_3.rst:395
+msgid "Other removed :code:`Message` helpers"
+msgstr ":code:`Message`\\ ʼning olib tashlangan boshqa yordamchilari"
+
+#: ../../migration_2_to_3.rst:397
+msgid ""
+":code:`Message.is_command()`, :code:`Message.get_command()` and "
+":code:`Message.is_forward()` were removed **without replacement**. Inside"
+" the dispatcher, use the :class:`~aiogram.filters.command.Command` filter"
+" and :class:`~aiogram.filters.command.CommandObject` instead. If you "
+"inspect updates *outside* the dispatcher (custom routing, raw update "
+"processing), reimplement the checks manually:"
+msgstr ""
+":code:`Message.is_command()`, :code:`Message.get_command()` va "
+":code:`Message.is_forward()` **oʻrinbosarsiz** olib tashlandi. Dispetcher"
+" ichida ularning oʻrniga :class:`~aiogram.filters.command.Command` "
+"filteri va :class:`~aiogram.filters.command.CommandObject`\\ ʼdan "
+"foydalaning. Agar yangilanishlarni dispetcherdan *tashqarida* "
+"tekshirsangiz (maxsus marshrutlash, yangilanishlarni xom holda qayta "
+"ishlash), tekshiruvlarni qoʻlda qayta yozing:"
+
+#: ../../migration_2_to_3.rst:414
+msgid "Mind the exact v2 semantics when writing the replacement:"
+msgstr "Oʻrinbosar yozishda v2ʼning aniq semantikasini yodda tuting:"
+
+#: ../../migration_2_to_3.rst:416
+msgid ""
+"v2 :code:`is_command()` was literally \"text **or caption** starts with "
+":code:`/`\", and no :code:`bot_command` entity was required. A stricter "
+"entity-based check narrows behavior (captions stop counting, and commands"
+" that Telegram does not mark with an entity — e.g. non-ASCII ones like "
+":code:`/пинг` — stop matching); aiogram's own "
+":class:`~aiogram.filters.command.Command` filter also parses text/caption"
+" rather than entities."
+msgstr ""
+"v2ʼdagi :code:`is_command()` aynan \"matn **yoki izoh** :code:`/` bilan "
+"boshlanadi\" degani edi va :code:`bot_command` entityʼsi talab "
+"qilinmasdi. Entityʼga asoslangan qatʼiyroq tekshiruv xatti-harakatni "
+"toraytiradi (izohlar hisobga olinmay qoladi, Telegram entity bilan "
+"belgilamaydigan buyruqlar — masalan, :code:`/пинг` kabi ASCII "
+"boʻlmaganlari — mos kelmay qoladi); aiogramʼning oʻz "
+":class:`~aiogram.filters.command.Command` filteri ham entityʼlarni emas, "
+"matn/izohni tahlil qiladi."
+
+#: ../../migration_2_to_3.rst:422
+msgid ""
+"v2 :code:`is_forward()` was :code:`bool(message.forward_date)`. The field"
+" still exists on the v3 model but is deprecated and never populated since"
+" Bot API 7.0, so that check silently becomes always-false — use "
+":code:`message.forward_origin is not None` (see `Forwarded messages: "
+"forward_from is dead`_)."
+msgstr ""
+"v2ʼdagi :code:`is_forward()` — bu :code:`bool(message.forward_date)` edi."
+" Bu maydon v3 modelida hali ham mavjud, lekin eskirgan deb belgilangan va"
+" Bot API 7.0 dan beri hech qachon toʻldirilmaydi, shuning uchun bu "
+"tekshiruv jimgina doim false qaytaradigan boʻlib qoladi — "
+":code:`message.forward_origin is not None`\\ ʼdan foydalaning (`Forwarded"
+" messages: forward_from is dead`_\\ ʼga qarang)."
+
+#: ../../migration_2_to_3.rst:429
+msgid "Default state filter behavior is inverted"
+msgstr "State filterining standart xatti-harakati teskari oʻzgargan"
+
+#: ../../migration_2_to_3.rst:433
+msgid "This is one of the most dangerous silent changes in v3."
+msgstr "Bu v3ʼdagi eng xavfli jimgina oʻzgarishlardan biri."
+
+#: ../../migration_2_to_3.rst:435
+msgid ""
+"In v2 a handler **without** a state filter ran only in the default (no) "
+"state; to run in any state you had to pass :code:`state=\"*\"`."
+msgstr ""
+"v2ʼda state filteri **boʻlmagan** handler faqat standart (boʻsh) holatda "
+"ishlardi; istalgan holatda ishlashi uchun :code:`state=\"*\"` uzatish "
+"kerak edi."
+
+#: ../../migration_2_to_3.rst:437
+msgid ""
+"In v3 a handler **without** a :code:`StateFilter` (:code:`from "
+"aiogram.filters import StateFilter`) runs in **any** state."
+msgstr ""
+"v3ʼda :code:`StateFilter` (:code:`from aiogram.filters import "
+"StateFilter`) **boʻlmagan** handler **istalgan** holatda ishlaydi."
+
+#: ../../migration_2_to_3.rst:440
+msgid ""
+"After a naive migration, handlers start to trigger in situations where "
+"they were silently skipped before — e.g. a menu handler now fires in the "
+"middle of an FSM dialog."
+msgstr ""
+"Oddiy koʻchirishdan soʻng handlerlar avval jimgina oʻtkazib yuborilgan "
+"vaziyatlarda ishga tusha boshlaydi — masalan, menyu handleri endi FSM "
+"dialogi oʻrtasida ishga tushadi."
+
+#: ../../migration_2_to_3.rst:443
+msgid "Migration rules:"
+msgstr "Migratsiya qoidalari:"
+
+#: ../../migration_2_to_3.rst:445
+msgid "v2 :code:`state=\"*\"` -> v3: no state filter at all."
+msgstr "v2 :code:`state=\"*\"` -> v3: hech qanday state filteri yoʻq."
+
+#: ../../migration_2_to_3.rst:446
+msgid ""
+"v2 without state -> v3: :code:`StateFilter(None)` if you want to keep the"
+" old behavior."
+msgstr ""
+"v2 stateʼsiz -> v3: eski xatti-harakatni saqlamoqchi boʻlsangiz, "
+":code:`StateFilter(None)`."
+
+#: ../../migration_2_to_3.rst:447
+msgid ""
+"v2 :code:`state=MyGroup.my_state` -> v3: "
+":code:`StateFilter(MyGroup.my_state)` (or pass the state directly as a "
+"filter: :code:`@router.message(MyGroup.my_state)`)."
+msgstr ""
+"v2 :code:`state=MyGroup.my_state` -> v3: "
+":code:`StateFilter(MyGroup.my_state)` (yoki holatni bevosita filter "
+"sifatida uzating: :code:`@router.message(MyGroup.my_state)`)."
+
+#: ../../migration_2_to_3.rst:452
+msgid "Bot API"
+msgstr "Bot API"
+
+#: ../../migration_2_to_3.rst:454
+msgid ""
+"All API methods are now classes with validation, implemented via "
+"`pydantic <https://docs.pydantic.dev/>`_. These API calls are also "
+"available as methods in the Bot class."
+msgstr ""
+"Barcha API metodlari endi `pydantic <https://docs.pydantic.dev/>`_ orqali"
+" amalga oshirilgan, validatsiyaga ega klasslar. Bu API chaqiruvlari Bot "
+"klassida metodlar sifatida ham mavjud."
+
+#: ../../migration_2_to_3.rst:457
+msgid ""
+"More pre-defined Enums have been added and moved to the `aiogram.enums` "
+"sub-package. For example, the chat type enum is now "
+":class:`aiogram.enums.chat_type.ChatType` instead of "
+":code:`aiogram.types.chat.ChatType`."
+msgstr ""
+"Koʻproq oldindan belgilangan Enumʼlar qoʻshildi va ular `aiogram.enums` "
+"sub-paketiga koʻchirildi. Masalan, chat turi enumʼi endi "
+":code:`aiogram.types.chat.ChatType` oʻrniga "
+":class:`aiogram.enums.chat_type.ChatType`."
+
+#: ../../migration_2_to_3.rst:460
+msgid ""
+"The HTTP client session has been separated into a container that can be "
+"reused across different Bot instances within the application."
+msgstr ""
+"HTTP mijoz sessiyasi ilova ichidagi turli Bot obyektlarida qayta "
+"ishlatilishi mumkin boʻlgan alohida konteynerga ajratildi."
+
+#: ../../migration_2_to_3.rst:462
+msgid ""
+"API Exceptions are no longer classified by specific messages, as Telegram"
+" has no documented error codes. However, all errors are classified by "
+"HTTP status codes, and for each method, only one type of error can be "
+"associated with a given code. Therefore, in most cases, you should check "
+"only the error type (by status code) without inspecting the error "
+"message. More details can be found in the :ref:`exceptions section » "
+"<error-types>`."
+msgstr ""
+"API istisnolari endi aniq xabarlar boʻyicha tasniflanmaydi, chunki "
+"Telegramʼda hujjatlashtirilgan xato kodlari yoʻq. Biroq barcha xatolar "
+"HTTP status kodlari boʻyicha tasniflanadi va har bir metod uchun maʼlum "
+"kodga faqat bitta xato turi mos kelishi mumkin. Shuning uchun koʻp "
+"hollarda xato xabarini tekshirmasdan, faqat xato turini (status kodi "
+"boʻyicha) tekshirish kifoya. Batafsil maʼlumotni :ref:`istisnolar "
+"boʻlimida » <error-types>` topishingiz mumkin."
+
+#: ../../migration_2_to_3.rst:471
+msgid "Renamed methods"
+msgstr "Nomi oʻzgartirilgan metodlar"
+
+#: ../../migration_2_to_3.rst:473
+msgid "v2 kept some pre-Bot API 5.3 method names that are gone in v3:"
+msgstr ""
+"v2ʼda Bot API 5.3 dan oldingi baʼzi metod nomlari saqlanib qolgan edi, "
+"v3ʼda ular yoʻq:"
+
+#: ../../migration_2_to_3.rst:475
+msgid ""
+":code:`bot.kick_chat_member` -> :code:`bot.ban_chat_member` "
+"(:class:`aiogram.methods.ban_chat_member.BanChatMember`)"
+msgstr ""
+":code:`bot.kick_chat_member` -> :code:`bot.ban_chat_member` "
+"(:class:`aiogram.methods.ban_chat_member.BanChatMember`)"
+
+#: ../../migration_2_to_3.rst:477
+msgid ""
+":code:`bot.get_chat_members_count` -> :code:`bot.get_chat_member_count` "
+"(:class:`aiogram.methods.get_chat_member_count.GetChatMemberCount`)"
+msgstr ""
+":code:`bot.get_chat_members_count` -> :code:`bot.get_chat_member_count` "
+"(:class:`aiogram.methods.get_chat_member_count.GetChatMemberCount`)"
+
+#: ../../migration_2_to_3.rst:479
+msgid ""
+":code:`bot.set_sticker_set_thumb` -> "
+":code:`bot.set_sticker_set_thumbnail` "
+"(:class:`aiogram.methods.set_sticker_set_thumbnail.SetStickerSetThumbnail`)"
+msgstr ""
+":code:`bot.set_sticker_set_thumb` -> "
+":code:`bot.set_sticker_set_thumbnail` "
+"(:class:`aiogram.methods.set_sticker_set_thumbnail.SetStickerSetThumbnail`)"
+
+#: ../../migration_2_to_3.rst:481
+msgid ""
+":code:`bot.close_bot` -> :code:`bot.close` "
+"(:class:`aiogram.methods.close.Close`, the Bot API :code:`close` method; "
+"to close the HTTP client session, use :code:`await bot.session.close()`)"
+msgstr ""
+":code:`bot.close_bot` -> :code:`bot.close` "
+"(:class:`aiogram.methods.close.Close`, Bot APIʼdagi :code:`close` metodi;"
+" HTTP mijoz sessiyasini yopish uchun :code:`await bot.session.close()`\\ "
+"ʼdan foydalaning)"
+
+#: ../../migration_2_to_3.rst:484
+msgid ""
+":code:`bot.download_file_by_id` -> "
+":meth:`~aiogram.client.bot.Bot.download`, which accepts both a file id "
+"and a :class:`~aiogram.types.file.File`-like object"
+msgstr ""
+":code:`bot.download_file_by_id` -> "
+":meth:`~aiogram.client.bot.Bot.download`, u fayl idʼsini ham, "
+":class:`~aiogram.types.file.File`\\ ʼga oʻxshash obyektni ham qabul "
+"qiladi"
+
+#: ../../migration_2_to_3.rst:487
+msgid ""
+"All other methods follow the current Bot API names — when in doubt, check"
+" the method list in the API reference rather than assuming the v2 name "
+"still exists."
+msgstr ""
+"Qolgan barcha metodlar joriy Bot API nomlariga mos keladi — shubha "
+"boʻlsa, v2ʼdagi nom hali ham mavjud deb taxmin qilish oʻrniga API "
+"maʼlumotnomasidagi metodlar roʻyxatini tekshiring."
+
+#: ../../migration_2_to_3.rst:491
+msgid "Renames and removals inside Telegram types"
+msgstr "Telegram turlari ichidagi nom oʻzgarishlari va olib tashlashlar"
+
+#: ../../migration_2_to_3.rst:493
+msgid "The same applies to shortcuts and fields of the types themselves:"
+msgstr ""
+"Xuddi shu narsa turlarning oʻzidagi shortcutʼlar va maydonlarga ham "
+"tegishli:"
+
+#: ../../migration_2_to_3.rst:495
+msgid ""
+":code:`chat.kick(...)` -> :meth:`aiogram.types.chat.Chat.ban` "
+"(:meth:`aiogram.types.chat.Chat.unban` kept its name)."
+msgstr ""
+":code:`chat.kick(...)` -> :meth:`aiogram.types.chat.Chat.ban` "
+"(:meth:`aiogram.types.chat.Chat.unban` nomini saqlab qoldi)."
+
+#: ../../migration_2_to_3.rst:497
+msgid ""
+":code:`ChatPermissions.can_send_media_messages` no longer exists: Bot API"
+" 6.5 split it into the granular :code:`can_send_audios`, "
+":code:`can_send_documents`, :code:`can_send_photos`, "
+":code:`can_send_videos`, :code:`can_send_video_notes` and "
+":code:`can_send_voice_notes` flags."
+msgstr ""
+":code:`ChatPermissions.can_send_media_messages` endi mavjud emas: Bot API"
+" 6.5 uni batafsil :code:`can_send_audios`, :code:`can_send_documents`, "
+":code:`can_send_photos`, :code:`can_send_videos`, "
+":code:`can_send_video_notes` va :code:`can_send_voice_notes` flaglariga "
+"ajratdi."
+
+#: ../../migration_2_to_3.rst:504
+msgid ""
+"Telegram types in v3 accept extra fields, so "
+":code:`ChatPermissions(can_send_media_messages=True)` does **not** raise "
+"a validation error. The unknown field is sent to Telegram, ignored there,"
+" and the permissions you meant to grant are silently not applied. Replace"
+" it with the granular flags:"
+msgstr ""
+"v3ʼdagi Telegram turlari qoʻshimcha maydonlarni qabul qiladi, shuning "
+"uchun :code:`ChatPermissions(can_send_media_messages=True)` validatsiya "
+"xatosini **bermaydi**. Nomaʼlum maydon Telegramʼga yuboriladi, u yerda "
+"eʼtiborsiz qoldiriladi va siz bermoqchi boʻlgan ruxsatlar jimgina "
+"qoʻllanmaydi. Uni batafsil flaglar bilan almashtiring:"
+
+#: ../../migration_2_to_3.rst:527
+msgid "Constructors of types and methods are keyword-only"
+msgstr ""
+"Turlar va metodlar konstruktorlari faqat kalit soʻzli argumentlarni qabul"
+" qiladi"
+
+#: ../../migration_2_to_3.rst:529
+msgid ""
+"All Telegram types and API methods are `pydantic "
+"<https://docs.pydantic.dev/>`_ models now, so positional arguments are "
+"not accepted:"
+msgstr ""
+"Barcha Telegram turlari va API metodlari endi `pydantic "
+"<https://docs.pydantic.dev/>`_ modellari, shuning uchun pozitsion "
+"argumentlar qabul qilinmaydi:"
+
+#: ../../migration_2_to_3.rst:544
+msgid ""
+"Positional construction fails with a validation error at runtime, so this"
+" cannot be caught by import checks — grep for positional usages of "
+"Telegram types while migrating."
+msgstr ""
+"Pozitsion argumentlar bilan yaratish ishlash vaqtida validatsiya xatosi "
+"bilan tugaydi, shuning uchun buni import tekshiruvlari aniqlay olmaydi — "
+"migratsiya paytida Telegram turlarining pozitsion ishlatilishini grep "
+"orqali qidiring."
+
+#: ../../migration_2_to_3.rst:548
+msgid "Positional arguments of API calls now bind to different parameters"
+msgstr ""
+"API chaqiruvlarining pozitsion argumentlari endi boshqa parametrlarga "
+"bogʻlanadi"
+
+#: ../../migration_2_to_3.rst:552
+msgid ""
+"This is the quiet counterpart of the rule above. **Calls** of Bot API "
+"methods and of type shortcuts still accept positional arguments — and "
+"that is exactly the problem. New Bot API parameters were inserted into "
+"the middle of existing signatures, so v2-era positional calls compile, "
+"but the values land in the wrong parameters:"
+msgstr ""
+"Bu yuqoridagi qoidaning jimgina juftligi. Bot API metodlari va turlar "
+"shortcut larining **chaqiruvlari** hali ham pozitsion argumentlarni qabul"
+" qiladi — muammo aynan shunda. Yangi Bot API parametrlari mavjud "
+"signaturalarning oʻrtasiga qoʻshilgan, shuning uchun v2 davridagi "
+"pozitsion chaqiruvlar kompilyatsiya qilinadi, lekin qiymatlar notoʻgʻri "
+"parametrlarga tushadi:"
+
+#: ../../migration_2_to_3.rst:558
+msgid ""
+"The second parameter of :code:`bot.edit_message_text()` is now "
+":code:`business_connection_id` (it was :code:`chat_id` in v2), so "
+":code:`bot.edit_message_text(text, chat_id, message_id)` misbinds every "
+"argument after the first."
+msgstr ""
+":code:`bot.edit_message_text()`\\ ʼning ikkinchi parametri endi "
+":code:`business_connection_id` (v2ʼda u :code:`chat_id` edi), shuning "
+"uchun :code:`bot.edit_message_text(text, chat_id, message_id)` "
+"birinchisidan keyingi barcha argumentlarni notoʻgʻri bogʻlaydi."
+
+#: ../../migration_2_to_3.rst:562
+msgid ""
+"The second parameter of :meth:`aiogram.types.message.Message.answer` is "
+"now :code:`direct_messages_topic_id` (it was :code:`parse_mode` in v2), "
+"so :code:`message.answer(text, parse_mode)` passes the parse mode as a "
+"topic id."
+msgstr ""
+":meth:`aiogram.types.message.Message.answer`\\ ʼning ikkinchi parametri "
+"endi :code:`direct_messages_topic_id` (v2ʼda u :code:`parse_mode` edi), "
+"shuning uchun :code:`message.answer(text, parse_mode)` parse modeʼni "
+"topic id sifatida uzatadi."
+
+#: ../../migration_2_to_3.rst:566
+msgid ""
+"How this fails depends on the values, and neither way is caught before "
+"the code path actually runs:"
+msgstr ""
+"Bu qanday xatoga olib kelishi qiymatlarga bogʻliq va har ikki holatda ham"
+" kodning shu qismi haqiqatda ishga tushmaguncha xato aniqlanmaydi:"
+
+#: ../../migration_2_to_3.rst:569
+msgid ""
+"**Type-incompatible** bindings (an :code:`int` chat id into the "
+":code:`str | None` business connection id, :code:`\"HTML\"` into an "
+":code:`int | None` topic id) raise :code:`ValidationError` — loud, but "
+"only at runtime, on the affected call."
+msgstr ""
+"**Turi mos kelmaydigan** bogʻlanishlar (:code:`int` chat idʼning "
+":code:`str | None` business connection idʼga, :code:`\"HTML\"`\\ ʼning "
+":code:`int | None` topic idʼga tushishi) :code:`ValidationError` beradi —"
+" ochiq xato, lekin faqat ishlash vaqtida, aynan shu chaqiruvda."
+
+#: ../../migration_2_to_3.rst:573
+msgid ""
+"**Type-compatible** bindings pass silently: an :code:`\"@username\"` chat"
+" id is a perfectly valid :code:`str` for :code:`business_connection_id`, "
+"and a wrapper forwarding :code:`parse_mode=None` binds "
+":code:`direct_messages_topic_id=None` — the message is sent, just with "
+"formatting silently dropped."
+msgstr ""
+"**Turi mos keladigan** bogʻlanishlar jimgina oʻtib ketadi: "
+":code:`\"@username\"` chat idʼsi :code:`business_connection_id` uchun "
+"mutlaqo toʻgʻri :code:`str`, :code:`parse_mode=None`\\ ʼni uzatadigan "
+"oʻram esa :code:`direct_messages_topic_id=None`\\ ʼni bogʻlaydi — xabar "
+"yuboriladi, faqat formatlash jimgina yoʻqoladi."
+
+#: ../../migration_2_to_3.rst:578
+msgid ""
+"Pass **all** Bot API method arguments as keywords, and audit every "
+"positional call while migrating:"
+msgstr ""
+"Bot API metodlarining **barcha** argumentlarini kalit soʻzlar bilan "
+"uzating va migratsiya paytida har bir pozitsion chaqiruvni tekshirib "
+"chiqing:"
+
+#: ../../migration_2_to_3.rst:595
+msgid "Telegram objects behavior"
+msgstr "Telegram obyektlarining xatti-harakati"
+
+#: ../../migration_2_to_3.rst:598
+msgid "Incoming objects are immutable (frozen)"
+msgstr "Kiruvchi obyektlar oʻzgarmas (frozen)"
+
+#: ../../migration_2_to_3.rst:600
+msgid ""
+"Telegram types in v3 are pydantic models, and the types you **receive** "
+"from Telegram are frozen: :code:`Message`, :code:`CallbackQuery`, "
+":code:`User`, :code:`Chat` and every other subclass of "
+":code:`aiogram.types.base.TelegramObject`. Any code that mutated such "
+"objects in-place (most commonly tests) must be updated:"
+msgstr ""
+"v3ʼdagi Telegram turlari — pydantic modellari, Telegramʼdan **qabul "
+"qilinadigan** turlar esa muzlatilgan (frozen): :code:`Message`, "
+":code:`CallbackQuery`, :code:`User`, :code:`Chat` va "
+":code:`aiogram.types.base.TelegramObject`\\ ʼning boshqa barcha voris "
+"klasslari. Bunday obyektlarni joyida oʻzgartiradigan har qanday kodni "
+"(koʻpincha bu testlar) yangilash kerak:"
+
+#: ../../migration_2_to_3.rst:615
+msgid ""
+"The \"input\" types you build yourself and **send** to Telegram remain "
+"mutable — they inherit :code:`aiogram.types.base.MutableTelegramObject` "
+"(:code:`frozen=False`): "
+":class:`~aiogram.types.inline_keyboard_button.InlineKeyboardButton`, "
+":class:`~aiogram.types.keyboard_button.KeyboardButton`, the reply markup "
+"types, :class:`~aiogram.types.bot_command.BotCommand`, "
+":class:`~aiogram.types.message_entity.MessageEntity`, "
+":class:`~aiogram.types.chat_permissions.ChatPermissions`, the "
+":code:`InputMedia*` family and others. Assigning to their fields still "
+"works."
+msgstr ""
+"Siz oʻzingiz yaratib, Telegramʼga **yuboradigan** \"kirish\" turlari "
+"oʻzgaruvchan boʻlib qoladi — ular "
+":code:`aiogram.types.base.MutableTelegramObject`\\ ʼdan meros oladi "
+"(:code:`frozen=False`): "
+":class:`~aiogram.types.inline_keyboard_button.InlineKeyboardButton`, "
+":class:`~aiogram.types.keyboard_button.KeyboardButton`, reply markup "
+"turlari, :class:`~aiogram.types.bot_command.BotCommand`, "
+":class:`~aiogram.types.message_entity.MessageEntity`, "
+":class:`~aiogram.types.chat_permissions.ChatPermissions`, "
+":code:`InputMedia*` oilasi va boshqalar. Ularning maydonlariga qiymat "
+"berish hali ham ishlaydi."
+
+#: ../../migration_2_to_3.rst:626
+msgid "Optional list fields are :code:`None`, not :code:`[]`"
+msgstr "Ixtiyoriy roʻyxat maydonlari :code:`[]` emas, :code:`None`"
+
+#: ../../migration_2_to_3.rst:630
+msgid ""
+"In v2, optional array fields defaulted to empty lists. In v3 they are "
+":code:`None` when absent, matching the Bot API. This is not specific to "
+":class:`~aiogram.types.message.Message` — it holds for **every** optional"
+" array field on **every** type, and there are dozens of them across the "
+"API."
+msgstr ""
+"v2ʼda ixtiyoriy massiv maydonlarining standart qiymati boʻsh roʻyxat edi."
+" v3ʼda ular mavjud boʻlmaganda Bot APIʼga mos ravishda :code:`None` "
+"boʻladi. Bu faqat :class:`~aiogram.types.message.Message`\\ ʼga xos emas "
+"— bu **har bir** turdagi **har bir** ixtiyoriy massiv maydoniga tegishli "
+"va APIʼda ularning soni oʻnlab."
+
+#: ../../migration_2_to_3.rst:635
+msgid ""
+"Code like :code:`for entity in message.entities:` passes review and works"
+" on most messages, then raises :code:`TypeError` on the first message "
+"without entities. The same applies to **API responses**, not only "
+"incoming updates: e.g. :code:`WebhookInfo.allowed_updates` is "
+":code:`None` when unrestricted, so "
+":code:`set(webhook_info.allowed_updates)` crashes right at startup. "
+"Always default the value:"
+msgstr ""
+":code:`for entity in message.entities:` kabi kod koʻrib chiqishdan oʻtadi"
+" va koʻpchilik xabarlarda ishlaydi, keyin esa entityʼsiz birinchi xabarda"
+" :code:`TypeError` beradi. Xuddi shu narsa nafaqat kiruvchi "
+"yangilanishlarga, balki **API javoblariga** ham tegishli: masalan, "
+"cheklovlar boʻlmasa :code:`WebhookInfo.allowed_updates` :code:`None` "
+"boʻladi, shuning uchun :code:`set(webhook_info.allowed_updates)` ishga "
+"tushishdayoq xato bilan tugaydi. Har doim standart qiymat bering:"
+
+#: ../../migration_2_to_3.rst:650
+msgid "Unix timestamps became :code:`datetime`"
+msgstr "Unix timestampʼlar :code:`datetime`\\ ʼga aylandi"
+
+#: ../../migration_2_to_3.rst:654
+msgid ""
+"v2 handled date fields inconsistently, per field. Some were parsed into "
+":code:`datetime` (:code:`Message.date`, :code:`Message.edit_date`, "
+":code:`ChatMember.until_date` were declared as "
+":code:`fields.DateTimeField()`), others stayed raw Unix integers "
+"(:code:`WebhookInfo.last_error_date`, :code:`PassportFile.file_date` were"
+" plain :code:`fields.Field()` typed as :code:`base.Integer`). In "
+":code:`WebhookInfo` the two kinds sat next to each other: "
+":code:`last_error_date` was an :code:`int`, while "
+":code:`last_synchronization_error_date` right below it was a "
+":code:`datetime`."
+msgstr ""
+"v2 sana maydonlarini har bir maydon uchun turlicha qayta ishlardi. "
+"Baʼzilari :code:`datetime`\\ ʼga oʻgirilardi (:code:`Message.date`, "
+":code:`Message.edit_date`, :code:`ChatMember.until_date` "
+":code:`fields.DateTimeField()` sifatida eʼlon qilingan edi), boshqalari "
+"esa xom Unix butun sonlar boʻlib qolardi "
+"(:code:`WebhookInfo.last_error_date`, :code:`PassportFile.file_date` "
+":code:`base.Integer` turidagi oddiy :code:`fields.Field()` edi). "
+":code:`WebhookInfo`\\ ʼda ikkala tur yonma-yon turardi: "
+":code:`last_error_date` — :code:`int`, uning ostidagi "
+":code:`last_synchronization_error_date` esa :code:`datetime` edi."
+
+#: ../../migration_2_to_3.rst:664
+msgid ""
+"In v3 **every** date field uses the same annotated type, "
+":code:`aiogram.types.custom.DateTime`, and pydantic parses the incoming "
+"Unix timestamp into a timezone-**aware** :code:`datetime` in UTC "
+"(:code:`message.date.tzinfo` is UTC). Serialization back to the Bot API "
+"converts it to an :code:`int` again, so you never build timestamps by "
+"hand."
+msgstr ""
+"v3ʼda **har bir** sana maydoni bir xil annotatsiyalangan turdan — "
+":code:`aiogram.types.custom.DateTime`\\ ʼdan foydalanadi va pydantic "
+"kiruvchi Unix timestampʼni UTCʼdagi vaqt zonasini **biladigan** (aware) "
+":code:`datetime`\\ ʼga oʻgiradi (:code:`message.date.tzinfo` — UTC). Bot "
+"APIʼga qayta seriyalashda u yana :code:`int`\\ ʼga aylantiriladi, shuning"
+" uchun timestampʼlarni hech qachon qoʻlda yasamaysiz."
+
+#: ../../migration_2_to_3.rst:670
+msgid ""
+"Every v2-era manual conversion therefore breaks with a :code:`TypeError` "
+"(the exact message depends on the Python version), and only when that "
+"line actually runs:"
+msgstr ""
+"Shuning uchun v2 davridagi har qanday qoʻlda oʻgirish :code:`TypeError` "
+"bilan buziladi (aniq xabar Python versiyasiga bogʻliq) va faqat oʻsha "
+"qator haqiqatda ishga tushganda:"
+
+#: ../../migration_2_to_3.rst:687
+msgid ""
+"Watch for the mirror-image trap: since the values are timezone-aware, "
+"comparing one with a naive :code:`datetime` raises :code:`TypeError: "
+"can't compare offset-naive and offset-aware datetimes`. Use an aware "
+"value on the other side of the comparison — e.g. "
+":code:`datetime.now(timezone.utc)` instead of :code:`datetime.utcnow()`."
+msgstr ""
+"Teskari tuzoqdan ehtiyot boʻling: qiymatlar vaqt zonasini bilgani uchun "
+"ularni vaqt zonasisiz (naive) :code:`datetime` bilan solishtirish "
+":code:`TypeError: can't compare offset-naive and offset-aware datetimes` "
+"xatosini beradi. Solishtirishning ikkinchi tomonida ham vaqt zonasini "
+"biladigan qiymatdan foydalaning — masalan, :code:`datetime.utcnow()` "
+"oʻrniga :code:`datetime.now(timezone.utc)`."
+
+#: ../../migration_2_to_3.rst:694
+msgid "Objects are compared by value, not by id"
+msgstr "Obyektlar id boʻyicha emas, qiymat boʻyicha solishtiriladi"
+
+#: ../../migration_2_to_3.rst:698
+msgid "This is a silent breakage with no error message at all."
+msgstr "Bu umuman xato xabarisiz jimgina buzilish."
+
+#: ../../migration_2_to_3.rst:700
+msgid ""
+"In v2, :code:`User.__hash__` returned :code:`self.id` and "
+":code:`TelegramObject.__eq__` compared the class plus that hash, so two "
+":code:`User` objects describing the same person were **equal regardless "
+"of which fields were filled in**."
+msgstr ""
+"v2ʼda :code:`User.__hash__` :code:`self.id`\\ ʼni qaytarardi, "
+":code:`TelegramObject.__eq__` esa klass va shu hashʼni solishtirardi, "
+"shuning uchun bir odamni tavsiflovchi ikkita :code:`User` obyekti **qaysi"
+" maydonlar toʻldirilganidan qatʼi nazar teng** edi."
+
+#: ../../migration_2_to_3.rst:705
+msgid ""
+"In v3 there is no custom :code:`__eq__` / :code:`__hash__`: pydantic "
+"compares all fields, and frozen models hash over the field values. "
+"Different API responses fill in different subsets of fields — the "
+":code:`from_user` of an update, an entry of "
+":code:`get_chat_administrators()` and the result of :code:`get_me()` are "
+"all different objects for the same user — so comparisons that used to "
+"match now silently stop matching:"
+msgstr ""
+"v3ʼda maxsus :code:`__eq__` / :code:`__hash__` yoʻq: pydantic barcha "
+"maydonlarni solishtiradi, muzlatilgan modellar esa hashʼni maydon "
+"qiymatlari boʻyicha hisoblaydi. Turli API javoblari maydonlarning turli "
+"qismlarini toʻldiradi — yangilanishdagi :code:`from_user`, "
+":code:`get_chat_administrators()`\\ ʼdagi yozuv va :code:`get_me()` "
+"natijasi bir foydalanuvchi uchun turli obyektlar — shuning uchun avval "
+"mos kelgan solishtirishlar endi jimgina mos kelmay qoladi:"
+
+#: ../../migration_2_to_3.rst:732
+msgid ""
+"The same applies to deduplication: :code:`set[User]` and "
+":code:`dict[User, ...]` no longer collapse duplicates of the same user — "
+"build the set over :code:`user.id` instead."
+msgstr ""
+"Xuddi shu narsa takrorlarni olib tashlashga ham tegishli: "
+":code:`set[User]` va :code:`dict[User, ...]` endi bir foydalanuvchining "
+"takrorlarini birlashtirmaydi — toʻplamni :code:`user.id` boʻyicha tuzing."
+
+#: ../../migration_2_to_3.rst:737
+msgid "The :code:`.bot` attribute and shortcut methods"
+msgstr ":code:`.bot` atributi va shortcut metodlar"
+
+#: ../../migration_2_to_3.rst:739
+msgid ""
+"In v2 shortcuts like :code:`message.answer(...)` resolved the bot "
+"instance from a global context. In v3 the bot instance is attached to "
+"every object **during deserialization of an update**, through the "
+"pydantic validation context."
+msgstr ""
+"v2ʼda :code:`message.answer(...)` kabi shortcutʼlar bot obyektini global "
+"kontekstdan olardi. v3ʼda bot obyekti har bir obyektga **yangilanishni "
+"deseriyalash paytida** pydantic validatsiya konteksti orqali "
+"biriktiriladi."
+
+#: ../../migration_2_to_3.rst:743
+msgid ""
+"Objects received in handlers work as before: :code:`await "
+"message.answer(...)` is fine."
+msgstr ""
+"Handlerlarda qabul qilingan obyektlar avvalgidek ishlaydi: :code:`await "
+"message.answer(...)` muammosiz ishlaydi."
+
+#: ../../migration_2_to_3.rst:747
+msgid ""
+"Objects you create manually (or deserialize yourself) have "
+":code:`bot=None`, and their shortcut methods fail at call time. Bind the "
+"bot explicitly:"
+msgstr ""
+"Qoʻlda yaratgan (yoki oʻzingiz deseriyalagan) obyektlaringizda "
+":code:`bot=None` boʻladi va ularning shortcut metodlari chaqirilganda "
+"xato beradi. Botni aniq biriktiring:"
+
+#: ../../migration_2_to_3.rst:756
+msgid ""
+"For background tasks and code far from handlers, pass the :code:`bot` "
+"instance explicitly instead of relying on shortcuts of stored objects."
+msgstr ""
+"Fon vazifalari va handlerlardan uzoqdagi kod uchun saqlangan "
+"obyektlarning shortcut lariga tayanish oʻrniga :code:`bot` obyektini aniq"
+" uzating."
+
+#: ../../migration_2_to_3.rst:760
+msgid "Forwarded messages: :code:`forward_from` is dead"
+msgstr "Forward qilingan xabarlar: :code:`forward_from` endi ishlamaydi"
+
+#: ../../migration_2_to_3.rst:764
+msgid ""
+"The v2-era fields :code:`forward_date`, :code:`forward_from`, "
+":code:`forward_from_chat`, :code:`forward_from_message_id` still exist on"
+" :class:`~aiogram.types.message.Message` (deprecated), but since Bot API "
+"7.0 Telegram **no longer sends them** — so migrated code that reads them "
+"compiles and silently sees :code:`None`. Use "
+":attr:`~aiogram.types.message.Message.forward_origin` instead:"
+msgstr ""
+"v2 davridagi :code:`forward_date`, :code:`forward_from`, "
+":code:`forward_from_chat`, :code:`forward_from_message_id` maydonlari "
+":class:`~aiogram.types.message.Message`\\ ʼda hali ham mavjud (eskirgan "
+"deb belgilangan), lekin Bot API 7.0 dan beri Telegram **ularni "
+"yubormaydi** — shuning uchun ularni oʻqiydigan koʻchirilgan kod "
+"kompilyatsiya qilinadi va jimgina :code:`None`\\ ʼni koʻradi. Buning "
+"oʻrniga :attr:`~aiogram.types.message.Message.forward_origin`\\ ʼdan "
+"foydalaning:"
+
+#: ../../migration_2_to_3.rst:778
+msgid ""
+"Note that this cuts both ways: in v2 these checks had been silently "
+"returning :code:`False`/:code:`None` since Bot API 7.0, disabling every "
+"code branch behind them — and an honest migration to "
+":code:`forward_origin` **resurrects those branches**, a production "
+"behavior change no linter or test will flag. Before migrating, audit "
+"which v2 field checks (:code:`forward_*`, :code:`via_bot`, anything "
+"removed by newer Bot API versions) are already always false on your real "
+"traffic: each one is a branch that will either come back to life or "
+"should be consciously removed."
+msgstr ""
+"Eʼtibor bering, bu ikki tomonlama taʼsir qiladi: v2ʼda bu tekshiruvlar "
+"Bot API 7.0 dan beri jimgina :code:`False`/:code:`None` qaytarib kelgan "
+"va ularning ortidagi barcha kod tarmoqlarini oʻchirib qoʻygan — "
+":code:`forward_origin`\\ ʼga halol migratsiya esa **bu tarmoqlarni qayta "
+"tiriltiradi**, bu productionʼdagi xatti-harakat oʻzgarishi boʻlib, uni "
+"hech qanday linter yoki test aniqlamaydi. Migratsiyadan oldin v2ʼdagi "
+"qaysi maydon tekshiruvlari (:code:`forward_*`, :code:`via_bot`, Bot "
+"APIʼning yangi versiyalarida olib tashlangan har qanday narsa) real "
+"trafikingizda allaqachon doim false ekanini tekshiring: ularning har biri"
+" yo qayta jonlanadigan, yo ongli ravishda olib tashlanishi kerak boʻlgan "
+"tarmoq."
+
+#: ../../migration_2_to_3.rst:788
+msgid ":code:`CallbackQuery.message` can be inaccessible"
+msgstr ":code:`CallbackQuery.message` mavjud boʻlmasligi mumkin"
+
+#: ../../migration_2_to_3.rst:792
+msgid ""
+"In v2, :code:`callback_query.message` was a regular :code:`Message` (or "
+":code:`None`), and pressing a button attached to a message older than 48 "
+"hours produced a :code:`MESSAGE_ID_INVALID` API error that your error "
+"handlers caught."
+msgstr ""
+"v2ʼda :code:`callback_query.message` oddiy :code:`Message` (yoki "
+":code:`None`) edi va 48 soatdan eski xabarga biriktirilgan tugmani bosish"
+" :code:`MESSAGE_ID_INVALID` API xatosini berardi, uni esa xato "
+"handlerlaringiz ushlardi."
+
+#: ../../migration_2_to_3.rst:796
+msgid ""
+"In v3 the field is :code:`Message | InaccessibleMessage | None`. For old "
+"or deleted messages Telegram sends "
+":class:`~aiogram.types.inaccessible_message.InaccessibleMessage`, which "
+"carries only :code:`chat`/:code:`message_id`/:code:`date` (no message "
+"content fields at all) and has no **editing or deleting** shortcuts "
+"(:code:`edit_text`, :code:`edit_reply_markup`, :code:`edit_caption`, "
+":code:`delete`, :code:`forward`, :code:`pin`, …) — "
+":code:`callback_query.message.edit_text(...)` raises "
+":code:`AttributeError` in Python before any API call is made, so the "
+"whole v2-era \"expired button\" handling silently stops working. "
+"(:code:`answer_*`/:code:`reply_*` send shortcuts *do* exist on "
+":code:`InaccessibleMessage` since aiogram 3.13.) Check the type first:"
+msgstr ""
+"v3ʼda bu maydon :code:`Message | InaccessibleMessage | None`. Eski yoki "
+"oʻchirilgan xabarlar uchun Telegram "
+":class:`~aiogram.types.inaccessible_message.InaccessibleMessage` "
+"yuboradi, unda faqat :code:`chat`/:code:`message_id`/:code:`date` bor "
+"(xabar mazmuni maydonlari umuman yoʻq) va **tahrirlash yoki oʻchirish** "
+"shortcutʼlari yoʻq (:code:`edit_text`, :code:`edit_reply_markup`, "
+":code:`edit_caption`, :code:`delete`, :code:`forward`, :code:`pin`, …) — "
+":code:`callback_query.message.edit_text(...)` hech qanday API "
+"chaqiruvidan oldin Pythonʼda :code:`AttributeError` beradi, shuning uchun"
+" v2 davridagi \"muddati oʻtgan tugma\" ni qayta ishlash butunlay jimgina "
+"ishlamay qoladi. (:code:`answer_*`/:code:`reply_*` yuborish shortcutʼlari"
+" aiogram 3.13 dan beri :code:`InaccessibleMessage`\\ ʼda *mavjud*.) Avval"
+" turni tekshiring:"
+
+#: ../../migration_2_to_3.rst:818
+msgid ":code:`repr()` of objects is much larger now"
+msgstr "Obyektlarning :code:`repr()`\\ ʼi endi ancha katta"
+
+#: ../../migration_2_to_3.rst:820
+#, python-format
+msgid ""
+"In v2, :code:`repr(message)` was compact; in v3, pydantic renders "
+"**every** field, including the ~150 :code:`None`-valued optional ones. "
+"Log statements like :code:`log.debug(\"Processing %r\", message)` "
+"multiply log volume by orders of magnitude after migration — on busy bots"
+" this has a real storage/latency cost. Log selected fields (e.g. "
+":code:`message.message_id`, :code:`message.chat.id`) instead of whole "
+"objects on hot paths."
+msgstr ""
+"v2ʼda :code:`repr(message)` ixcham edi; v3ʼda pydantic **har bir** "
+"maydonni, jumladan qiymati :code:`None` boʻlgan ~150 ta ixtiyoriy "
+"maydonni ham chiqaradi. :code:`log.debug(\"Processing %r\", message)` "
+"kabi log yozuvlari migratsiyadan soʻng log hajmini bir necha baravar "
+"oshiradi — band botlarda bu xotira/kechikish uchun real xarajat. Koʻp "
+"ishlatiladigan yoʻllarda butun obyektlar oʻrniga tanlangan maydonlarni "
+"(masalan, :code:`message.message_id`, :code:`message.chat.id`) logʼga "
+"yozing."
+
+#: ../../migration_2_to_3.rst:830
+msgid "Telegram objects transformation (to dict, to json, from json)"
+msgstr "Telegram obyektlarini oʻgirish (dictʼga, jsonʼga, jsonʼdan)"
+
+#: ../../migration_2_to_3.rst:832
+msgid ""
+"Methods :code:`TelegramObject.to_object()`, "
+":code:`TelegramObject.as_json()` and :code:`TelegramObject.to_python()` "
+"have been removed due to the use of `pydantic "
+"<https://docs.pydantic.dev/>`_ models."
+msgstr ""
+"`pydantic <https://docs.pydantic.dev/>`_ modellaridan foydalanilgani "
+"sababli :code:`TelegramObject.to_object()`, "
+":code:`TelegramObject.as_json()` va :code:`TelegramObject.to_python()` "
+"metodlari olib tashlandi."
+
+#: ../../migration_2_to_3.rst:835
+msgid ""
+":code:`TelegramObject.to_object()` should be replaced by "
+":code:`TelegramObject.model_validate()` (`Read more "
+"<https://docs.pydantic.dev/2.7/api/base_model/#pydantic.BaseModel.model_validate>`_)"
+msgstr ""
+":code:`TelegramObject.to_object()`\\ ʼni "
+":code:`TelegramObject.model_validate()` bilan almashtirish kerak "
+"(`Batafsil "
+"<https://docs.pydantic.dev/2.7/api/base_model/#pydantic.BaseModel.model_validate>`_)"
+
+#: ../../migration_2_to_3.rst:837
+msgid ""
+":code:`<TelegramObject>.as_json()` should be replaced by "
+":code:`json.dumps(deserialize_telegram_object_to_python(<TelegramObject>))`"
+msgstr ""
+":code:`<TelegramObject>.as_json()`\\ ʼni "
+":code:`json.dumps(deserialize_telegram_object_to_python(<TelegramObject>))`"
+" bilan almashtirish kerak"
+
+#: ../../migration_2_to_3.rst:839
+msgid ""
+":code:`<TelegramObject>.to_python()` should be replaced by "
+":func:`aiogram.utils.serialization.deserialize_telegram_object_to_python`"
+msgstr ""
+":code:`<TelegramObject>.to_python()`\\ ʼni "
+":func:`aiogram.utils.serialization.deserialize_telegram_object_to_python`"
+" bilan almashtirish kerak"
+
+#: ../../migration_2_to_3.rst:844
+msgid ""
+"The *obvious* pydantic replacement — bare :code:`model_dump()` — is "
+"**not** equivalent to v2 :code:`to_python()` and silently changes the "
+"data shape: it includes every unset optional field as :code:`None` "
+"(dozens of keys even for small objects, ~150 for a "
+":class:`~aiogram.types.message.Message`) and returns "
+":code:`datetime`/enum values as Python objects rather than JSON "
+"primitives. Code that dumps objects into MongoDB or an external API gets "
+"bloated documents and a different wire format without a single error — "
+"e.g. a Mongo :code:`$set` built from :code:`model_dump()` overwrites "
+"previously stored values with :code:`None`. Use "
+":func:`~aiogram.utils.serialization.deserialize_telegram_object_to_python`,"
+" or at least :code:`model_dump(mode=\"json\", exclude_none=True)`."
+msgstr ""
+"pydanticʼdagi *koʻzga tashlanadigan* oʻrinbosar — oddiy "
+":code:`model_dump()` — v2ʼdagi :code:`to_python()`\\ ʼga **teng emas** va"
+" maʼlumotlar shaklini jimgina oʻzgartiradi: u qiymat berilmagan har bir "
+"ixtiyoriy maydonni :code:`None` sifatida qoʻshadi (kichik obyektlarda ham"
+" oʻnlab kalitlar, :class:`~aiogram.types.message.Message` uchun ~150 ta) "
+"va :code:`datetime`/enum qiymatlarini JSON primitivlari emas, Python "
+"obyektlari sifatida qaytaradi. Obyektlarni MongoDB yoki tashqi APIʼga "
+"yozadigan kod birorta ham xatosiz shishgan hujjatlar va boshqa formatga "
+"ega boʻladi — masalan, :code:`model_dump()`\\ ʼdan tuzilgan Mongo "
+":code:`$set` avval saqlangan qiymatlarni :code:`None` bilan ustidan yozib"
+" yuboradi. "
+":func:`~aiogram.utils.serialization.deserialize_telegram_object_to_python`\\"
+" ʼdan yoki hech boʻlmaganda :code:`model_dump(mode=\"json\", "
+"exclude_none=True)`\\ ʼdan foydalaning."
+
+#: ../../migration_2_to_3.rst:873
+msgid "ChatMember tools"
+msgstr "ChatMember vositalari"
+
+#: ../../migration_2_to_3.rst:877
+msgid ""
+"The tools below (:code:`ChatMemberAdapter`, :code:`ADMINS`, "
+":code:`MEMBERS`) were added in aiogram **3.9**; on earlier 3.x releases, "
+"use :func:`isinstance` checks against the concrete :code:`ChatMember*` "
+"classes directly."
+msgstr ""
+"Quyidagi vositalar (:code:`ChatMemberAdapter`, :code:`ADMINS`, "
+":code:`MEMBERS`) aiogram **3.9**\\ ʼda qoʻshilgan; undan oldingi 3.x "
+"relizlarida aniq :code:`ChatMember*` klasslariga nisbatan bevosita "
+":func:`isinstance` tekshiruvlaridan foydalaning."
+
+#: ../../migration_2_to_3.rst:882
+msgid ""
+"Now :class:`aiogram.types.chat_member.ChatMember` no longer contains "
+"tools to resolve an object with the appropriate status."
+msgstr ""
+"Endi :class:`aiogram.types.chat_member.ChatMember` tegishli statusga ega "
+"obyektni aniqlash vositalarini oʻz ichiga olmaydi."
+
+#: ../../migration_2_to_3.rst:898
+msgid ""
+"Now :class:`aiogram.types.chat_member.ChatMember` and all its child "
+"classes no longer contain methods for checking for membership in certain "
+"logical groups. As a substitute, you can use pre-defined groups or create"
+" such groups yourself and check their entry using the :func:`isinstance` "
+"function"
+msgstr ""
+"Endi :class:`aiogram.types.chat_member.ChatMember` va uning barcha voris "
+"klasslari maʼlum mantiqiy guruhlarga aʼzolikni tekshirish metodlarini oʻz"
+" ichiga olmaydi. Oʻrniga oldindan belgilangan guruhlardan "
+"foydalanishingiz yoki bunday guruhlarni oʻzingiz yaratib, ularga kirishni"
+" :func:`isinstance` funksiyasi orqali tekshirishingiz mumkin"
+
+#: ../../migration_2_to_3.rst:924
+msgid ""
+":code:`isinstance(chat_member, MEMBERS)` is also :code:`True` for a "
+"restricted user who has left the chat, because such a user keeps the "
+":code:`restricted` status. :code:`is_chat_member()` checks "
+":code:`is_member` of restricted users (:code:`is_chat_member()` was added"
+" in aiogram **3.32**)."
+msgstr ""
+":code:`isinstance(chat_member, MEMBERS)` chatni tark etgan cheklangan "
+"foydalanuvchi uchun ham :code:`True` boʻladi, chunki bunday foydalanuvchi"
+" :code:`restricted` statusini saqlab qoladi. :code:`is_chat_member()` "
+"cheklangan foydalanuvchilarning :code:`is_member` maydonini tekshiradi "
+"(:code:`is_chat_member()` aiogram **3.32**\\ ʼda qoʻshilgan)."
+
+#: ../../migration_2_to_3.rst:930
+msgid ""
+"You also can independently create group similar to ADMINS that fits the "
+"logic of your application."
+msgstr ""
+"Shuningdek, ilovangiz mantiqiga mos keladigan ADMINSʼga oʻxshash guruhni "
+"mustaqil yaratishingiz mumkin."
+
+#: ../../migration_2_to_3.rst:932
+msgid ""
+"E.g., you can create a PUNISHED group and include banned and restricted "
+"members there!"
+msgstr ""
+"Masalan, PUNISHED guruhini yaratib, unga bloklangan va cheklangan "
+"aʼzolarni kiritishingiz mumkin!"
+
+#: ../../migration_2_to_3.rst:938
+msgid "Exceptions"
+msgstr "Istisnolar"
+
+#: ../../migration_2_to_3.rst:941
+msgid "Mapping (v2 -> v3)"
+msgstr "Moslik (v2 -> v3)"
+
+#: ../../migration_2_to_3.rst:943
+msgid "All v3 exception classes live in :code:`aiogram.exceptions`."
+msgstr ""
+"v3ʼdagi barcha istisno klasslari :code:`aiogram.exceptions`\\ ʼda "
+"joylashgan."
+
+#: ../../migration_2_to_3.rst:945
+msgid ""
+":code:`RetryAfter` -> :class:`~aiogram.exceptions.TelegramRetryAfter` "
+"(key attribute: :code:`retry_after`, int — see the warning below)"
+msgstr ""
+":code:`RetryAfter` -> :class:`~aiogram.exceptions.TelegramRetryAfter` "
+"(asosiy atribut: :code:`retry_after`, int — quyidagi ogohlantirishga "
+"qarang)"
+
+#: ../../migration_2_to_3.rst:947
+msgid ""
+":code:`MigrateToChat` -> "
+":class:`~aiogram.exceptions.TelegramMigrateToChat` (key attribute: "
+":code:`migrate_to_chat_id`, int — same name as in v2)"
+msgstr ""
+":code:`MigrateToChat` -> "
+":class:`~aiogram.exceptions.TelegramMigrateToChat` (asosiy atribut: "
+":code:`migrate_to_chat_id`, int — v2ʼdagi bilan bir xil nom)"
+
+#: ../../migration_2_to_3.rst:949
+msgid ""
+":code:`BadRequest` (and all of its many v2 subclasses) -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`BadRequest` (va uning v2ʼdagi koʻplab voris klasslari) -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:951
+msgid ":code:`NotFound` -> :class:`~aiogram.exceptions.TelegramNotFound`"
+msgstr ":code:`NotFound` -> :class:`~aiogram.exceptions.TelegramNotFound`"
+
+#: ../../migration_2_to_3.rst:952
+msgid ""
+":code:`ConflictError` (including :code:`TerminatedByOtherGetUpdates`) -> "
+":class:`~aiogram.exceptions.TelegramConflictError`"
+msgstr ""
+":code:`ConflictError` (jumladan :code:`TerminatedByOtherGetUpdates`) -> "
+":class:`~aiogram.exceptions.TelegramConflictError`"
+
+#: ../../migration_2_to_3.rst:954
+msgid ":code:`NetworkError` -> :class:`~aiogram.exceptions.TelegramNetworkError`"
+msgstr ":code:`NetworkError` -> :class:`~aiogram.exceptions.TelegramNetworkError`"
+
+#: ../../migration_2_to_3.rst:955
+msgid ""
+":code:`RestartingTelegram` -> "
+":class:`~aiogram.exceptions.RestartingTelegram`, now a subclass of "
+":class:`~aiogram.exceptions.TelegramServerError` (any other HTTP 5xx "
+"response raises :class:`~aiogram.exceptions.TelegramServerError` itself)"
+msgstr ""
+":code:`RestartingTelegram` -> "
+":class:`~aiogram.exceptions.RestartingTelegram`, endi "
+":class:`~aiogram.exceptions.TelegramServerError`\\ ʼning voris klassi "
+"(boshqa har qanday HTTP 5xx javobi "
+":class:`~aiogram.exceptions.TelegramServerError`\\ ʼning oʻzini "
+"chiqaradi)"
+
+#: ../../migration_2_to_3.rst:958
+msgid ":code:`Unauthorized` -> **split in two**, see below"
+msgstr ":code:`Unauthorized` -> **ikkiga boʻlindi**, quyiga qarang"
+
+#: ../../migration_2_to_3.rst:960
+msgid ""
+"The v2 :code:`Unauthorized` family covered two different HTTP statuses, "
+"and v3 keeps them apart:"
+msgstr ""
+"v2ʼdagi :code:`Unauthorized` oilasi ikki xil HTTP statusni qamrab olardi,"
+" v3 esa ularni alohida saqlaydi:"
+
+#: ../../migration_2_to_3.rst:963
+msgid ""
+"an invalid or revoked bot token (HTTP 401) -> "
+":class:`~aiogram.exceptions.TelegramUnauthorizedError`"
+msgstr ""
+"notoʻgʻri yoki bekor qilingan bot tokeni (HTTP 401) -> "
+":class:`~aiogram.exceptions.TelegramUnauthorizedError`"
+
+#: ../../migration_2_to_3.rst:965
+msgid ""
+":code:`Forbidden: ...` responses (HTTP 403) — the bot was blocked by the "
+"user, kicked from the chat, or the user was deactivated, i.e. v2 "
+":code:`BotBlocked`, :code:`BotKicked`, :code:`UserDeactivated`, "
+":code:`CantInitiateConversation` -> "
+":class:`~aiogram.exceptions.TelegramForbiddenError`"
+msgstr ""
+":code:`Forbidden: ...` javoblari (HTTP 403) — botni foydalanuvchi "
+"bloklagan, bot chatdan chiqarilgan yoki foydalanuvchi oʻchirilgan, yaʼni "
+"v2ʼdagi :code:`BotBlocked`, :code:`BotKicked`, :code:`UserDeactivated`, "
+":code:`CantInitiateConversation` -> "
+":class:`~aiogram.exceptions.TelegramForbiddenError`"
+
+#: ../../migration_2_to_3.rst:972
+msgid ""
+"Attributes were renamed too, not only the classes. The most important "
+"one: v2 :code:`RetryAfter.timeout` is now "
+":code:`TelegramRetryAfter.retry_after`. An :code:`except` block migrated "
+"only by class name compiles fine and crashes with :code:`AttributeError` "
+"**only under flood limits**:"
+msgstr ""
+"Nafaqat klasslar, balki atributlar nomi ham oʻzgartirilgan. Eng muhimi: "
+"v2ʼdagi :code:`RetryAfter.timeout` endi "
+":code:`TelegramRetryAfter.retry_after`. Faqat klass nomi boʻyicha "
+"koʻchirilgan :code:`except` bloki muammosiz kompilyatsiya qilinadi va "
+"**faqat flood cheklovlarida** :code:`AttributeError` bilan quladi:"
+
+#: ../../migration_2_to_3.rst:989
+msgid "(:code:`migrate_to_chat_id` kept its name from v2 :code:`MigrateToChat`.)"
+msgstr ""
+"(:code:`migrate_to_chat_id` v2ʼdagi :code:`MigrateToChat`\\ ʼdagi nomini "
+"saqlab qoldi.)"
+
+#: ../../migration_2_to_3.rst:991
+msgid "Two v3 classes have no v2 counterpart at all:"
+msgstr "v3ʼdagi ikkita klassning v2ʼda umuman muqobili yoʻq:"
+
+#: ../../migration_2_to_3.rst:993
+msgid ""
+":class:`~aiogram.exceptions.TelegramEntityTooLarge` — HTTP 413, raised "
+"for file uploads that exceed the server limit"
+msgstr ""
+":class:`~aiogram.exceptions.TelegramEntityTooLarge` — HTTP 413, server "
+"chegarasidan oshgan fayl yuklashlarda chiqariladi"
+
+#: ../../migration_2_to_3.rst:995
+msgid ""
+":class:`~aiogram.exceptions.ClientDecodeError` — raised when the response"
+" body cannot be decoded; carries :code:`original` (the underlying "
+"exception) and :code:`data` (the raw response body)"
+msgstr ""
+":class:`~aiogram.exceptions.ClientDecodeError` — javob tanasini dekodlab "
+"boʻlmaganda chiqariladi; :code:`original` (asosiy istisno) va "
+":code:`data` (xom javob tanasi) ni oʻz ichiga oladi"
+
+#: ../../migration_2_to_3.rst:1001
+msgid ""
+":code:`except TelegramAPIError` is no longer a catch-all. "
+":class:`~aiogram.exceptions.ClientDecodeError` is **not** a subclass of "
+":class:`~aiogram.exceptions.TelegramAPIError` — they only share the "
+"common base :class:`~aiogram.exceptions.AiogramError` — so a v2-style "
+"catch-all migrated as :code:`except TelegramAPIError` silently stops "
+"covering response-parsing errors. If you need \"catch everything aiogram "
+"can raise\", catch :class:`~aiogram.exceptions.AiogramError`."
+msgstr ""
+":code:`except TelegramAPIError` endi hamma narsani ushlamaydi. "
+":class:`~aiogram.exceptions.ClientDecodeError` "
+":class:`~aiogram.exceptions.TelegramAPIError`\\ ʼning voris klassi "
+"**emas** — ularning faqat umumiy bazasi bor: "
+":class:`~aiogram.exceptions.AiogramError` — shuning uchun :code:`except "
+"TelegramAPIError` sifatida koʻchirilgan v2 uslubidagi umumiy ushlagich "
+"javobni tahlil qilish xatolarini jimgina qamrab olmay qoʻyadi. Agar "
+"\"aiogram chiqarishi mumkin boʻlgan hamma narsani ushlash\" kerak boʻlsa,"
+" :class:`~aiogram.exceptions.AiogramError`\\ ʼni ushlang."
+
+#: ../../migration_2_to_3.rst:1009
+msgid ""
+"This bites hardest with **self-hosted Bot API servers** — see `Telegram "
+"API Server`_."
+msgstr ""
+"Bu ayniqsa **oʻzingiz joylashtirgan Bot API serverlarida** sezilarli — "
+"`Telegram API Server`_\\ ʼga qarang."
+
+#: ../../migration_2_to_3.rst:1013
+msgid "Exceptions removed in v3 (from v2)"
+msgstr "v3ʼda olib tashlangan istisnolar (v2ʼdan)"
+
+#: ../../migration_2_to_3.rst:1015
+msgid ""
+"v2 shipped around a hundred fine-grained exception classes that were "
+"detected by matching the error text (:code:`MessageNotModified`, "
+":code:`ChatNotFound`, ...). None of them exist in v3: exceptions are "
+"classified **only by the HTTP status code** of the response, because "
+"Telegram does not document stable error codes."
+msgstr ""
+"v2ʼda xato matnini moslashtirish orqali aniqlanadigan yuzga yaqin "
+"batafsil istisno klasslari bor edi (:code:`MessageNotModified`, "
+":code:`ChatNotFound`, ...). Ularning hech biri v3ʼda mavjud emas: "
+"istisnolar **faqat javobning HTTP status kodi boʻyicha** tasniflanadi, "
+"chunki Telegram barqaror xato kodlarini hujjatlashtirmaydi."
+
+#: ../../migration_2_to_3.rst:1020
+msgid ""
+"The v2 class hierarchy tells you which v3 class replaces each name — "
+"everything that derived from v2 :code:`BadRequest` is HTTP 400, while the"
+" **subclasses** of v2 :code:`Unauthorized` (:code:`BotBlocked`, "
+":code:`BotKicked`, ...) are delivered by Telegram as :code:`Forbidden: "
+"...` with HTTP 403 (a bare :code:`Unauthorized` — an invalid token — is "
+"HTTP 401, see the split above):"
+msgstr ""
+"v2 klasslar ierarxiyasi har bir nomni qaysi v3 klassi almashtirishini "
+"koʻrsatadi — v2ʼdagi :code:`BadRequest`\\ ʼdan meros olgan hamma narsa "
+"HTTP 400, v2ʼdagi :code:`Unauthorized`\\ ʼning **voris klasslari** "
+"(:code:`BotBlocked`, :code:`BotKicked`, ...) esa Telegram tomonidan HTTP "
+"403 bilan :code:`Forbidden: ...` sifatida yuboriladi (oddiy "
+":code:`Unauthorized` — notoʻgʻri token — bu HTTP 401, yuqoridagi "
+"boʻlinishga qarang):"
+
+#: ../../migration_2_to_3.rst:1026
+msgid ""
+":code:`MessageNotModified` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`MessageNotModified` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1027
+msgid ""
+":code:`MessageToEditNotFound` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`MessageToEditNotFound` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1028
+msgid ""
+":code:`MessageToDeleteNotFound` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`MessageToDeleteNotFound` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1029
+msgid ""
+":code:`MessageCantBeDeleted` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`MessageCantBeDeleted` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1030
+msgid ""
+":code:`MessageIsTooLong` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`MessageIsTooLong` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1031
+msgid ""
+":code:`MessageIdentifierNotSpecified` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`MessageIdentifierNotSpecified` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1032
+msgid ""
+":code:`CantParseEntities` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`CantParseEntities` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1033
+msgid ":code:`ChatNotFound` -> :class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ":code:`ChatNotFound` -> :class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1034
+msgid ":code:`InvalidQueryID` -> :class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ":code:`InvalidQueryID` -> :class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1035
+msgid ""
+":code:`InvalidStickersSet` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`InvalidStickersSet` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1036
+msgid ""
+":code:`ChatAdminRequired` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+msgstr ""
+":code:`ChatAdminRequired` -> "
+":class:`~aiogram.exceptions.TelegramBadRequest`"
+
+#: ../../migration_2_to_3.rst:1037
+msgid ":code:`BotBlocked` -> :class:`~aiogram.exceptions.TelegramForbiddenError`"
+msgstr ":code:`BotBlocked` -> :class:`~aiogram.exceptions.TelegramForbiddenError`"
+
+#: ../../migration_2_to_3.rst:1038
+msgid ":code:`BotKicked` -> :class:`~aiogram.exceptions.TelegramForbiddenError`"
+msgstr ":code:`BotKicked` -> :class:`~aiogram.exceptions.TelegramForbiddenError`"
+
+#: ../../migration_2_to_3.rst:1039
+msgid ""
+":code:`UserDeactivated` -> "
+":class:`~aiogram.exceptions.TelegramForbiddenError`"
+msgstr ""
+":code:`UserDeactivated` -> "
+":class:`~aiogram.exceptions.TelegramForbiddenError`"
+
+#: ../../migration_2_to_3.rst:1040
+msgid ""
+":code:`CantInitiateConversation` -> "
+":class:`~aiogram.exceptions.TelegramForbiddenError`"
+msgstr ""
+":code:`CantInitiateConversation` -> "
+":class:`~aiogram.exceptions.TelegramForbiddenError`"
+
+#: ../../migration_2_to_3.rst:1041
+msgid ""
+":code:`TerminatedByOtherGetUpdates` -> "
+":class:`~aiogram.exceptions.TelegramConflictError`"
+msgstr ""
+":code:`TerminatedByOtherGetUpdates` -> "
+":class:`~aiogram.exceptions.TelegramConflictError`"
+
+#: ../../migration_2_to_3.rst:1042
+msgid ""
+":code:`Throttled` -> removed together with the v2 throttling API (see "
+":ref:`Throttling <migration-throttling>`)"
+msgstr ""
+":code:`Throttled` -> v2 throttling APIʼsi bilan birga olib tashlandi "
+"(:ref:`Throttling <migration-throttling>`\\ ʼga qarang)"
+
+#: ../../migration_2_to_3.rst:1047
+msgid ""
+"Because the classification is by status code only, several unrelated v2 "
+"names collapse into a single v3 class. If you really need to distinguish "
+"a specific cause inside :class:`~aiogram.exceptions.TelegramBadRequest`, "
+"match on the error text:"
+msgstr ""
+"Tasniflash faqat status kodi boʻyicha boʻlgani uchun v2ʼdagi bir nechta "
+"bogʻliq boʻlmagan nomlar v3ʼdagi bitta klassga birlashadi. Agar "
+":class:`~aiogram.exceptions.TelegramBadRequest` ichida aniq sababni "
+"ajratish haqiqatan kerak boʻlsa, xato matni boʻyicha tekshiring:"
+
+#: ../../migration_2_to_3.rst:1061
+msgid ""
+"Keep in mind that these texts are not part of the documented Bot API and "
+"may change, so use the narrowest check you can and always re-raise what "
+"you did not expect."
+msgstr ""
+"Yodda tuting, bu matnlar hujjatlashtirilgan Bot APIʼning bir qismi emas "
+"va oʻzgarishi mumkin, shuning uchun imkon qadar tor tekshiruvdan "
+"foydalaning va kutmagan narsangizni har doim qayta chiqaring (re-raise)."
+
+#: ../../migration_2_to_3.rst:1066
+msgid "Error handlers"
+msgstr "Xato handlerlari"
+
+#: ../../migration_2_to_3.rst:1068
+msgid "The signature and registration of error handlers changed completely:"
+msgstr ""
+"Xato handlerlarining signaturasi va roʻyxatdan oʻtkazilishi butunlay "
+"oʻzgardi:"
+
+#: ../../migration_2_to_3.rst:1089
+msgid "Key differences:"
+msgstr "Asosiy farqlar:"
+
+#: ../../migration_2_to_3.rst:1091
+msgid ""
+"The handler receives a single "
+":class:`~aiogram.types.error_event.ErrorEvent` with :code:`event.update` "
+"and :code:`event.exception`, instead of two arguments."
+msgstr ""
+"Handler ikkita argument oʻrniga :code:`event.update` va "
+":code:`event.exception`\\ ʼga ega bitta "
+":class:`~aiogram.types.error_event.ErrorEvent`\\ ʼni qabul qiladi."
+
+#: ../../migration_2_to_3.rst:1093
+msgid ""
+"Filtering by exception type is done with "
+":class:`~aiogram.filters.exception.ExceptionTypeFilter` instead of the "
+":code:`exception=` keyword."
+msgstr ""
+"Istisno turi boʻyicha filterlash :code:`exception=` kalit soʻzi oʻrniga "
+":class:`~aiogram.filters.exception.ExceptionTypeFilter` yordamida amalga "
+"oshiriladi."
+
+#: ../../migration_2_to_3.rst:1096
+msgid ""
+"v2 semantics \"return :code:`True` to stop other error handlers\" is "
+"gone. Error handlers now behave like any other observer: the first "
+"handler whose filters match handles the error, and propagation stops — no"
+" return value is needed."
+msgstr ""
+"v2ʼdagi \"boshqa xato handlerlarini toʻxtatish uchun :code:`True` "
+"qaytaring\" semantikasi endi yoʻq. Xato handlerlari endi boshqa har "
+"qanday observer kabi ishlaydi: filterlari mos kelgan birinchi handler "
+"xatoni qayta ishlaydi va tarqalish toʻxtaydi — hech qanday qaytariladigan"
+" qiymat kerak emas."
+
+#: ../../migration_2_to_3.rst:1099
+msgid ""
+"Errors unhandled by any error handler are logged by the "
+":code:`aiogram.event` logger."
+msgstr ""
+"Hech bir xato handleri qayta ishlamagan xatolar :code:`aiogram.event` "
+"loggerʼi orqali logʼga yoziladi."
+
+#: ../../migration_2_to_3.rst:1101
+msgid "Read more: :ref:`Error handling docs <error-event>`."
+msgstr "Batafsil: :ref:`Xatolarni qayta ishlash hujjatlari <error-event>`."
+
+#: ../../migration_2_to_3.rst:1105
+msgid "Middlewares"
+msgstr "Middlewareʼlar"
+
+#: ../../migration_2_to_3.rst:1107
+msgid ""
+"Middlewares can now control an execution context, e.g., using context "
+"managers. (:ref:`Read more » <middlewares>`)"
+msgstr ""
+"Middlewareʼlar endi bajarilish kontekstini boshqarishi mumkin, masalan, "
+"kontekst menejerlari yordamida. (:ref:`Batafsil » <middlewares>`)"
+
+#: ../../migration_2_to_3.rst:1109
+msgid ""
+"All contextual data is now shared end-to-end between middlewares, "
+"filters, and handlers. For example now you can easily pass some data into"
+" context inside middleware and get it in the filters layer as the same "
+"way as in the handlers via keyword arguments."
+msgstr ""
+"Barcha kontekst maʼlumotlari endi middlewareʼlar, filterlar va handlerlar"
+" oʻrtasida boshidan oxirigacha umumiy. Masalan, endi middleware ichida "
+"kontekstga biror maʼlumotni osongina uzatib, uni filterlar qatlamida "
+"handlerlardagidek kalit soʻzli argumentlar orqali olishingiz mumkin."
+
+#: ../../migration_2_to_3.rst:1112
+msgid ""
+"Added a mechanism named **flags** that helps customize handler behavior "
+"in conjunction with middlewares. (:ref:`Read more » <flags>`)"
+msgstr ""
+"Middlewareʼlar bilan birgalikda handler xatti-harakatini sozlashga yordam"
+" beradigan **flags** (flaglar) nomli mexanizm qoʻshildi. (:ref:`Batafsil "
+"» <flags>`)"
+
+#: ../../migration_2_to_3.rst:1114
+msgid ""
+":code:`aiogram.contrib.middlewares.logging.LoggingMiddleware` is removed "
+"together with the whole :code:`aiogram.contrib` package. Use standard "
+":mod:`logging` configuration for aiogram loggers (:code:`aiogram.event` "
+"and others), or write a trivial middleware."
+msgstr ""
+":code:`aiogram.contrib.middlewares.logging.LoggingMiddleware` butun "
+":code:`aiogram.contrib` paketi bilan birga olib tashlandi. aiogram "
+"loggerʼlari (:code:`aiogram.event` va boshqalar) uchun standart "
+":mod:`logging` konfiguratsiyasidan foydalaning yoki oddiy middleware "
+"yozing."
+
+#: ../../migration_2_to_3.rst:1121
+msgid "Throttling"
+msgstr "Throttling"
+
+#: ../../migration_2_to_3.rst:1123
+msgid "The entire v2 throttling API was removed **with no built-in replacement**:"
+msgstr "v2ʼdagi butun throttling API **oʻrnatilgan oʻrinbosarsiz** olib tashlandi:"
+
+#: ../../migration_2_to_3.rst:1125
+msgid ":code:`dp.throttle()`, :code:`dp.check_key()`, :code:`dp.release_key()`"
+msgstr ":code:`dp.throttle()`, :code:`dp.check_key()`, :code:`dp.release_key()`"
+
+#: ../../migration_2_to_3.rst:1126
+msgid "the :code:`Throttled` exception"
+msgstr ":code:`Throttled` istisnosi"
+
+#: ../../migration_2_to_3.rst:1127
+msgid ""
+"the :code:`rate_limit` decorator and the :code:`ThrottlingMiddleware` "
+"recipe from the official v2 documentation"
+msgstr ""
+":code:`rate_limit` dekoratori va rasmiy v2 hujjatlaridagi "
+":code:`ThrottlingMiddleware` retsepti"
+
+#: ../../migration_2_to_3.rst:1129
+msgid ""
+":code:`CancelHandler` / :code:`current_handler` used by that recipe (in "
+"v3 a middleware simply returns without calling :code:`handler(...)` to "
+"drop an event)"
+msgstr ""
+"oʻsha retseptda ishlatilgan :code:`CancelHandler` / "
+":code:`current_handler` (v3ʼda hodisani tashlab yuborish uchun middleware"
+" shunchaki :code:`handler(...)`\\ ʼni chaqirmasdan qaytadi)"
+
+#: ../../migration_2_to_3.rst:1132
+msgid ""
+"the \"bucket\" API of FSM storages (:code:`get_bucket` / "
+":code:`set_bucket`) — v3 storages keep only state and data"
+msgstr ""
+"FSM omborlarining \"bucket\" APIʼsi (:code:`get_bucket` / "
+":code:`set_bucket`) — v3 omborlari faqat holat va maʼlumotlarni saqlaydi"
+
+#: ../../migration_2_to_3.rst:1135
+msgid ""
+"The v3 approach is an **inner** middleware, optionally configured per-"
+"handler with :ref:`flags <flags>`:"
+msgstr ""
+"v3ʼdagi yondashuv — bu **ichki** (inner) middleware, uni ixtiyoriy "
+"ravishda har bir handler uchun :ref:`flaglar <flags>` yordamida sozlash "
+"mumkin:"
+
+#: ../../migration_2_to_3.rst:1192
+msgid ""
+"Register this as an **inner** middleware, exactly as shown above "
+"(:code:`router.message.middleware(...)`), not as an outer one "
+"(:code:`router.message.outer_middleware(...)`). The resolved handler and "
+"its flags only exist between the outer and the inner middleware layers: "
+"in an outer middleware :code:`data[\"handler\"]` is not set at all (the "
+"example above would raise :code:`KeyError`) and :code:`get_flag(data, "
+"\"rate_limit\")` always returns :code:`None`."
+msgstr ""
+"Buni aynan yuqorida koʻrsatilganidek **ichki** middleware sifatida "
+"(:code:`router.message.middleware(...)`) roʻyxatdan oʻtkazing, tashqi "
+"(:code:`router.message.outer_middleware(...)`) sifatida emas. Aniqlangan "
+"handler va uning flaglari faqat tashqi va ichki middleware qatlamlari "
+"oʻrtasida mavjud: tashqi middlewareʼda :code:`data[\"handler\"]` umuman "
+"oʻrnatilmagan (yuqoridagi misol :code:`KeyError` beradi) va "
+":code:`get_flag(data, \"rate_limit\")` har doim :code:`None` qaytaradi."
+
+#: ../../migration_2_to_3.rst:1202
+msgid ""
+"The recipe is intentionally simple and is **not** a semantic clone of v2 "
+":code:`dp.throttle()`: v2 did not throttle the first call, keyed buckets "
+"by the :code:`rate_limit` key rather than by handler, and stored buckets "
+"in the FSM storage — so limits were shared between replicas of the bot. "
+"If you need cross-replica throttling, keep the timestamps in your storage"
+" (Redis) instead of a process-local dict."
+msgstr ""
+"Retsept ataylab sodda qilingan va v2ʼdagi :code:`dp.throttle()`\\ ʼning "
+"semantik nusxasi **emas**: v2 birinchi chaqiruvni cheklamasdi, "
+"bucketʼlarni handler boʻyicha emas, :code:`rate_limit` kaliti boʻyicha "
+"ajratardi va bucketʼlarni FSM omborida saqlardi — shuning uchun "
+"cheklovlar botning replikalari oʻrtasida umumiy edi. Agar replikalar "
+"oʻrtasida throttling kerak boʻlsa, timestampʼlarni jarayon ichidagi "
+"dictʼda emas, omboringizda (Redis) saqlang."
+
+#: ../../migration_2_to_3.rst:1211
+msgid ""
+"The example above keeps timestamps in an unbounded in-memory dict to stay"
+" short. In production, use a TTL cache or your storage backend, and "
+"answer the user (\"too many requests\") instead of dropping silently if "
+"that fits your UX."
+msgstr ""
+"Qisqa boʻlishi uchun yuqoridagi misol timestampʼlarni xotiradagi "
+"cheklanmagan dictʼda saqlaydi. Productionʼda TTL keshdan yoki ombor "
+"backend ingizdan foydalaning va agar bu UX ingizga mos kelsa, jimgina "
+"tashlab yuborish oʻrniga foydalanuvchiga javob bering (\"soʻrovlar juda "
+"koʻp\")."
+
+#: ../../migration_2_to_3.rst:1217
+msgid "Keyboard Markup"
+msgstr "Klaviatura (Keyboard Markup)"
+
+#: ../../migration_2_to_3.rst:1219
+msgid ""
+"Now :class:`aiogram.types.inline_keyboard_markup.InlineKeyboardMarkup` "
+"and :class:`aiogram.types.reply_keyboard_markup.ReplyKeyboardMarkup` no "
+"longer have methods for extension, instead you have to use the markup "
+"builders :class:`aiogram.utils.keyboard.InlineKeyboardBuilder` and "
+":class:`aiogram.utils.keyboard.ReplyKeyboardBuilder` respectively "
+"(:ref:`Read more » <Keyboard builder>`)"
+msgstr ""
+"Endi :class:`aiogram.types.inline_keyboard_markup.InlineKeyboardMarkup` "
+"va :class:`aiogram.types.reply_keyboard_markup.ReplyKeyboardMarkup`\\ ʼda"
+" kengaytirish metodlari yoʻq, buning oʻrniga mos ravishda "
+":class:`aiogram.utils.keyboard.InlineKeyboardBuilder` va "
+":class:`aiogram.utils.keyboard.ReplyKeyboardBuilder` klaviatura "
+"quruvchilaridan foydalanishingiz kerak (:ref:`Batafsil » <Keyboard "
+"builder>`)"
+
+#: ../../migration_2_to_3.rst:1225
+msgid ""
+"Buttons are constructed with keyword-only arguments now, see "
+"`Constructors of types and methods are keyword-only`_."
+msgstr ""
+"Tugmalar endi faqat kalit soʻzli argumentlar bilan yaratiladi, "
+"`Constructors of types and methods are keyword-only`_\\ ʼga qarang."
+
+#: ../../migration_2_to_3.rst:1230
+msgid "Callbacks data"
+msgstr "Callback maʼlumotlari"
+
+#: ../../migration_2_to_3.rst:1232
+msgid ""
+"The callback data factory is now strictly typed using `pydantic "
+"<https://docs.pydantic.dev/>`_ models. (:ref:`Read more » <Callback data "
+"factory>`)"
+msgstr ""
+"Callback data fabrikasi endi `pydantic <https://docs.pydantic.dev/>`_ "
+"modellari yordamida qatʼiy tiplashtirilgan. (:ref:`Batafsil » <Callback "
+"data factory>`)"
+
+#: ../../migration_2_to_3.rst:1237
+msgid "Finite State machine"
+msgstr "Chekli holatlar mashinasi"
+
+#: ../../migration_2_to_3.rst:1239
+msgid ""
+"State filters are no longer applied implicitly — see `Default state "
+"filter behavior is inverted`_."
+msgstr ""
+"State filterlari endi yashirin tarzda qoʻllanmaydi — `Default state "
+"filter behavior is inverted`_\\ ʼga qarang."
+
+#: ../../migration_2_to_3.rst:1241
+msgid ""
+"Added the possibility to change the FSM strategy. For example, if you "
+"want to control the state for each user based on chat topics rather than "
+"the user in a chat, you can specify this in the |Dispatcher|."
+msgstr ""
+"FSM strategiyasini oʻzgartirish imkoniyati qoʻshildi. Masalan, holatni "
+"chatdagi foydalanuvchi boʻyicha emas, chat mavzulari (topic) boʻyicha har"
+" bir foydalanuvchi uchun boshqarmoqchi boʻlsangiz, buni |Dispatcher| da "
+"koʻrsatishingiz mumkin."
+
+#: ../../migration_2_to_3.rst:1244
+msgid ""
+"Now :code:`aiogram.fsm.state.State` and "
+":code:`aiogram.fsm.state.StatesGroup` don't have helper methods like "
+":code:`.set()`, :code:`.next()`, etc. Instead, you should set states by "
+"passing them directly to :code:`aiogram.fsm.context.FSMContext` "
+"(:ref:`Read more » <Finite State Machine>`)"
+msgstr ""
+"Endi :code:`aiogram.fsm.state.State` va "
+":code:`aiogram.fsm.state.StatesGroup`\\ ʼda :code:`.set()`, "
+":code:`.next()` kabi yordamchi metodlar yoʻq. Buning oʻrniga holatlarni "
+"bevosita :code:`aiogram.fsm.context.FSMContext`\\ ʼga uzatib "
+"oʻrnatishingiz kerak (:ref:`Batafsil » <Finite State Machine>`)"
+
+#: ../../migration_2_to_3.rst:1248
+msgid ""
+"The state proxy is deprecated; you should update the state data by "
+"calling :code:`state.set_data(...)` and :code:`state.get_data()` "
+"respectively."
+msgstr ""
+"State proxy eskirgan; holat maʼlumotlarini mos ravishda "
+":code:`state.set_data(...)` va :code:`state.get_data()`\\ ʼni chaqirib "
+"yangilashingiz kerak."
+
+#: ../../migration_2_to_3.rst:1250
+msgid ""
+"Storages moved from :code:`aiogram.contrib.fsm_storage` to "
+":code:`aiogram.fsm.storage`:"
+msgstr ""
+"Omborlar :code:`aiogram.contrib.fsm_storage`\\ ʼdan "
+":code:`aiogram.fsm.storage`\\ ʼga koʻchirildi:"
+
+#: ../../migration_2_to_3.rst:1252
+msgid ""
+":code:`aiogram.contrib.fsm_storage.memory.MemoryStorage` -> "
+":class:`aiogram.fsm.storage.memory.MemoryStorage`"
+msgstr ""
+":code:`aiogram.contrib.fsm_storage.memory.MemoryStorage` -> "
+":class:`aiogram.fsm.storage.memory.MemoryStorage`"
+
+#: ../../migration_2_to_3.rst:1253
+msgid ""
+":code:`aiogram.contrib.fsm_storage.redis.RedisStorage2` -> "
+":class:`aiogram.fsm.storage.redis.RedisStorage`"
+msgstr ""
+":code:`aiogram.contrib.fsm_storage.redis.RedisStorage2` -> "
+":class:`aiogram.fsm.storage.redis.RedisStorage`"
+
+#: ../../migration_2_to_3.rst:1254
+msgid ""
+":code:`aiogram.contrib.fsm_storage.mongo.MongoStorage` -> "
+":class:`aiogram.fsm.storage.mongo.MongoStorage`"
+msgstr ""
+":code:`aiogram.contrib.fsm_storage.mongo.MongoStorage` -> "
+":class:`aiogram.fsm.storage.mongo.MongoStorage`"
+
+#: ../../migration_2_to_3.rst:1257
+msgid "Storage keys and migrating live states (Redis)"
+msgstr "Ombor kalitlari va faol holatlarni koʻchirish (Redis)"
+
+#: ../../migration_2_to_3.rst:1261
+msgid ""
+"If the key format of your v3 storage does not match the keys your v2 bot "
+"wrote, all live user states are silently \"lost\" after the deploy: the "
+"bot simply reads empty state for everyone. Verify key compatibility "
+"**before** switching over."
+msgstr ""
+"Agar v3 omboringizning kalit formati v2 botingiz yozgan kalitlarga mos "
+"kelmasa, deployʼdan soʻng foydalanuvchilarning barcha faol holatlari "
+"jimgina \"yoʻqoladi\": bot shunchaki hamma uchun boʻsh holatni oʻqiydi. "
+"Oʻtishdan **oldin** kalitlar mosligini tekshiring."
+
+#: ../../migration_2_to_3.rst:1265
+msgid ""
+"Note also that a topic-aware FSM strategy inserts an extra "
+":code:`thread_id` segment into the key (see below), so check the pattern "
+"against **real keys taken from your traffic**, not only against the shape"
+" shown here."
+msgstr ""
+"Shuningdek, eʼtibor bering, mavzularni (topic) hisobga oladigan FSM "
+"strategiyasi kalitga qoʻshimcha :code:`thread_id` segmentini qoʻshadi "
+"(quyiga qarang), shuning uchun naqshni faqat bu yerda koʻrsatilgan "
+"shaklga emas, **trafikingizdan olingan real kalitlarga** nisbatan "
+"tekshiring."
+
+#: ../../migration_2_to_3.rst:1269
+msgid ""
+"In v3 the storage key layout is controlled by a "
+":class:`~aiogram.fsm.storage.base.KeyBuilder`. The default "
+":class:`~aiogram.fsm.storage.base.DefaultKeyBuilder` produces:"
+msgstr ""
+"v3ʼda ombor kalitlarining tuzilishi "
+":class:`~aiogram.fsm.storage.base.KeyBuilder` tomonidan boshqariladi. "
+"Standart :class:`~aiogram.fsm.storage.base.DefaultKeyBuilder` quyidagini "
+"hosil qiladi:"
+
+#: ../../migration_2_to_3.rst:1277
+msgid "The segments marked with :code:`?` are conditional:"
+msgstr ":code:`?` bilan belgilangan segmentlar shartli:"
+
+#: ../../migration_2_to_3.rst:1279
+msgid ":code:`bot_id` — only with :code:`with_bot_id=True` (off by default)"
+msgstr ""
+":code:`bot_id` — faqat :code:`with_bot_id=True` boʻlganda (standart "
+"holatda oʻchiq)"
+
+#: ../../migration_2_to_3.rst:1280
+msgid ""
+":code:`business_connection_id` — only with "
+":code:`with_business_connection_id=True` and when the key actually "
+"carries one"
+msgstr ""
+":code:`business_connection_id` — faqat "
+":code:`with_business_connection_id=True` boʻlganda va kalitda u haqiqatan"
+" mavjud boʻlganda"
+
+#: ../../migration_2_to_3.rst:1282
+msgid ""
+":code:`thread_id` — whenever the key carries one, i.e. with the topic-"
+"aware FSM strategies; this segment is **not** controlled by a builder "
+"option"
+msgstr ""
+":code:`thread_id` — kalitda u mavjud boʻlgan har qanday holatda, yaʼni "
+"mavzularni hisobga oladigan FSM strategiyalarida; bu segment quruvchi "
+"sozlamasi bilan **boshqarilmaydi**"
+
+#: ../../migration_2_to_3.rst:1284
+msgid ""
+":code:`destiny` — only with :code:`with_destiny=True`; without it, a non-"
+"default destiny raises :code:`ValueError` instead of being silently "
+"dropped"
+msgstr ""
+":code:`destiny` — faqat :code:`with_destiny=True` boʻlganda; usiz "
+"standart boʻlmagan destiny jimgina tashlab yuborilmaydi, balki "
+":code:`ValueError` beradi"
+
+#: ../../migration_2_to_3.rst:1286
+msgid ":code:`field` — :code:`state`, :code:`data` or :code:`lock`"
+msgstr ":code:`field` — :code:`state`, :code:`data` yoki :code:`lock`"
+
+#: ../../migration_2_to_3.rst:1288
+msgid ""
+"With the default builder options and the default FSM strategy this "
+"reduces to:"
+msgstr ""
+"Quruvchining standart sozlamalari va standart FSM strategiyasi bilan bu "
+"quyidagiga qisqaradi:"
+
+#: ../../migration_2_to_3.rst:1295
+msgid ""
+"which matches the **default** v2 :code:`RedisStorage2` layout "
+"(:code:`fsm:<chat>:<user>:state`). But if your v2 setup used a custom "
+":code:`prefix`, or the older v2 :code:`RedisStorage` (v1-style), the "
+"formats differ. Many v2 layouts can be reproduced by configuring the "
+"builder:"
+msgstr ""
+"bu **standart** v2 :code:`RedisStorage2` tuzilishiga "
+"(:code:`fsm:<chat>:<user>:state`) mos keladi. Lekin agar v2 sozlamangizda"
+" maxsus :code:`prefix` yoki eskiroq v2 :code:`RedisStorage` (v1 "
+"uslubidagi) ishlatilgan boʻlsa, formatlar farq qiladi. v2ʼning koʻplab "
+"tuzilishlarini quruvchini sozlash orqali takrorlash mumkin:"
+
+#: ../../migration_2_to_3.rst:1313
+msgid "Notes:"
+msgstr "Eslatmalar:"
+
+#: ../../migration_2_to_3.rst:1315
+msgid ""
+":code:`with_bot_id=True` is recommended for **new** projects and required"
+" for multibot setups, but it changes the key format — don't enable it "
+"while you still need to read v2-era keys."
+msgstr ""
+":code:`with_bot_id=True` **yangi** loyihalar uchun tavsiya etiladi va "
+"multibot sozlamalari uchun majburiy, lekin u kalit formatini oʻzgartiradi"
+" — v2 davridagi kalitlarni hali oʻqishingiz kerak boʻlsa, uni yoqmang."
+
+#: ../../migration_2_to_3.rst:1318
+msgid ""
+"If you switch the dispatcher to a topic-aware FSM strategy, the keys grow"
+" a :code:`thread_id` segment and stop matching your v2 keys — that is a "
+"separate migration, not a drop-in change."
+msgstr ""
+"Agar dispetcherni mavzularni hisobga oladigan FSM strategiyasiga "
+"oʻtkazsangiz, kalitlarga :code:`thread_id` segmenti qoʻshiladi va ular v2"
+" kalitlaringizga mos kelmay qoladi — bu oddiy almashtirish emas, alohida "
+"migratsiya."
+
+#: ../../migration_2_to_3.rst:1321
+#, python-brace-format
+msgid ""
+"A :class:`~aiogram.fsm.storage.base.KeyBuilder` only controls key "
+"**names**, not the record layout. The old (non-2) v2 :code:`RedisStorage`"
+" stored one JSON blob (:code:`{\"state\": ..., \"data\": ..., \"bucket\":"
+" ...}`) per :code:`fsm:<chat>:<user>` key — no key builder can make v3 "
+"read that; the only path is a one-off script that splits each record into"
+" the v3 :code:`...:state` / :code:`...:data` keys."
+msgstr ""
+":class:`~aiogram.fsm.storage.base.KeyBuilder` faqat kalit **nomlarini** "
+"boshqaradi, yozuvlar tuzilishini emas. v2ʼdagi eski (2 boʻlmagan) "
+":code:`RedisStorage` har bir :code:`fsm:<chat>:<user>` kaliti uchun bitta"
+" JSON blok (:code:`{\"state\": ..., \"data\": ..., \"bucket\": ...}`) "
+"saqlardi — hech qanday kalit quruvchi v3ʼga buni oʻqitolmaydi; yagona "
+"yoʻl — har bir yozuvni v3ʼdagi :code:`...:state` / :code:`...:data` "
+"kalitlariga ajratadigan bir martalik skript."
+
+#: ../../migration_2_to_3.rst:1326
+msgid ""
+"With v2 :code:`RedisStorage2`, there was a third record type next to "
+":code:`...:state` / :code:`...:data` — the :code:`...:bucket` keys of the"
+" removed throttling API; v3 never reads them, so they can be deleted."
+msgstr ""
+"v2ʼdagi :code:`RedisStorage2`\\ ʼda :code:`...:state` / :code:`...:data` "
+"yonida uchinchi yozuv turi ham bor edi — olib tashlangan throttling "
+"APIʼning :code:`...:bucket` kalitlari; v3 ularni hech qachon oʻqimaydi, "
+"shuning uchun ularni oʻchirib tashlash mumkin."
+
+#: ../../migration_2_to_3.rst:1329
+msgid ""
+"Check with :code:`redis-cli --scan --pattern 'fsm:*'` (or your prefix) "
+"that the v3 bot reads and writes exactly the same keys as the v2 bot did."
+msgstr ""
+":code:`redis-cli --scan --pattern 'fsm:*'` (yoki oʻz prefiksingiz) bilan "
+"v3 bot aynan v2 bot ishlatgan kalitlarni oʻqiyotgani va yozayotganini "
+"tekshiring."
+
+#: ../../migration_2_to_3.rst:1334
+msgid "Sending Files"
+msgstr "Fayllarni yuborish"
+
+#: ../../migration_2_to_3.rst:1336
+msgid ""
+"In v2 you could pass an IO object directly to the API method or wrap it "
+"in the :code:`InputFile` class. In v3, "
+":class:`~aiogram.types.input_file.InputFile` is **abstract** and cannot "
+"be instantiated or receive raw IO objects — use one of the concrete "
+"classes:"
+msgstr ""
+"v2ʼda IO obyektini bevosita API metodiga uzatish yoki uni "
+":code:`InputFile` klassiga oʻrash mumkin edi. v3ʼda "
+":class:`~aiogram.types.input_file.InputFile` **abstrakt** klass, uning "
+"obyektini yaratib boʻlmaydi va u xom IO obyektlarini qabul qilmaydi — "
+"aniq klasslardan biridan foydalaning:"
+
+#: ../../migration_2_to_3.rst:1341
+msgid ""
+":class:`~aiogram.types.input_file.FSInputFile` — file on the local "
+"filesystem"
+msgstr ""
+":class:`~aiogram.types.input_file.FSInputFile` — mahalliy fayl tizimidagi"
+" fayl"
+
+#: ../../migration_2_to_3.rst:1342
+msgid ""
+":class:`~aiogram.types.input_file.BufferedInputFile` — :code:`bytes` in "
+"memory"
+msgstr ""
+":class:`~aiogram.types.input_file.BufferedInputFile` — xotiradagi "
+":code:`bytes`"
+
+#: ../../migration_2_to_3.rst:1343
+msgid ":class:`~aiogram.types.input_file.URLInputFile` — file by URL"
+msgstr ":class:`~aiogram.types.input_file.URLInputFile` — URL orqali fayl"
+
+#: ../../migration_2_to_3.rst:1359
+msgid "(:ref:`Read more » <sending-files>`)"
+msgstr "(:ref:`Batafsil » <sending-files>`)"
+
+#: ../../migration_2_to_3.rst:1363
+msgid "Utilities and contrib"
+msgstr "Yordamchi vositalar va contrib"
+
+#: ../../migration_2_to_3.rst:1365
+msgid ""
+"The whole :code:`aiogram.contrib` package is removed. Where its contents "
+"went:"
+msgstr ""
+"Butun :code:`aiogram.contrib` paketi olib tashlandi. Uning tarkibi "
+"qayerga koʻchgani:"
+
+#: ../../migration_2_to_3.rst:1367
+msgid ""
+":code:`aiogram.contrib.fsm_storage.*` -> :code:`aiogram.fsm.storage.*` "
+"(see `Finite State machine`_)"
+msgstr ""
+":code:`aiogram.contrib.fsm_storage.*` -> :code:`aiogram.fsm.storage.*` "
+"(`Finite State machine`_\\ ʼga qarang)"
+
+#: ../../migration_2_to_3.rst:1369
+msgid ""
+":code:`aiogram.contrib.middlewares.logging.LoggingMiddleware` -> removed,"
+" use standard :mod:`logging` (see `Middlewares`_)"
+msgstr ""
+":code:`aiogram.contrib.middlewares.logging.LoggingMiddleware` -> olib "
+"tashlandi, standart :mod:`logging`\\ ʼdan foydalaning (`Middlewares`_\\ "
+"ʼga qarang)"
+
+#: ../../migration_2_to_3.rst:1371
+msgid ""
+":code:`aiogram.contrib.middlewares.i18n.I18nMiddleware` -> "
+":code:`aiogram.utils.i18n` (see :ref:`below <migration-i18n>` and "
+":doc:`Translation </utils/i18n>`)"
+msgstr ""
+":code:`aiogram.contrib.middlewares.i18n.I18nMiddleware` -> "
+":code:`aiogram.utils.i18n` (:ref:`quyiga <migration-i18n>` va "
+":doc:`Tarjima </utils/i18n>`\\ ʼga qarang)"
+
+#: ../../migration_2_to_3.rst:1374
+msgid "Other utility changes:"
+msgstr "Boshqa yordamchi vositalardagi oʻzgarishlar:"
+
+#: ../../migration_2_to_3.rst:1376
+msgid ""
+":code:`aiogram.utils.json` (JSON library selection) is removed without "
+"replacement; aiogram handles serialization internally."
+msgstr ""
+":code:`aiogram.utils.json` (JSON kutubxonasini tanlash) oʻrinbosarsiz "
+"olib tashlandi; aiogram seriyalashni ichkarida oʻzi bajaradi."
+
+#: ../../migration_2_to_3.rst:1378
+msgid ""
+":code:`aiogram.utils.mixins` and :code:`ContextInstanceMixin` still exist"
+" and custom classes built on them migrate unchanged; what *was* removed "
+"is the built-in context on |Bot|, |Dispatcher| and Telegram types (see "
+"`Dispatcher`_)."
+msgstr ""
+":code:`aiogram.utils.mixins` va :code:`ContextInstanceMixin` hali ham "
+"mavjud va ular asosida qurilgan maxsus klasslar oʻzgarishsiz koʻchadi; "
+"olib tashlangani esa |Bot|, |Dispatcher| va Telegram turlaridagi "
+"oʻrnatilgan kontekst (`Dispatcher`_\\ ʼga qarang)."
+
+#: ../../migration_2_to_3.rst:1381
+msgid ""
+":code:`types.ChatActions` helpers are removed. Use the "
+":class:`aiogram.enums.chat_action.ChatAction` enum with an explicit call,"
+" or the :class:`~aiogram.utils.chat_action.ChatActionSender` helper:"
+msgstr ""
+":code:`types.ChatActions` yordamchilari olib tashlandi. "
+":class:`aiogram.enums.chat_action.ChatAction` enumʼidan aniq chaqiruv "
+"bilan yoki :class:`~aiogram.utils.chat_action.ChatActionSender` "
+"yordamchisidan foydalaning:"
+
+#: ../../migration_2_to_3.rst:1397
+msgid ""
+"To keep the action alive for the duration of a long operation, use the "
+"context manager:"
+msgstr ""
+"Uzoq davom etadigan amal davomida harakat koʻrinib turishi uchun kontekst"
+" menejeridan foydalaning:"
+
+#: ../../migration_2_to_3.rst:1407
+msgid ""
+"The same thing can be done per handler with "
+":class:`~aiogram.utils.chat_action.ChatActionMiddleware` and the "
+":code:`@flags.chat_action(...)` decorator, following the same :ref:`flags"
+" <flags>` mechanism shown in the :ref:`Throttling <migration-throttling>`"
+" section."
+msgstr ""
+"Xuddi shu narsani har bir handler uchun "
+":class:`~aiogram.utils.chat_action.ChatActionMiddleware` va "
+":code:`@flags.chat_action(...)` dekoratori yordamida, :ref:`Throttling "
+"<migration-throttling>` boʻlimida koʻrsatilgan :ref:`flaglar <flags>` "
+"mexanizmi boʻyicha qilish mumkin."
+
+#: ../../migration_2_to_3.rst:1415
+msgid "I18n"
+msgstr "I18n"
+
+#: ../../migration_2_to_3.rst:1417
+msgid ""
+"The i18n machinery moved from :code:`aiogram.contrib.middlewares.i18n` to"
+" :code:`aiogram.utils.i18n` and the API changed completely — the v2 "
+":code:`I18nMiddleware` with its :code:`trigger`/:code:`gettext` methods "
+"is replaced by the :code:`aiogram.utils.i18n.I18n` core class plus a set "
+"of middlewares. The canonical reference for the v3 API is "
+":doc:`Translation </utils/i18n>`; this section only covers what changes "
+"when you come from v2."
+msgstr ""
+"i18n mexanizmi :code:`aiogram.contrib.middlewares.i18n`\\ ʼdan "
+":code:`aiogram.utils.i18n`\\ ʼga koʻchirildi va API butunlay oʻzgardi — "
+"v2ʼdagi :code:`trigger`/:code:`gettext` metodlariga ega "
+":code:`I18nMiddleware` :code:`aiogram.utils.i18n.I18n` asosiy klassi va "
+"bir qator middlewareʼlar bilan almashtirildi. v3 APIʼsi uchun asosiy "
+"maʼlumotnoma — :doc:`Tarjima </utils/i18n>`; bu boʻlim faqat v2ʼdan "
+"oʻtganda nimalar oʻzgarishini yoritadi."
+
+#: ../../migration_2_to_3.rst:1442
+msgid "Available middlewares:"
+msgstr "Mavjud middlewareʼlar:"
+
+#: ../../migration_2_to_3.rst:1444
+msgid ""
+":class:`~aiogram.utils.i18n.middleware.SimpleI18nMiddleware` — locale "
+"from the user's :code:`language_code`"
+msgstr ""
+":class:`~aiogram.utils.i18n.middleware.SimpleI18nMiddleware` — "
+"foydalanuvchining :code:`language_code`\\ ʼidan olinadigan til"
+
+#: ../../migration_2_to_3.rst:1446
+msgid ":class:`~aiogram.utils.i18n.middleware.ConstI18nMiddleware` — fixed locale"
+msgstr ""
+":class:`~aiogram.utils.i18n.middleware.ConstI18nMiddleware` — qatʼiy "
+"belgilangan til"
+
+#: ../../migration_2_to_3.rst:1447
+msgid ""
+":class:`~aiogram.utils.i18n.middleware.FSMI18nMiddleware` — locale stored"
+" in FSM"
+msgstr ""
+":class:`~aiogram.utils.i18n.middleware.FSMI18nMiddleware` — FSMʼda "
+"saqlanadigan til"
+
+#: ../../migration_2_to_3.rst:1448
+msgid ""
+"subclass :class:`~aiogram.utils.i18n.middleware.I18nMiddleware` and "
+"override :code:`get_locale` for custom resolution (e.g. from a database)"
+msgstr ""
+"maxsus aniqlash uchun (masalan, maʼlumotlar bazasidan) "
+":class:`~aiogram.utils.i18n.middleware.I18nMiddleware`\\ ʼdan voris klass"
+" yarating va :code:`get_locale`\\ ʼni qayta yozing"
+
+#: ../../migration_2_to_3.rst:1451
+msgid ""
+"Lazy translations are available via "
+":code:`aiogram.utils.i18n.lazy_gettext`."
+msgstr ""
+"Kechiktirilgan (lazy) tarjimalar :code:`aiogram.utils.i18n.lazy_gettext` "
+"orqali mavjud."
+
+#: ../../migration_2_to_3.rst:1455
+msgid ""
+":code:`I18n` scans and loads locales **in its constructor**. A "
+":code:`.po` file without a compiled :code:`.mo` in the configured domain "
+"raises :code:`RuntimeError` immediately at startup (often at import time)"
+" — in v2 the same problem surfaced later. Make sure compiling catalogs "
+"(:code:`pybabel compile -d locales -D mybot`) is part of your "
+"build/deploy."
+msgstr ""
+":code:`I18n` lokallarni **oʻz konstruktorida** skanerlaydi va yuklaydi. "
+"Sozlangan domenda kompilyatsiya qilingan :code:`.mo`\\ ʼsiz :code:`.po` "
+"fayli ishga tushishdayoq (koʻpincha import vaqtida) :code:`RuntimeError` "
+"beradi — v2ʼda xuddi shu muammo keyinroq yuzaga chiqardi. Kataloglarni "
+"kompilyatsiya qilish (:code:`pybabel compile -d locales -D mybot`) "
+"build/deploy jarayoningizning bir qismi ekaniga ishonch hosil qiling."
+
+#: ../../migration_2_to_3.rst:1463
+msgid "Webhook"
+msgstr "Webhook"
+
+#: ../../migration_2_to_3.rst:1465
+msgid "The aiohttp web app configuration has been simplified."
+msgstr "aiohttp veb-ilovasi konfiguratsiyasi soddalashtirildi."
+
+#: ../../migration_2_to_3.rst:1466
+msgid ""
+"aiogram can serialize a method returned from a handler — including file "
+"uploads — directly into the webhook HTTP response (`make requests in "
+"response to updates <https://core.telegram.org/bots/faq#how-can-i-make-"
+"requests-in-response-to-updates>`_); see `Replying into the webhook "
+"response`_ below for when this is actually enabled."
+msgstr ""
+"aiogram handlerdan qaytarilgan metodni — jumladan fayl yuklashlarni ham —"
+" bevosita webhook HTTP javobiga seriyalashi mumkin (`yangilanishlarga "
+"javoban soʻrov yuborish <https://core.telegram.org/bots/faq#how-can-i"
+"-make-requests-in-response-to-updates>`_); bu haqiqatda qachon yoqilishi "
+"haqida quyidagi `Replying into the webhook response`_\\ ʼga qarang."
+
+#: ../../migration_2_to_3.rst:1472
+msgid "Replying into the webhook response"
+msgstr "Webhook javobiga javob qaytarish"
+
+#: ../../migration_2_to_3.rst:1474
+msgid ""
+"The v2 helpers for answering directly in the webhook HTTP response — "
+":code:`aiogram.dispatcher.webhook.SendMessage`, :code:`DeleteMessage`, "
+"etc. with :code:`.get_response()` — were removed."
+msgstr ""
+"Bevosita webhook HTTP javobida javob berish uchun v2 yordamchilari — "
+":code:`.get_response()`\\ ʼga ega "
+":code:`aiogram.dispatcher.webhook.SendMessage`, :code:`DeleteMessage` va "
+"boshqalar — olib tashlandi."
+
+#: ../../migration_2_to_3.rst:1478
+msgid ""
+"If you serve the webhook with aiogram's own aiohttp application "
+"(:class:`~aiogram.webhook.aiohttp_server.SimpleRequestHandler`), return a"
+" method object from the handler and it is serialized into the webhook "
+"response (including file uploads) — but **only** with "
+":code:`SimpleRequestHandler(..., handle_in_background=False)`. The "
+"default is :code:`handle_in_background=True`, which answers Telegram with"
+" an empty response immediately and sends any returned method as a "
+"separate Bot API request instead."
+msgstr ""
+"Agar webhookʼni aiogramʼning oʻz aiohttp ilovasi "
+"(:class:`~aiogram.webhook.aiohttp_server.SimpleRequestHandler`) bilan "
+"xizmat qilsangiz, handlerdan metod obyektini qaytaring va u webhook "
+"javobiga seriyalanadi (jumladan fayl yuklashlar ham) — lekin **faqat** "
+":code:`SimpleRequestHandler(..., handle_in_background=False)` bilan. "
+"Standart qiymat :code:`handle_in_background=True` boʻlib, u Telegramʼga "
+"darhol boʻsh javob qaytaradi va qaytarilgan har qanday metodni alohida "
+"Bot API soʻrovi sifatida yuboradi."
+
+#: ../../migration_2_to_3.rst:1485
+msgid ""
+"If you plug aiogram into a **third-party web framework** (FastAPI, Sanic,"
+" ...), the direct equivalent of v2 :code:`.get_response()` is "
+":func:`~aiogram.utils.serialization.deserialize_telegram_object_to_python`,"
+" which produces the same payload from any method object (the API method "
+"name is included by default via :code:`include_api_method_name=True`):"
+msgstr ""
+"Agar aiogramʼni **uchinchi tomon veb-freymvorkiga** (FastAPI, Sanic, ...)"
+" ulasangiz, v2ʼdagi :code:`.get_response()`\\ ʼning toʻgʻridan-toʻgʻri "
+"muqobili "
+":func:`~aiogram.utils.serialization.deserialize_telegram_object_to_python`"
+" boʻlib, u istalgan metod obyektidan xuddi shunday payload hosil qiladi "
+"(API metodi nomi standart holatda :code:`include_api_method_name=True` "
+"orqali qoʻshiladi):"
+
+#: ../../migration_2_to_3.rst:1509
+msgid ""
+"If your :class:`~aiogram.client.bot.Bot` is configured with "
+":code:`DefaultBotProperties`, pass them too — "
+":code:`deserialize_telegram_object_to_python(method, default=bot.default,"
+" ...)` — otherwise defaults such as :code:`parse_mode` are silently "
+"omitted from the payload. Note that file uploads cannot be answered this "
+"way (they require a multipart response body); send them with a regular "
+"API call instead."
+msgstr ""
+"Agar :class:`~aiogram.client.bot.Bot` ingiz :code:`DefaultBotProperties` "
+"bilan sozlangan boʻlsa, ularni ham uzating — "
+":code:`deserialize_telegram_object_to_python(method, default=bot.default,"
+" ...)` — aks holda :code:`parse_mode` kabi standart qiymatlar payloadʼdan"
+" jimgina tushib qoladi. Eʼtibor bering, fayl yuklashlarga bu usulda javob"
+" berib boʻlmaydi (ular multipart javob tanasini talab qiladi); ularni "
+"oddiy API chaqiruvi bilan yuboring."
+
+#: ../../migration_2_to_3.rst:1518
+msgid "Telegram API Server"
+msgstr "Telegram API Server"
+
+#: ../../migration_2_to_3.rst:1520
+msgid ""
+"The :obj:`server` parameter has been moved from the |Bot| instance to "
+":obj:`api` parameter of the "
+":class:`~aiogram.client.session.base.BaseSession`."
+msgstr ""
+":obj:`server` parametri |Bot| obyektidan "
+":class:`~aiogram.client.session.base.BaseSession`\\ ʼning :obj:`api` "
+"parametriga koʻchirildi."
+
+#: ../../migration_2_to_3.rst:1521
+msgid ""
+"The constant :obj:`aiogram.bot.api.TELEGRAM_PRODUCTION` has been moved to"
+" :obj:`aiogram.client.telegram.PRODUCTION`."
+msgstr ""
+":obj:`aiogram.bot.api.TELEGRAM_PRODUCTION` konstantasi "
+":obj:`aiogram.client.telegram.PRODUCTION`\\ ʼga koʻchirildi."
+
+#: ../../migration_2_to_3.rst:1522
+msgid ""
+"If you run a **self-hosted Bot API server**, upgrade it together with "
+"aiogram. aiogram 3.x declares fields from recent Bot API versions as "
+"required (e.g. :code:`ChatMemberRestricted.can_react_to_messages`), so "
+"responses from a server lagging a few versions behind fail pydantic "
+"validation — every affected call raises :code:`ClientDecodeError`, "
+"bypassing :code:`except TelegramAPIError` handlers entirely (see the "
+":ref:`Exceptions section <migration-exceptions>`)."
+msgstr ""
+"Agar **oʻzingiz joylashtirgan Bot API serveridan** foydalansangiz, uni "
+"aiogram bilan birga yangilang. aiogram 3.x Bot APIʼning soʻnggi "
+"versiyalaridagi maydonlarni majburiy deb eʼlon qiladi (masalan, "
+":code:`ChatMemberRestricted.can_react_to_messages`), shuning uchun bir "
+"necha versiya orqada qolgan server javoblari pydantic validatsiyasidan "
+"oʻtmaydi — har bir tegishli chaqiruv :code:`ClientDecodeError` beradi va "
+":code:`except TelegramAPIError` handlerlarini butunlay chetlab oʻtadi "
+"(:ref:`Istisnolar boʻlimiga <migration-exceptions>` qarang)."
