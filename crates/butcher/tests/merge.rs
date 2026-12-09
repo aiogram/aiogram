@@ -926,6 +926,7 @@ fn build(dir: &Path, cache: &Path, previous: Option<PathBuf>) -> Result<(), Stri
         snapshots: dir.join("snapshots"),
         previous,
         report: dir.join("out/report.json"),
+        ledger: concat!(env!("CARGO_MANIFEST_DIR"), "/../../butcher/ledger.toml").into(),
     }))
 }
 
@@ -1082,6 +1083,7 @@ fn merge_cli_build_errors() {
         snapshots: snapshots.to_owned(),
         previous: None,
         report,
+        ledger: concat!(env!("CARGO_MANIFEST_DIR"), "/../../butcher/ledger.toml").into(),
     };
     let message = run(Command::Build(args(&file, dir.join("r.json")))).unwrap_err();
     assert!(message.contains("file"), "{message}");

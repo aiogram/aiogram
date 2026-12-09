@@ -606,6 +606,7 @@ fn build(
                 members: heuristic(members, "subtypes.list"),
                 other: vec![],
                 discriminator: None,
+                deprecated: None,
             });
         } else {
             types.push(ty(e, &names, rules, errors));
@@ -652,6 +653,7 @@ fn ty(e: &Entity, names: &BTreeSet<&str>, rules: &Rules, errors: &mut Vec<Error>
             response: Some(usage),
             values: None,
             constraints: vec![],
+            deprecated: None,
         });
     }
     Type {
@@ -660,6 +662,7 @@ fn ty(e: &Entity, names: &BTreeSet<&str>, rules: &Rules, errors: &mut Vec<Error>
         doc: e.doc.clone(),
         direction: heuristic(Direction::Both, "direction.reach"),
         fields,
+        deprecated: None,
     }
 }
 
@@ -695,6 +698,7 @@ fn method(
             default: None,
             values: None,
             constraints: vec![],
+            deprecated: None,
         });
     }
     let returns = match returns(&plain(&e.doc), names, rules) {
@@ -721,6 +725,7 @@ fn method(
         returns,
         body: None,
         errors: BTreeMap::new(),
+        deprecated: None,
     })
 }
 

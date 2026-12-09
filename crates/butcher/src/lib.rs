@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 
 pub mod bundle;
 pub mod cli;
+pub mod diff;
 pub mod dsl;
 pub mod fetch;
 pub mod ir;
+pub mod ledger;
 pub mod manifest;
 pub mod merge;
 pub mod overlay;

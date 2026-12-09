@@ -6,7 +6,11 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 
+use toml::value::Date;
+
+use crate::diff::{self, Changes};
 use crate::ir::Ir;
+use crate::ledger::{self, Ledger};
 use crate::manifest::{Manifest, SourceRecord};
 use crate::merge::{self, Previous, Report};
 use crate::overlay::{self, Overlay};
@@ -28,10 +32,10 @@ pub enum Command {
     Build(BuildArgs),
     /// Write generated files from the IR (C-12+)
     Emit,
-    /// Structured change list between two snapshots (C-10)
-    Diff,
-    /// Offline CI gate (C-23)
-    Check,
+    /// Change list between two snapshots, new ledger entries, drafts and registry records (C-10)
+    Diff(DiffArgs),
+    /// Offline CI gate (C-23); for now the ledger validation and its due list (C-10)
+    Check(CheckArgs),
     /// One-off `.butcher/**` migration (C-11)
     ImportLegacy,
 }
@@ -74,6 +78,59 @@ pub struct BuildArgs {
     /// The disagreement report, written by every build that gets as far as comparing
     #[arg(long, default_value = "target/butcher/report.json")]
     pub report: PathBuf,
+    /// The compat ledger: validated against the merged IR, its digest goes into the manifest
+    #[arg(long, default_value = LEDGER)]
+    pub ledger: PathBuf,
+}
+
+const LEDGER: &str = "butcher/ledger.toml";
+
+#[derive(Debug, Clone, PartialEq, Eq, Args)]
+pub struct DiffArgs {
+    /// The older snapshot directory (holding `ir.json`)
+    pub old: PathBuf,
+    /// The newer snapshot directory; its `manifest.toml` gets the new ledger digest
+    pub new: PathBuf,
+    /// Removal date of the new version [default: the new snapshot's `api_date`]
+    #[arg(long, value_name = "YYYY-MM-DD", value_parser = parse_date)]
+    pub removed_on: Option<Date>,
+    #[arg(long, default_value = LEDGER)]
+    pub ledger: PathBuf,
+    /// Its `errors.toml` names the `ErrorReason` members (PD-24)
+    #[arg(long, default_value = "butcher/overlay")]
+    pub overlay: PathBuf,
+    /// `api-ledger` records are appended here
+    #[arg(long, default_value = "aiogram/_migration/registry.toml")]
+    pub registry: PathBuf,
+    /// `changes.json`, `CHANGES.misc.rst` and `pr-body.md` go here
+    #[arg(long, default_value = "target/butcher/diff")]
+    pub out: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Args)]
+pub struct CheckArgs {
+    #[arg(long, default_value = LEDGER)]
+    pub ledger: PathBuf,
+    #[arg(long, default_value = "butcher/snapshots")]
+    pub snapshots: PathBuf,
+    /// The date the due list is computed for [default: today, UTC]
+    #[arg(long, value_name = "YYYY-MM-DD", value_parser = parse_date)]
+    pub today: Option<Date>,
+    /// A `CHANGES.removal.rst` draft for the due entries goes here
+    #[arg(long, default_value = "target/butcher/check")]
+    pub out: PathBuf,
+}
+
+fn parse_date(text: &str) -> Result<Date, String> {
+    let parsed: Result<toml::value::Datetime, _> = text.parse();
+    match parsed {
+        Ok(toml::value::Datetime {
+            date: Some(date),
+            time: None,
+            offset: None,
+        }) => Ok(date),
+        _ => Err(format!("`{text}` is not a date YYYY-MM-DD")),
+    }
 }
 
 /// Runs a command; `Err` is the message for stderr.
@@ -81,9 +138,9 @@ pub fn run(command: Command) -> Result<(), String> {
     let (name, owner) = match command {
         Command::Fetch(args) => return run_fetch(args).map_err(|e| e.to_string()),
         Command::Build(args) => return run_build(&args).map_err(|e| e.to_string()),
+        Command::Diff(args) => return run_diff(&args).map_err(|e| e.to_string()),
+        Command::Check(args) => return run_check(&args).map_err(|e| e.to_string()),
         Command::Emit => ("emit", "C-12+"),
-        Command::Diff => ("diff", "C-10"),
-        Command::Check => ("check", "C-23"),
         Command::ImportLegacy => ("import-legacy", "C-11"),
     };
     // ponytail: stubs exit 1 so a CI step wired to one cannot pass silently
@@ -224,6 +281,20 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
     crate::write(&args.report, &report.to_json()?)?;
     let (ir, report) = result.map_err(|report| failure(&report, &args.report))?;
 
+    // the emitters re-add the ledger entries (C-10) before resolving: check that they fit before writing anything
+    let ledger = Ledger::load(&args.ledger)?;
+    ledger_errors(&args.ledger, ledger.check(&ir))?;
+    let mut emitted = ir.clone();
+    ledger::apply(&mut emitted, &ledger).map_err(Error::Build)?;
+    let dangling = merge::dangling(&emitted);
+    if !dangling.is_empty() {
+        return Err(Error::Build(format!(
+            "{}: a re-added entry refers to a missing name: {}",
+            args.ledger.display(),
+            dangling.join(", ")
+        )));
+    }
+
     let version = ir.header.api_version.clone();
     let dir = args.snapshots.join(&version);
     create_dir(&dir)?;
@@ -247,7 +318,7 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
         html_only: ir.header.html_only,
         errors_reused,
         overlay_sha256: Some(overlay::digest(&args.overlay)?),
-        ledger_sha256: None,
+        ledger_sha256: Some(ledger_digest(&args.ledger)?),
         sources: fetched.sources.clone(),
     };
     manifest.write(&dir.join("manifest.toml"))?;
@@ -269,6 +340,118 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
         .filter(|d| d.class == merge::Class::Doc)
         .count();
     println!("build: {} ({kind}, {docs} doc warnings)", dir.display());
+    Ok(())
+}
+
+fn ledger_errors(path: &Path, errors: Vec<String>) -> Result<(), Error> {
+    if errors.is_empty() {
+        return Ok(());
+    }
+    Err(Error::Build(format!(
+        "{}:\n{}",
+        path.display(),
+        errors.join("\n")
+    )))
+}
+
+/// sha256 (hex) of the ledger file's bytes, for `Manifest.ledger_sha256`.
+fn ledger_digest(path: &Path) -> Result<String, Error> {
+    let bytes = std::fs::read(path).map_err(|source| Error::Io {
+        path: path.to_owned(),
+        source,
+    })?;
+    Ok(fetch::sha256(&bytes))
+}
+
+fn run_diff(args: &DiffArgs) -> Result<(), Error> {
+    let old = Ir::load(&args.old.join("ir.json"))?;
+    let new = Ir::load(&args.new.join("ir.json"))?;
+    let overlay = Overlay::load(&args.overlay)?;
+    let header_date = new
+        .header
+        .api_date
+        .as_deref()
+        .and_then(|d| parse_date(d).ok());
+    let removed_on = args.removed_on.or(header_date).ok_or_else(|| {
+        Error::Build(format!(
+            "{}: no api_date in the header; pass --removed-on",
+            args.new.display()
+        ))
+    })?;
+
+    let changes = diff::compare(&old, &new, &overlay.errors.names);
+    let mut ledger = Ledger::load(&args.ledger)?;
+    let fresh = diff::extend(&mut ledger, diff::removals(&old, &new, removed_on));
+    let returned = diff::returned(&ledger, &new);
+    let mut records = Vec::new();
+    if !fresh.is_empty() {
+        let mut registry = crate::read(&args.registry)?;
+        records = diff::records(&fresh, diff::next_id(&registry).map_err(Error::Build)?)
+            .map_err(Error::Build)?;
+        for record in &records {
+            registry.push('\n');
+            registry.push_str(&record.to_toml());
+        }
+        ledger.write(&args.ledger)?;
+        crate::write(&args.registry, &registry)?;
+    }
+    // the new snapshot's manifest always names the ledger it goes with
+    let manifest_path = args.new.join("manifest.toml");
+    let mut manifest = Manifest::load(&manifest_path)?;
+    manifest.ledger_sha256 = Some(ledger_digest(&args.ledger)?);
+    manifest.write(&manifest_path)?;
+
+    create_dir(&args.out)?;
+    let json = serde_json::to_string_pretty(&changes).map_err(|e| Error::Encode(e.to_string()))?;
+    crate::write(&args.out.join("changes.json"), &format!("{json}\n"))?;
+    crate::write(
+        &args.out.join("CHANGES.misc.rst"),
+        &diff::changelog(&changes, &fresh),
+    )?;
+    crate::write(
+        &args.out.join("pr-body.md"),
+        &diff::pr_body(&changes, &fresh, &records, &returned),
+    )?;
+    print_changes(&changes);
+    for record in &records {
+        println!("registry: AG{} {}", record.id, record.title());
+    }
+    for label in &returned {
+        eprintln!("ledger: `{label}` is back upstream; delete its entry by hand (R28)");
+    }
+    println!("diff: {}", args.out.display());
+    Ok(())
+}
+
+fn print_changes(changes: &Changes) {
+    for c in &changes.changes {
+        let what = c.what.join(", ");
+        println!("{:?} {} {what}", c.change, c.path);
+    }
+}
+
+fn run_check(args: &CheckArgs) -> Result<(), Error> {
+    let ledger = Ledger::load(&args.ledger)?;
+    let dir = current_snapshot(&args.snapshots)?
+        .ok_or_else(|| Error::Build(format!("no snapshot under {}", args.snapshots.display())))?;
+    let ir = Ir::load(&dir.join("ir.json"))?;
+    ledger_errors(&args.ledger, ledger.check(&ir))?;
+    let today = args.today.unwrap_or_else(fetch::today);
+    let due = ledger
+        .due(&ir.header.api_version, today)
+        .map_err(Error::Build)?;
+    println!("ledger: {} due for removal on {today}", due.len());
+    let mut draft = String::new();
+    for label in &due {
+        println!("due: {label}");
+        draft.push_str(&format!(
+            "Removed ``{label}``, deprecated since the Bot API dropped it (compat ledger window passed).\n"
+        ));
+    }
+    if !due.is_empty() {
+        create_dir(&args.out)?;
+        crate::write(&args.out.join("CHANGES.removal.rst"), &draft)?;
+    }
     Ok(())
 }
 

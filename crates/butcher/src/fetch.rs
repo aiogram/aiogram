@@ -261,16 +261,37 @@ pub fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn now() -> Datetime {
-    let secs = std::time::SystemTime::now()
+fn epoch_secs() -> u64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    utc(secs)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn now() -> Datetime {
+    utc(epoch_secs())
+}
+
+/// Today's UTC date, for `butcher check`'s due list.
+pub(crate) fn today() -> Date {
+    civil(epoch_secs() / 86_400)
 }
 
 /// Unix seconds -> `YYYY-MM-DDTHH:MM:SSZ` (civil-from-days, H. Hinnant).
 fn utc(secs: u64) -> Datetime {
-    let (days, rem) = (secs / 86_400, secs % 86_400);
+    Datetime {
+        date: Some(civil(secs / 86_400)),
+        time: Some(Time {
+            hour: (secs % 86_400 / 3600) as u8,
+            minute: (secs % 3600 / 60) as u8,
+            second: Some((secs % 60) as u8),
+            nanosecond: None,
+        }),
+        offset: Some(Offset::Z),
+    }
+}
+
+/// Days since the Unix epoch -> civil date.
+fn civil(days: u64) -> Date {
     let z = days + 719_468;
     let era = z / 146_097;
     let doe = z % 146_097;
@@ -280,19 +301,10 @@ fn utc(secs: u64) -> Datetime {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + u64::from(month <= 2);
-    Datetime {
-        date: Some(Date {
-            year: year as u16,
-            month: month as u8,
-            day: day as u8,
-        }),
-        time: Some(Time {
-            hour: (rem / 3600) as u8,
-            minute: (rem % 3600 / 60) as u8,
-            second: Some((rem % 60) as u8),
-            nanosecond: None,
-        }),
-        offset: Some(Offset::Z),
+    Date {
+        year: year as u16,
+        month: month as u8,
+        day: day as u8,
     }
 }
 
