@@ -943,6 +943,7 @@ fn build(dir: &Path, cache: &Path, previous: Option<PathBuf>) -> Result<(), Stri
         snapshots: dir.join("snapshots"),
         previous,
         report: dir.join("out/report.json"),
+        ledger: concat!(env!("CARGO_MANIFEST_DIR"), "/../../butcher/ledger.toml").into(),
     }))
 }
 
@@ -1123,6 +1124,7 @@ fn merge_cli_build_errors() {
         snapshots: snapshots.to_owned(),
         previous: None,
         report,
+        ledger: concat!(env!("CARGO_MANIFEST_DIR"), "/../../butcher/ledger.toml").into(),
     };
     let message = run(Command::Build(args(&file, dir.join("r.json")))).unwrap_err();
     assert!(message.contains("file"), "{message}");
@@ -1584,4 +1586,109 @@ fn merge_cli_build_refuses_a_lagging_schema_or_a_merged_snapshot_without_it() {
     std::fs::remove_file(dir.join("snapshots/10.5/ir.openapi.json")).unwrap();
     let message = build(&dir, &lagging, None).unwrap_err();
     assert!(message.contains("has no ir.openapi.json"), "{message}");
+}
+
+#[test]
+fn ledger_build_checks_the_ledger_and_records_its_digest() {
+    use butcher::ledger::{EntityDef, FieldDef, Ledger, RemovedEntity, RemovedField};
+
+    let dir = scratch("ledger");
+    let cache = cache(&dir, None, true);
+    let ledger = dir.join("ledger.toml");
+    let build = |dir: &Path| {
+        run(Command::Build(BuildArgs {
+            cache: cache.clone(),
+            offline: None,
+            overlay: dir.join("overlay"),
+            snapshots: dir.join("snapshots"),
+            previous: None,
+            report: dir.join("out/report.json"),
+            ledger: ledger.clone(),
+        }))
+    };
+    // the committed (empty) ledger's digest is in every manifest
+    std::fs::write(&ledger, butcher::ledger::HEADER).unwrap();
+    build(&dir).unwrap();
+    let manifest = Manifest::load(&dir.join("snapshots/10.5/manifest.toml")).unwrap();
+    let digest = sha256(butcher::ledger::HEADER.as_bytes());
+    assert_eq!(manifest.ledger_sha256, Some(digest));
+
+    let ir = Ir::load(&dir.join("snapshots/10.5/ir.json")).unwrap();
+    let update = ir
+        .types
+        .iter()
+        .find(|t| t.name == "Update")
+        .unwrap()
+        .clone();
+    let on = toml::value::Date {
+        year: 2027,
+        month: 3,
+        day: 1,
+    };
+    let entity = RemovedEntity {
+        entity: "Update".to_owned(),
+        removed_in: "10.5".to_owned(),
+        removed_on: on,
+        definition: EntityDef::Type(update.clone()),
+    };
+    let write = |l: &Ledger| std::fs::write(&ledger, l.to_toml().unwrap()).unwrap();
+    write(&Ledger {
+        removed_entity: vec![entity],
+        ..Ledger::default()
+    });
+    let message = build(&dir).unwrap_err();
+    assert!(message.contains("`Update` is in the IR again"), "{message}");
+    assert!(!message.contains("run `butcher diff`"), "{message}");
+
+    // a re-added field whose type is gone fails the reference check
+    let mut gone = update.fields[0].clone();
+    gone.name = "legacy".to_owned();
+    gone.ty = Fact::explicit(TypeRef::Ref("Missing".to_owned()));
+    write(&Ledger {
+        removed_field: vec![RemovedField {
+            entity: "Update".to_owned(),
+            field: "legacy".to_owned(),
+            removed_in: "10.5".to_owned(),
+            removed_on: on,
+            replacement: None,
+            definition: FieldDef::Field(gone),
+        }],
+        ..Ledger::default()
+    });
+    let message = build(&dir).unwrap_err();
+    assert!(
+        message.contains("refers to a missing name: types.Update.fields.legacy: Missing"),
+        "{message}"
+    );
+
+    // the release drops the owner of an entry: build still passes (the next `diff` adds the removed entity)
+    let snapshot = dir.join("snapshots/10.5/ir.json");
+    let mut previous = Ir::load(&snapshot).unwrap();
+    let mut legacy = update.clone();
+    legacy.name = "Legacy".to_owned();
+    previous.types.push(legacy.clone());
+    previous.write(&snapshot).unwrap();
+    let mut old = legacy.fields[0].clone();
+    old.name = "old".to_owned();
+    write(&Ledger {
+        removed_field: vec![RemovedField {
+            entity: "Legacy".to_owned(),
+            field: "old".to_owned(),
+            removed_in: "10.5".to_owned(),
+            removed_on: on,
+            replacement: None,
+            definition: FieldDef::Field(old),
+        }],
+        ..Ledger::default()
+    });
+    build(&dir).unwrap();
+    let built = Ir::load(&snapshot).unwrap();
+    assert!(!built.types.iter().any(|t| t.name == "Legacy"));
+    // a rebuild no longer sees the dropped owner: the error says to run `diff` first
+    let message = build(&dir).unwrap_err();
+    assert!(message.contains("no type `Legacy`"), "{message}");
+    assert!(
+        message.contains("run `butcher diff` before rebuilding"),
+        "{message}"
+    );
 }

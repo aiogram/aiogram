@@ -129,6 +129,9 @@ pub struct Type {
     pub direction: Fact<Direction>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<Field>,
+    /// Set only by [`crate::ledger::apply`]: the node was removed upstream and is kept from `butcher/ledger.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<Deprecated>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -151,6 +154,9 @@ pub struct Field {
     pub values: Option<Fact<Vec<Value>>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub constraints: Vec<Fact<Constraint>>,
+    /// Set only by [`crate::ledger::apply`]: the node was removed upstream and is kept from `butcher/ledger.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<Deprecated>,
 }
 
 /// Direction-specific facts of a field (D118), kept through the D18 twin merge.
@@ -183,6 +189,9 @@ pub struct Method {
     /// Error responses: HTTP status (`"400"`) -> response component name (`"BadRequestInUpgradedGroup"`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub errors: BTreeMap<String, String>,
+    /// Set only by [`crate::ledger::apply`]: the node was removed upstream and is kept from `butcher/ledger.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<Deprecated>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -213,6 +222,9 @@ pub struct Param {
     pub values: Option<Fact<Vec<Value>>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub constraints: Vec<Fact<Constraint>>,
+    /// Set only by [`crate::ledger::apply`]: the node was removed upstream and is kept from `butcher/ledger.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<Deprecated>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -268,6 +280,9 @@ pub struct Union {
     pub other: Vec<TypeRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discriminator: Option<Fact<Discriminator>>,
+    /// Set only by [`crate::ledger::apply`]: the node was removed upstream and is kept from `butcher/ledger.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<Deprecated>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -286,6 +301,21 @@ pub struct Enum {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub doc: Doc,
     pub values: Fact<Vec<Value>>,
+    /// Set only by [`crate::ledger::apply`]: the node was removed upstream and is kept from `butcher/ledger.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<Deprecated>,
+}
+
+/// A node removed upstream and re-added from the compat ledger (C-10, v4/research/02 §4).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deprecated {
+    /// The first Bot API version without the node, `"10.6"`.
+    pub removed_in: String,
+    /// ISO date of that version, `"2027-03-01"`.
+    pub removed_on: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replacement: Option<String>,
 }
 
 /// One `errors.json` entry (C-05).

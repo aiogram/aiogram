@@ -406,6 +406,7 @@ fn cli_fetch_then_build_offline() {
             snapshots: dir.join("snapshots"),
             previous: None,
             report: dir.join("report.json"),
+            ledger: concat!(env!("CARGO_MANIFEST_DIR"), "/../../butcher/ledger.toml").into(),
         }))
         .unwrap_err()
     };

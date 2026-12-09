@@ -49,8 +49,8 @@ mod tests {
     #[test]
     fn butcher_command_reaches_the_stub() {
         let Xtask::Butcher(cli) =
-            Xtask::try_parse_from(["cargo xtask", "butcher", "check"]).unwrap();
-        assert_eq!(cli.command, butcher::cli::Command::Check);
+            Xtask::try_parse_from(["cargo xtask", "butcher", "emit"]).unwrap();
+        assert_eq!(cli.command, butcher::cli::Command::Emit);
         assert!(butcher::cli::run(cli.command).is_err());
     }
 }

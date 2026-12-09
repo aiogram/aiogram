@@ -165,7 +165,8 @@ fn stray(path: &Path, message: &str) -> Error {
     crate::invalid(path, (".".to_owned(), message.to_owned()))
 }
 
-fn parse<T: DeserializeOwned>(path: &Path) -> Result<T, Error> {
+/// Reads one TOML file into `T` with the failing key path; also loads `butcher/ledger.toml`.
+pub(crate) fn parse<T: DeserializeOwned>(path: &Path) -> Result<T, Error> {
     let text = crate::read(path)?;
     // a syntax error keeps toml's whole message: it carries the line and column
     let de = toml::Deserializer::parse(&text)

@@ -376,6 +376,7 @@ impl<'a> Cx<'a> {
                     default: p.mapped.default.map(Fact::explicit),
                     values: p.mapped.values.map(Fact::explicit),
                     constraints: facts(p.mapped.constraints),
+                    deprecated: None,
                 })
                 .collect();
             methods.push(Method {
@@ -386,6 +387,7 @@ impl<'a> Cx<'a> {
                 returns: Fact::explicit(returns),
                 body,
                 errors,
+                deprecated: None,
             });
         }
         Ok(Methods {
@@ -574,6 +576,7 @@ impl<'a> Cx<'a> {
                     response: Some(usage),
                     values: p.mapped.values.map(Fact::explicit),
                     constraints: facts(p.mapped.constraints),
+                    deprecated: None,
                 }
             })
             .collect();
@@ -583,6 +586,7 @@ impl<'a> Cx<'a> {
             doc,
             direction: Fact::explicit(Direction::Both),
             fields,
+            deprecated: None,
         })
     }
 
@@ -704,6 +708,7 @@ impl<'a> Cx<'a> {
             members: Fact::explicit(members),
             other,
             discriminator: discriminator.map(Fact::explicit),
+            deprecated: None,
         })
     }
 
