@@ -574,3 +574,27 @@ def test_no_slower_median_fails_on_a_missing_cell_and_semantic_edges():
 
 def key_of_semantic(doc):
     return judge.key_of(doc["env"])
+
+
+def test_cost_helper_edit_toggles_a_real_body_edit(tmp_path):
+    from benchmarks.b_gate import cost
+
+    assert cost.EDIT[0] in (ROOT / cost.HELPER).read_text("utf-8")  # the B-10 edit point exists
+    helper = tmp_path / cost.HELPER
+    helper.parent.mkdir(parents=True)
+    helper.write_text(f"fn f() {{ {cost.EDIT[0]} }}\n", "utf-8")
+    cost.edit_helper(tmp_path, 0)
+    assert cost.EDIT[1] in helper.read_text("utf-8")
+    cost.edit_helper(tmp_path, 1)
+    assert cost.EDIT[0] in helper.read_text("utf-8")
+    with pytest.raises(SystemExit, match="edit point"):
+        cost.edit_helper(tmp_path, 1)
+    deps = tmp_path / "release" / "deps"
+    deps.mkdir(parents=True)
+    for name, size in [
+        ("aiogram_core-1.a.rcgu.o", 3),
+        ("aiogram_core-1.b.rcgu.o", 7),
+        ("pyo3-x.rcgu.o", 9),
+    ]:
+        (deps / name).write_bytes(b"x" * size)
+    assert cost.unit_sizes(tmp_path) == [7, 3]

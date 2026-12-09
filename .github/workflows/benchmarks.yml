@@ -7,7 +7,8 @@ name: Benchmarks
 #   probe          three VMs: lscpu, a tag-vs-tag A/A of the no-slower cells, one retained-child
 #                  RSS probe per side (wall time and peak RSS)
 #   gated          per gated interpreter and case group, on one VM: the 3.x baseline of the group,
-#                  then the compare; the semantic test ids on cp311 and cp314t
+#                  then the compare; the semantic test ids on cp311 and cp314t; the informational
+#                  build / import cost (benchmarks/b_gate/cost.py)
 #   informational  the compare on the informational interpreters (no baseline)
 # Results are artifacts; they are committed under benchmarks/results/ by hand.
 on:
@@ -103,6 +104,7 @@ jobs:
               ]
               if gate == "gated":
                   legs += [{"kind": "semantic", "python": p, "name": "semantic"} for p in ("3.11", "3.14t")]
+                  legs.append({"kind": "cost", "python": "3.13", "name": "cost"})
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"matrix={json.dumps(legs)}\n")
           print(*legs, sep="\n")
@@ -211,6 +213,10 @@ jobs:
           if [ "$CP" = cp314t ]; then export PYTHON_GIL=0; fi
           uv run --no-sync python -m benchmarks semantic \
             --out "out/b-gate-$DAY-linux-x86_64-$CP-semantic.json"
+
+      - name: Build and import cost (informational)
+        if: matrix.kind == 'cost'
+        run: uv run --no-sync python -m benchmarks.b_gate.cost --out "out/b-gate-$DAY-linux-x86_64-$CP-cost.json"
 
       - uses: actions/upload-artifact@v7
         if: always()
