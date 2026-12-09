@@ -71,11 +71,21 @@ class Unrelated(Generic[_T]):
     pass
 
 
+class GenericBase(Scene[OrderForm], Generic[_T], state="generic_base"):  # type: ignore[misc]
+    pass
+
+
+class Specialised(GenericBase[int], state="specialised"):  # the int is not the data type
+    pass
+
+
 class Mixed(Unrelated[int], Scene[OrderForm], state="mixed"):
     pass
 
 
 SCENES = (
+    GenericBase,
+    Specialised,
     AnyScene,
     DictScene,
     Order,
@@ -117,6 +127,7 @@ async def wizard_of(scene: type[Scene[Any]], storage: MemoryStorage | None = Non
         (Open, None),
         (NotAType, None),
         (Mixed, OrderForm),
+        (Specialised, OrderForm),
     ],
 )
 async def test_data_type(scene, expected):

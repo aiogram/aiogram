@@ -474,12 +474,8 @@ class Scene(Generic[DataT]):
             for orig in cls.__dict__.get("__orig_bases__", ()):
                 origin = get_origin(orig)
                 args = get_args(orig)
-                if (
-                    isinstance(origin, type)
-                    and issubclass(origin, Scene)
-                    and args
-                    and _is_data_type(args[0])
-                ):
+                # only `Scene[X]` itself: `Base[int]` of a user generic scene is not the data type
+                if origin is Scene and args and _is_data_type(args[0]):
                     cls.data = args[0]
 
         for _name, value in attrs_resolver(cls):

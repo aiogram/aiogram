@@ -203,7 +203,7 @@ stored data does not load into the model:
             await self.wizard.update_data(qty=form.qty + 1)
 
 Write :code:`data = OrderForm` in the class body instead of the generic argument when the scene
-cannot be generic; it wins when both are given. A subclass of a typed scene inherits the type.
+cannot be generic or is generic in another parameter; it wins when both are given. A subclass of a typed scene inherits the type.
 
 **History needs its own storage key.** The scene history (:meth:`~aiogram.fsm.scene.SceneWizard.back`) is kept under
 the same storage key with :code:`destiny="scenes_history"`. On Redis and MongoDB the key builder
