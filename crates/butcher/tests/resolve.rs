@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use butcher::Error;
 use butcher::dsl::Helpers;
 use butcher::fetch::{DEFAULT_CACHE, Fetched};
-use butcher::ir::{Direction, Ir, Prim, TypeRef};
+use butcher::ir::{Direction, Discriminator, Fact, Ir, Prim, TypeRef};
 use butcher::merge::{self, Class, Pins, Side};
 use butcher::overlay::Overlay;
 use butcher::overlay::schema::{Rule, UnionRule};
@@ -443,7 +443,143 @@ fn resolve_twin_const_dropped_direction_facts_kept() {
     assert_eq!(polls.field.ty.value, TypeRef::Prim(Prim::Bool));
     // D118: both sides' facts stay
     assert!(!polls.field.request.as_ref().unwrap().required.value);
-    assert!(polls.field.response.as_ref().unwrap().required.value);
+    let response = polls.field.response.as_ref().unwrap();
+    assert!(response.required.value);
+    // the `True` side keeps its constant
+    assert_eq!(response.constant.as_ref().unwrap().value, json!(true));
+    assert!(polls.field.request.as_ref().unwrap().constant.is_none());
+    // the other way round: `True` in requests
+    let mut ir = merged();
+    for t in ir
+        .types
+        .iter_mut()
+        .filter(|t| t.name.ends_with("ChatPermissions"))
+    {
+        let polls = t
+            .fields
+            .iter_mut()
+            .find(|f| f.name == "can_send_polls")
+            .unwrap();
+        let input = t.name.starts_with("Input");
+        polls.ty.value = TypeRef::Prim(if input { Prim::True } else { Prim::Bool });
+    }
+    let emit = run_on(&ir, &base("twins-const-request", &[])).unwrap();
+    let polls = field(&emit, "ChatPermissions", "can_send_polls");
+    assert_eq!(
+        polls
+            .field
+            .request
+            .as_ref()
+            .unwrap()
+            .constant
+            .as_ref()
+            .unwrap()
+            .value,
+        json!(true)
+    );
+    assert!(polls.field.response.as_ref().unwrap().constant.is_none());
+}
+
+#[test]
+fn resolve_twin_union_dedup_and_discriminators() {
+    // a union listing both `InputX` and `X` keeps `X` once
+    let mut ir = merged();
+    let media = ir
+        .unions
+        .iter_mut()
+        .find(|u| u.name == "InputMedia")
+        .unwrap();
+    media
+        .members
+        .value
+        .extend(["InputBotCommand".to_owned(), "BotCommand".to_owned()]);
+    let emit = run_on(&ir, &base("twins-dedup", &[])).unwrap();
+    let media = emit
+        .unions
+        .iter()
+        .find(|u| u.union.name == "InputMedia")
+        .unwrap();
+    assert_eq!(
+        media.union.members.value,
+        ["InputMediaPhoto", "InputMediaVideo", "BotCommand"]
+    );
+
+    let disc = |field: &str, pairs: &[(&str, &str)]| {
+        let mapping: BTreeMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        Some(Fact::explicit(Discriminator {
+            field: field.to_owned(),
+            mapping,
+        }))
+    };
+    let decode = |x, input, name: &str| {
+        let mut ir = merged();
+        ir.unions
+            .iter_mut()
+            .find(|u| u.name == "RichText")
+            .unwrap()
+            .discriminator = x;
+        ir.unions
+            .iter_mut()
+            .find(|u| u.name == "InputRichText")
+            .unwrap()
+            .discriminator = input;
+        let emit = run_on(&ir, &base(name, &[]))
+            .map_err(|e| e.iter().map(Error::to_string).collect::<Vec<_>>())?;
+        let rich = emit
+            .unions
+            .into_iter()
+            .find(|u| u.union.name == "RichText")
+            .unwrap();
+        Ok::<_, Vec<String>>(rich.decode.unwrap())
+    };
+    let user = ("user", "MessageOriginUser");
+    let full = [("chat", "MessageOriginChat"), ("bot", "InputBotCommand")];
+    // the mappings merge and cover every member
+    let merged_tag = decode(disc("type", &[user]), disc("type", &full), "disc-merge").unwrap();
+    let Decode::Tag { mapping, .. } = merged_tag else {
+        panic!()
+    };
+    assert_eq!(mapping.len(), 3);
+    assert_eq!(mapping["bot"], "BotCommand");
+    // a discriminator missing a member, or two tag fields: the `unions.toml` rule decides
+    let rules = |d| matches!(d, Ok(Decode::Rules(_)));
+    assert!(rules(decode(disc("type", &[user]), None, "disc-partial")));
+    assert!(rules(decode(None, disc("type", &full), "disc-input")));
+    assert!(rules(decode(
+        disc("kind", &[user]),
+        disc("type", &full),
+        "disc-fields"
+    )));
+    // one tag value, two members
+    let clash = [("user", "MessageOriginChat")];
+    assert_eq!(
+        decode(disc("type", &[user]), disc("type", &clash), "disc-clash").unwrap_err(),
+        ["build: RichText: tag `user` maps to two members"]
+    );
+}
+
+#[test]
+fn resolve_twin_stale_overlay_keys_fail() {
+    let names = format!("{NAMES}\n[types.InputChatPermissions]\ncan_send_polls = \"polls\"\n");
+    let twins = "[ChatPermissions.required]\ncan_send_media_messages = true\n";
+    let files = [
+        ("names.toml", names.as_str()),
+        ("unions.toml", UNIONS),
+        ("twins.toml", twins),
+    ];
+    let e = errors(&merged(), &overlay("twins-stale", &files), &Helpers::new());
+    assert_eq!(
+        e,
+        [
+            "build: names.toml: InputChatPermissions: `InputChatPermissions` is merged into `ChatPermissions` (D18): \
+             key the entry by `ChatPermissions`",
+            "build: twins.toml: ChatPermissions.required.can_send_media_messages: no such field after the merge \
+             (dropped, or never on either shape)",
+        ]
+    );
 }
 
 #[test]
@@ -782,6 +918,20 @@ fn resolve_unions_empty_rule_is_no_rule() {
         [
             "build: MessageOrigin: decoded union without a discriminator; add a `tag` or `rules` to unions.toml (D107)"
         ]
+    );
+}
+
+#[test]
+fn resolve_unions_tag_and_rules_fail() {
+    let unions = UNIONS.replace(
+        "[MessageOrigin]\ntag = \"type\"",
+        "[MessageOrigin]\ntag = \"type\"\nrules = [{ member = \"MessageOriginUser\", field = \"id\", present = true }]",
+    );
+    let files = [("names.toml", NAMES), ("unions.toml", unions.as_str())];
+    let e = errors(&merged(), &overlay("unions-both", &files), &Helpers::new());
+    assert_eq!(
+        e,
+        ["build: MessageOrigin: unions.toml: needs exactly one of `tag`, `rules`"]
     );
 }
 

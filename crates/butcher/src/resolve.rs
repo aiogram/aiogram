@@ -103,7 +103,8 @@ pub struct EmitType {
     pub fields: Vec<EmitField>,
 }
 
-/// `field.request` / `field.response` keep the direction facts (D118); `required` is the class-level answer.
+/// `field.request` / `field.response` keep the direction facts (D118); `required` is the class-level answer. A twin
+/// field merged from `True` and `Boolean` is a `Boolean` whose `True` side holds `constant: true`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmitField {
     pub field: Field,
@@ -268,6 +269,7 @@ impl Cx<'_> {
             })
             .collect();
         rename_refs(ir, &pairs);
+        self.stale_twin_keys(&pairs);
 
         let mut out = Vec::new();
         let mut required = TwinRequired::new();
@@ -299,9 +301,31 @@ impl Cx<'_> {
                             u.other.push(o);
                         }
                     }
-                    if u.discriminator.is_none() {
-                        u.discriminator = input_union.discriminator;
+                    // one tag field: the mappings merge; a discriminator that misses a member decides nothing
+                    let mut d = match (u.discriminator.take(), input_union.discriminator) {
+                        (Some(a), Some(b)) if a.value.field != b.value.field => None,
+                        (Some(mut a), Some(b)) => {
+                            for (tag, m) in b.value.mapping {
+                                let prev = a.value.mapping.insert(tag.clone(), m.clone());
+                                if prev.as_ref().is_some_and(|p| *p != m) {
+                                    let message = format!("tag `{tag}` maps to two members");
+                                    self.fail(x, message);
+                                }
+                            }
+                            Some(a)
+                        }
+                        (a, b) => a.or(b),
+                    };
+                    let mapped = |d: &ir::Fact<Discriminator>| {
+                        u.members
+                            .value
+                            .iter()
+                            .all(|m| d.value.mapping.values().any(|v| v == m))
+                    };
+                    if !d.as_ref().is_some_and(mapped) {
+                        d = None;
                     }
+                    u.discriminator = d;
                 }
                 _ => {
                     self.fail(
@@ -321,6 +345,32 @@ impl Cx<'_> {
         (out, required)
     }
 
+    /// An overlay entry keyed by a merged-away `InputX`: `Overlay::check` (on the merged IR) accepts it, resolve would
+    /// silently skip it.
+    fn stale_twin_keys(&mut self, pairs: &BTreeMap<String, String>) {
+        let o = self.overlay;
+        let files: [(&str, Vec<&String>); 9] = [
+            ("names.toml", o.names.types.keys().collect()),
+            ("datetime.toml", o.datetime.types.keys().collect()),
+            ("defaults.toml", o.defaults.types.keys().collect()),
+            ("display.toml", o.display.types.keys().collect()),
+            ("docs.toml", o.docs.types.keys().collect()),
+            ("layout.toml", o.layout.keys().collect()),
+            ("bases.toml", o.bases.keys().collect()),
+            ("unions.toml", o.unions.keys().collect()),
+            ("shortcuts/", o.shortcuts.keys().collect()),
+        ];
+        for (file, keys) in files {
+            for key in keys {
+                if let Some(x) = pairs.get(key) {
+                    let message =
+                        format!("`{key}` is merged into `{x}` (D18): key the entry by `{x}`");
+                    self.fail(&format!("{file}: {key}"), message);
+                }
+            }
+        }
+    }
+
     /// Merges `input` into `x`; returns the requiredness of every merged field.
     fn merge_type(
         &mut self,
@@ -330,13 +380,21 @@ impl Cx<'_> {
         dropped: &mut Vec<String>,
     ) -> BTreeMap<String, bool> {
         let mut both = BTreeSet::new();
-        for g in input.fields {
+        for mut g in input.fields {
             if let Some(f) = x.fields.iter_mut().find(|f| f.name == g.name) {
                 if f.ty.value != g.ty.value {
                     let pair = [&f.ty.value, &g.ty.value];
                     let (t, b) = (TypeRef::Prim(Prim::True), TypeRef::Prim(Prim::Bool));
                     if pair.contains(&&t) && pair.contains(&&b) {
-                        // the response-only `const: true` is dropped
+                        // the class field is a `Boolean`; the side that was `True` keeps it as its constant (D118)
+                        let side = if f.ty.value == t {
+                            f.response.as_mut()
+                        } else {
+                            g.request.as_mut()
+                        };
+                        if let Some(u) = side {
+                            u.constant = Some(ir::Fact::explicit(Value::Bool(true)));
+                        }
                         f.ty.value = b;
                     } else {
                         self.fail(
@@ -382,6 +440,15 @@ impl Cx<'_> {
             x.direction.value = Direction::Both;
         }
         let overrides = self.overlay.twins.get(&x.name).map(|t| &t.required);
+        for f in overrides.into_iter().flat_map(|o| o.keys()) {
+            if !x.fields.iter().any(|g| g.name == *f) {
+                let at = format!("twins.toml: {}.required.{f}", x.name);
+                self.fail(
+                    &at,
+                    "no such field after the merge (dropped, or never on either shape)",
+                );
+            }
+        }
         x.fields
             .iter()
             .map(|f| {
@@ -626,6 +693,10 @@ impl Cx<'_> {
         let Some(tag) = &rule.tag else {
             return Some(Decode::Rules(rule.rules.clone()));
         };
+        if !rule.rules.is_empty() {
+            self.fail(name, "unions.toml: needs exactly one of `tag`, `rules`");
+            return None;
+        }
         let mut mapping = BTreeMap::new();
         for m in members {
             let field = ir
@@ -880,7 +951,17 @@ fn single_value(f: &Field) -> Option<&Value> {
     constant.map(|c| &c.value).or(one.map(|v| &v.value[0]))
 }
 
-/// Rewrites every ref through `map`; an inline union that ends up with a member twice keeps the first.
+/// Keeps the first of equal items.
+fn dedup<T: PartialEq + Clone>(items: &mut Vec<T>) {
+    let mut seen = Vec::new();
+    items.retain(|i| {
+        let new = !seen.contains(i);
+        seen.push(i.clone());
+        new
+    });
+}
+
+/// Rewrites every ref through `map`; a union that ends up with a member twice keeps the first.
 fn rename_refs(ir: &mut Ir, map: &BTreeMap<String, String>) {
     fn walk(r: &mut TypeRef, map: &BTreeMap<String, String>) {
         match r {
@@ -892,12 +973,7 @@ fn rename_refs(ir: &mut Ir, map: &BTreeMap<String, String>) {
             TypeRef::Array(inner) => walk(inner, map),
             TypeRef::Union(items) => {
                 items.iter_mut().for_each(|i| walk(i, map));
-                let mut seen = Vec::new();
-                items.retain(|i| {
-                    let new = !seen.contains(i);
-                    seen.push(i.clone());
-                    new
-                });
+                dedup(items);
             }
             TypeRef::Prim(_) => {}
         }
@@ -917,6 +993,9 @@ fn rename_refs(ir: &mut Ir, map: &BTreeMap<String, String>) {
     for u in &mut ir.unions {
         u.members.value.iter_mut().for_each(name);
         u.other.iter_mut().for_each(|o| walk(o, map));
+        // `InputX | X` becomes `X` once
+        dedup(&mut u.members.value);
+        dedup(&mut u.other);
         if let Some(d) = &mut u.discriminator {
             d.value.mapping.values_mut().for_each(name);
         }
