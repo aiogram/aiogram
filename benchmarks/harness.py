@@ -50,6 +50,7 @@ class Settings:
     loop: str = "auto"  # auto (uvloop when importable) | asyncio | uvloop
     round_trips: int = 20  # fake Bot API round-trips before every sample set (gate.toml warm-up)
     adapter: str = "auto"  # auto (aiogram4 when aiogram._core exists) | aiogram3 | aiogram4
+    rss_jobs: int = 0  # parallel rss cases: sample pairs run at once (0: all of them)
 
 
 class Corpus:

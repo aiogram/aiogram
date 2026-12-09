@@ -359,6 +359,17 @@ def test_parallel_rss_samples_start_at_once(monkeypatch):
         assert side.call("sample") == 10
         assert len(launched) == 2 * FAST.repeats
         assert worker.last_rss["alloc_stats_per_object"] == 4
+        # --rss-jobs 2: pairs start two at a time, never more than `repeats` in all
+        worker.settings.rss_jobs = 2
+        side.call("finish")
+        launched.clear()
+        side.call("prepare", case="memory.retained.child", variant={})
+        worker.case.n = 10
+        side.call("sample")
+        assert launched == [0, 10] * 2
+        for _ in range(FAST.repeats - 1):
+            side.call("sample")
+        assert launched == [0, 10] * FAST.repeats
     finally:
         worker.rss_queue = []
         side.close()
@@ -697,6 +708,8 @@ def test_cli_run_out_auto_and_ref(tmp_path, monkeypatch):
     doc = json.loads(written.read_text())
     assert doc["env"]["ref"] == "v4-baseline/x"
     assert len(doc["env"]["harness"]["git"]["commit"]) == 40
+    if hasattr(os, "getloadavg"):
+        assert len(doc["host_load"]["start"]) == len(doc["host_load"]["end"]) == 3
     assert doc["settings"]["adapter"] == "auto"
 
 

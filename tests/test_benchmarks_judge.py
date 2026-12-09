@@ -1,0 +1,576 @@
+"""The B gate judge (B-13): every gate.toml rule on synthetic result documents."""
+
+import copy
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+if not (ROOT / "benchmarks" / "b_gate" / "gate.toml").exists():
+    pytest.skip("benchmarks/ is not part of this tree (sdist)", allow_module_level=True)
+
+from benchmarks import __main__ as cli  # noqa: E402
+from benchmarks import judge  # noqa: E402
+from benchmarks.harness import Settings, load_gate  # noqa: E402
+
+SPEC = load_gate()
+WORKLOADS = {w["id"]: w for w in SPEC["workload"]}
+GATED = [w for w in SPEC["workload"] if "threshold" in w]
+KEYS = {
+    ("macos-arm64", "cp313"): ("Darwin", "arm64", "3.13.7"),
+    ("macos-arm64", "cp314"): ("Darwin", "arm64", "3.14.2"),
+    ("linux-x86_64", "cp313"): ("Linux", "x86_64", "3.13.11"),
+    ("linux-x86_64", "cp314"): ("Linux", "x86_64", "3.14.2"),
+}
+# a passing native / 3.x median ratio per rule
+PASSING = {"speedup": 0.2, "slowdown": 1.1, "no-slower": 0.98, None: 0.5}
+
+
+def env(key, side="base", free_threaded=False, gil=True):
+    system, machine, version = KEYS[key]
+    native = side == "head"
+    return {
+        "python": {
+            "version": version,
+            "implementation": "CPython",
+            "free_threaded": free_threaded,
+            "gil_enabled": gil,
+        },
+        "os": {"system": system, "machine": machine},
+        "cpu": {"model": "CPU X"},
+        "loop": {"name": "uvloop"},
+        "ref": "WORKTREE" if native else SPEC["baseline"]["tag"],
+        "git": {"commit": "f" * 40 if native else SPEC["baseline"]["commit"], "dirty": False},
+        "adapter": "aiogram4" if native else "aiogram3",
+        "extra": (
+            {"core": {"profile": "release", "pyo3_version": "0.30.1"}, "alloc_stats": True}
+            if native
+            else {"core": None}
+        ),
+    }
+
+
+def row(label, median, side=None, status="ok", unit="us"):
+    workload = WORKLOADS[label.split("[")[0]]
+    out = {
+        "label": label,
+        "status": status,
+        "gate": {"threshold": workload.get("threshold"), "inputs": workload["inputs"]},
+    }
+    if side:
+        out["side"] = side
+    if status == "ok":
+        samples = [median] * 7
+        out.update(unit=unit, median=median, p5=median, p95=median, samples=samples)
+        if "duration_s" in workload:
+            out["sustained"] = {"duration_s": workload["duration_s"], "growth": 0.01}
+    return out
+
+
+def labels(workload):
+    return judge._labels(workload["id"])
+
+
+def frozen(key, base=100.0, only=None, name=None):
+    rows = [
+        row(label, base)
+        for w in GATED
+        if w["threshold"].get("ratio") != "native-flat" and (only is None or w["id"] in only)
+        for label in labels(w)
+    ]
+    plat, interp = key
+    return {
+        "kind": "run",
+        "created": "2026-12-01T00:00:00+00:00",
+        "env": env(key),
+        "results": rows,
+        "_file": name or f"b-gate-baseline-{plat}-{interp}.json",
+    }
+
+
+def compare(key, created="2026-12-10T00:00:00+00:00", base=100.0, ratios=None, only=None):
+    """A compare document with every gated row (or ``only`` these workloads), passing by default."""
+    ratios = ratios or {}
+    results, comparison = [], []
+    for w in GATED:
+        if only is not None and w["id"] not in only:
+            continue
+        rule = w["threshold"].get("ratio")
+        for label in labels(w):
+            ratio = ratios.get(label, ratios.get(w["id"], PASSING.get(rule, 0.5)))
+            if rule == "native-flat":
+                head_median = 10.0 * ratios.get(label, 1.0)
+                results += [row(label, 0, "base", status="n/a"), row(label, head_median, "head")]
+                continue
+            results += [row(label, base, "base"), row(label, base * ratio, "head")]
+            comparison.append(
+                {
+                    "case": w["id"],
+                    "label": label,
+                    "delta_median": ratio - 1,
+                    "ci95": [ratio - 1.01, ratio - 0.99],
+                }
+            )
+    plat, interp = key
+    return {
+        "kind": "compare",
+        "created": created,
+        "settings": asdict(Settings()),
+        "env": {"base": env(key), "head": env(key, "head")},
+        "results": results,
+        "comparison": comparison,
+        "_file": f"b-gate-{created[:10]}-{plat}-{interp}-{created[11:13]}.json",
+    }
+
+
+def semantic(key, outcome="passed", free_threaded=False, gil=True, interp=None):
+    plat = key[0]
+    e = env((plat, "cp313"), "head", free_threaded=free_threaded, gil=gil)
+    e["python"]["version"] = {"cp311": "3.11.14", "cp314t": "3.14.10"}[interp]
+    return {
+        "kind": "semantic",
+        "created": "2026-12-10T00:00:00+00:00",
+        "env": e,
+        "tests": [{"test": s["test"], "outcome": outcome} for s in SPEC["semantic"]],
+        "_file": f"semantic-{plat}-{interp}.json",
+    }
+
+
+def complete_docs():
+    docs = {"frozen": [], "compare": [], "semantic": [], "cost": []}
+    for key in KEYS:
+        docs["frozen"].append(frozen(key))
+        docs["compare"].append(compare(key))
+    for plat in {k[0] for k in KEYS}:
+        docs["semantic"].append(semantic((plat, ""), interp="cp311"))
+        docs["semantic"].append(
+            semantic((plat, ""), free_threaded=True, gil=False, interp="cp314t")
+        )
+    return docs
+
+
+def items_of(docs, key=("macos-arm64", "cp313")):
+    items = judge.judge(SPEC, docs)
+    return {(i.label, i.rule): i for i in items if (i.platform, i.interpreter) == key}, items
+
+
+def test_complete_passing_data_is_go():
+    docs = complete_docs()
+    items = judge.judge(SPEC, docs)
+    assert judge.verdict(items) == "GO", [
+        (i.label, i.status, i.reason) for i in items if i.status != "pass"
+    ]
+    per_key = 12 + 9 + 2 * 2 + 1  # parse, access, memory, sustained; dispatch; encode; remount
+    assert len(items) == 4 * per_key + 2 * 2 * len(SPEC["semantic"])
+
+
+def test_ratio_rules_and_thresholds():
+    docs = complete_docs()
+    key = ("macos-arm64", "cp313")
+    docs["compare"][0] = compare(
+        key,
+        ratios={
+            "parse.update.realistic": 1 / 2.9,  # speedup 2.9 < 3
+            "access.warm.update.realistic": 1.61,  # slowdown > 1.6
+            "access.first.update.realistic": 2.0,  # slowdown == 2.0 passes
+            "memory.retained.child": 0.25,  # speedup 4.0 passes
+            "encode.request.sendMessage.plain": 1.0004,  # median > 1.00, printed with 4 digits
+            "remount.flat[input=update.realistic]": 1.26,  # 12.6 / 10 > 1.25
+        },
+    )
+    items, all_items = items_of(docs)
+    assert items[("parse.update.realistic", "speedup")].status == "fail"
+    assert items[("parse.update.realistic", "speedup")].value == pytest.approx(2.9)
+    assert items[("access.warm.update.realistic", "slowdown")].status == "fail"
+    assert items[("access.first.update.realistic", "slowdown")].status == "pass"
+    assert items[("memory.retained.child", "speedup")].status == "pass"
+    assert items[("encode.request.sendMessage.plain", "no-slower median")].status == "fail"
+    assert items[("remount.flat", "native-flat")].status == "fail"
+    assert judge.verdict(all_items) == "NO-GO"
+    text = judge.render(SPEC, all_items, docs, "abc1234")
+    assert "1.0004" in text and "**Verdict: NO-GO**" in text
+
+
+def test_no_slower_cells_and_median():
+    docs = complete_docs()
+    key = ("macos-arm64", "cp313")
+    wid = "dispatch.routing.52-handlers"
+    cell = f"{wid}[position=first,fsm=on]"
+    doc = compare(key, ratios={wid: 1.0, cell: 1.045})
+    items, _ = items_of({**docs, "compare": [doc]})
+    assert items[(cell, "no-slower cell")].value == pytest.approx(1.055)
+    assert items[(cell, "no-slower cell")].status == "fail"  # CI upper 1.055 > 1.05
+    assert items[(wid, "no-slower median")].status == "pass"  # median of 1.0 x7, 1.045
+    doc = compare(key, ratios={wid: 1.002})
+    items, _ = items_of({**docs, "compare": [doc]})
+    assert items[(cell, "no-slower cell")].status == "pass"
+    assert items[(wid, "no-slower median")].status == "fail"
+    # a cell with no CI is invalid, and the median waits for it
+    doc["comparison"] = [c for c in doc["comparison"] if c["label"] != cell]
+    items, _ = items_of({**docs, "compare": [doc]})
+    assert items[(cell, "no-slower cell")].status == "invalid"
+    assert items[(wid, "no-slower median")].status == "incomplete"
+
+
+def test_sustained_growth():
+    docs = complete_docs()
+    doc = docs["compare"][0]
+    head = next(
+        r for r in doc["results"] if r["label"] == "memory.sustained-gc" and r["side"] == "head"
+    )
+    head["sustained"]["growth"] = 0.06
+    items, _ = items_of(docs)
+    assert items[("memory.sustained-gc", "growth")].status == "fail"
+    head["sustained"]["growth"] = None
+    items, _ = items_of(docs)
+    assert items[("memory.sustained-gc", "growth")].status == "invalid"
+
+
+def test_native_missing_fails_and_fixes_no_go_with_incomplete_data():
+    docs = complete_docs()
+    docs["compare"] = [docs["compare"][0]]  # the other platforms are not measured yet
+    head = next(
+        r
+        for r in docs["compare"][0]["results"]
+        if r["label"] == "parse.update.text.small" and r["side"] == "head"
+    )
+    head.clear()
+    head.update(row("parse.update.text.small", 0, "head", status="missing"))
+    items, all_items = items_of(docs)
+    assert items[("parse.update.text.small", "speedup")].status == "fail"
+    assert judge.verdict(all_items) == "NO-GO"
+    assert any(i.status == "incomplete" for i in all_items)
+
+
+def test_drift_attempts_first_valid_is_final():
+    docs = complete_docs()
+    key = ("macos-arm64", "cp313")
+    first = compare(key, "2026-12-10T01:00:00+00:00", base=111.0, only={"parse.update.realistic"})
+    second = compare(key, "2026-12-10T02:00:00+00:00", only={"parse.update.realistic"})
+    third = compare(
+        key,
+        "2026-12-10T03:00:00+00:00",
+        ratios={"parse.update.realistic": 1.0},
+        only={"parse.update.realistic"},
+    )
+    rest = compare(key, "2026-12-10T00:00:00+00:00")
+    rest["results"] = [r for r in rest["results"] if r["label"] != "parse.update.realistic"]
+    docs["compare"][0] = rest
+    docs["compare"] += [third, first, second]  # judge sorts by `created`
+    docs["compare"].sort(key=lambda d: d["created"])
+    items, _ = items_of(docs)
+    item = items[("parse.update.realistic", "speedup")]
+    assert item.status == "pass" and item.source == second["_file"]
+    assert item.attempts[0] == (first["_file"], "invalid: drift +11.0%")
+    assert item.attempts[1] == (third["_file"], "ignored: after a valid attempt")
+    text = judge.render(SPEC, judge.judge(SPEC, docs), docs, None)
+    assert f"| {first['_file']} | invalid: drift +11.0% |" in text and "`uncommitted`" in text
+    # three invalid attempts stop the cell
+    docs["compare"] = [rest] + [
+        compare(key, f"2026-12-10T0{h}:00:00+00:00", base=89.0, only={"parse.update.realistic"})
+        for h in (1, 2, 3)
+    ]
+    items, all_items = items_of(docs)
+    item = items[("parse.update.realistic", "speedup")]
+    assert item.status == "invalid" and "stop, 3 reached" in item.reason
+    assert judge.verdict(all_items) == "INCOMPLETE"
+
+
+@pytest.mark.parametrize(
+    ("edit", "problem"),
+    [
+        (lambda d: d["env"]["base"]["git"].update(commit="0" * 40), "base is not the 3.x tag"),
+        (lambda d: d["env"]["head"].update(ref="v4-baseline/3.x-optimised"), "native side"),
+        (lambda d: d["env"]["head"]["git"].update(dirty=True), "head tree dirty"),
+        (lambda d: d["env"]["head"]["extra"]["core"].update(profile="debug"), "profile debug"),
+        (lambda d: d["env"]["head"]["extra"]["core"].update(pyo3_version="0.29.9"), "pyo3"),
+        (lambda d: d["env"]["head"]["extra"].update(alloc_stats=False), "alloc-stats"),
+        (lambda d: d["settings"].update(gc=True), "protocol"),
+        (lambda d: d["settings"].update(repeats=3), "protocol"),
+        (lambda d: d["env"]["head"]["python"].update(version="3.14.2"), "interpreters"),
+    ],
+)
+def test_document_problems_make_rows_invalid(edit, problem):
+    docs = complete_docs()
+    edit(docs["compare"][0])
+    items, all_items = items_of(docs)
+    assert {i.status for i in items.values() if i.rule != "no-slower median"} == {"invalid"}
+    assert problem in items[("parse.update.realistic", "speedup")].attempts[0][1]
+    assert judge.verdict(all_items) == "INCOMPLETE"
+
+
+def test_row_problems():
+    docs = complete_docs()
+    doc = docs["compare"][0]
+    for r in doc["results"]:
+        if r["label"] == "parse.update.realistic":
+            r["gate"] = {**r["gate"], "threshold": {"ratio": "speedup", "min": 2.0}}
+        if r["label"] == "access.first.update.realistic" and r["side"] == "base":
+            r["samples"] = r["samples"][:5]
+        if r["label"] == "access.warm.update.realistic" and r["side"] == "head":
+            r["samples"] = r["samples"][:5]
+    docs["frozen"][0]["env"]["cpu"]["model"] = "CPU Y"
+    items, _ = items_of(docs)
+    why = items[("parse.update.realistic", "speedup")].attempts[0][1]
+    assert "gate fields differ" in why and "CPU model" in why
+    assert (
+        "3.x side sample count"
+        in items[("access.first.update.realistic", "slowdown")].attempts[0][1]
+    )
+    assert (
+        "native side sample count"
+        in items[("access.warm.update.realistic", "slowdown")].attempts[0][1]
+    )
+    # linux-x86_64 must run uvloop (gate.toml [platforms.loop]); macOS takes the frozen file's loop
+    docs = complete_docs()
+    docs["compare"][2]["env"]["base"]["loop"]["name"] = "asyncio"
+    items, _ = items_of(docs, ("linux-x86_64", "cp313"))
+    assert "gate.toml wants uvloop" in items[("parse.update.realistic", "speedup")].attempts[0][1]
+
+
+def test_missing_frozen_row_and_3x_status():
+    docs = complete_docs()
+    docs["frozen"][0]["results"] = [
+        r for r in docs["frozen"][0]["results"] if r["label"] != "parse.update.realistic"
+    ]
+    base = next(
+        r
+        for r in docs["compare"][0]["results"]
+        if r["label"] == "parse.update.text.small" and r["side"] == "base"
+    )
+    base["status"] = "missing"
+    items, _ = items_of(docs)
+    assert "no frozen row" in items[("parse.update.realistic", "speedup")].attempts[0][1]
+    assert "3.x side missing" in items[("parse.update.text.small", "speedup")].attempts[0][1]
+
+
+def test_remount_needs_a_checked_document():
+    docs = complete_docs()
+    key = ("macos-arm64", "cp313")
+    alone = compare(key, "2026-12-09T00:00:00+00:00", only={"remount.flat"})
+    docs["compare"].insert(0, alone)
+    items, _ = items_of(docs)
+    item = items[("remount.flat", "native-flat")]
+    assert item.attempts[0] == (
+        alone["_file"],
+        "invalid: no valid drift-checked row in its document",
+    )
+    assert item.status == "pass" and item.source == docs["compare"][1]["_file"]
+
+
+def test_frozen_files_merge_and_reject_duplicates():
+    key = ("macos-arm64", "cp313")
+    main = frozen(key, only={"parse.update.realistic"})
+    main["results"].append(
+        row("dispatch.routing.52-handlers[position=first,fsm=on]", 0, status="missing")
+    )
+    supplement = frozen(
+        key, only={"dispatch.routing.52-handlers"}, name="b-gate-baseline-x-dispatch.json"
+    )
+    index = judge.frozen_index([main, supplement])
+    assert set(index[key]) == {
+        "parse.update.realistic",
+        *labels(WORKLOADS["dispatch.routing.52-handlers"]),
+    }
+    with pytest.raises(ValueError, match="in two frozen files"):
+        judge.frozen_index([main, copy.deepcopy(main)])
+    bad = {**SPEC, "toolchain": {**SPEC["toolchain"], "pyo3": "~=0.30"}}
+    with pytest.raises(ValueError, match="only '>=' is read"):
+        judge.doc_problems(compare(key), bad)
+
+
+def test_semantic_items():
+    docs = complete_docs()
+    docs["semantic"][0]["tests"][0]["outcome"] = "failed"  # macOS or Linux cp311, first id
+    items = judge.judge(SPEC, docs)
+    failed = [i for i in items if i.status == "fail"]
+    assert len(failed) == 1 and failed[0].rule == "semantic"
+    docs = complete_docs()
+    docs["semantic"] = [d for d in docs["semantic"] if d["env"]["python"]["free_threaded"]]
+    docs["semantic"].append(
+        semantic(("macos-arm64", ""), free_threaded=True, gil=True, interp="cp314t")
+    )
+    docs["semantic"][-1]["created"] = "2026-12-09T00:00:00+00:00"
+    docs["semantic"].sort(key=lambda d: d["created"])
+    items = judge.judge(SPEC, docs)
+    semantic_items = [i for i in items if i.rule == "semantic"]
+    assert {i.status for i in semantic_items if i.interpreter == "cp311"} == {"incomplete"}
+    mac_ft = [
+        i for i in semantic_items if i.interpreter == "cp314t" and i.platform == "macos-arm64"
+    ]
+    assert all(i.status == "pass" for i in mac_ft)
+    assert "GIL on" in mac_ft[0].attempts[0][1]
+    docs["semantic"][0]["tests"][1]["outcome"] = "skipped"
+    docs["semantic"][0]["env"]["git"]["dirty"] = True
+    assert judge.semantic_problems(docs["semantic"][0]) == [
+        "tree dirty",
+        "free-threaded build ran with the GIL on",
+    ]
+
+
+def test_run_semantic_collects_outcomes(monkeypatch, tmp_path):
+    import pytest as real_pytest
+
+    tests = [s["test"] for s in SPEC["semantic"]]
+
+    class Report:
+        def __init__(self, nodeid, when, outcome):
+            self.nodeid, self.when = nodeid, when
+            self.failed, self.skipped = outcome == "failed", outcome == "skipped"
+
+    def fake_main(args, plugins):
+        assert args[-len(tests) :] == tests
+        (collect,) = plugins
+        for when in ("setup", "call", "teardown"):
+            collect.pytest_runtest_logreport(Report(tests[0], when, "passed"))
+        collect.pytest_runtest_logreport(Report(tests[1], "call", "failed"))
+        collect.pytest_runtest_logreport(Report(tests[2], "setup", "skipped"))
+        return 1
+
+    monkeypatch.setattr(real_pytest, "main", fake_main)
+    out = tmp_path / "semantic.json"
+    cli.main(["semantic", "--out", str(out)])
+    doc = json.loads(out.read_text())
+    assert [t["outcome"] for t in doc["tests"]] == [
+        "passed",
+        "failed",
+        "skipped",
+        "not run",
+        "not run",
+    ]
+    assert (
+        doc["kind"] == "semantic"
+        and doc["pytest_exit"] == 1
+        and "gil_enabled" in doc["env"]["python"]
+    )
+
+
+def test_cli_judge_writes_the_block(tmp_path, capsys):
+    docs = complete_docs()
+    docs["cost"] = [
+        {
+            "schema": 1,
+            "kind": "cost",
+            "created": "2026-12-10T00:00:00+00:00",
+            "env": env(("macos-arm64", "cp313"), "head"),
+            "items": [{"name": "cold release build", "value": 61.2, "unit": "s"}],
+            "_file": "b-gate-cost.json",
+        }
+    ]
+    informational = compare(("macos-arm64", "cp313"))
+    informational["env"]["base"]["python"]["version"] = "3.11.14"
+    informational["env"]["head"]["python"]["version"] = "3.11.14"
+    informational["_file"] = "b-gate-info-cp311.json"
+    docs["compare"].append(informational)
+    paths = []
+    for kind_docs in docs.values():
+        for doc in kind_docs:
+            path = tmp_path / doc.pop("_file")
+            path.write_text(json.dumps({"schema": 1, **doc}))
+            paths.append(path)
+    result = tmp_path / "RESULT.md"
+    result.write_text(f"# Head\n\n{judge.BEGIN}\nold\n{judge.END}\n\nTail\n")
+    cli.main(["judge", *map(str, paths), "--result", str(result)])
+    assert capsys.readouterr().out == "verdict: GO\n"
+    text = result.read_text()
+    assert text.startswith("# Head\n\n<!-- judge:begin -->") and text.endswith(
+        "<!-- judge:end -->\n\nTail\n"
+    )
+    assert "\nold\n" not in text and "**Verdict: GO**" in text
+    assert "| b-gate-info-cp311.json | macos-arm64 | cp311 |" in text
+    assert "| cold release build | 61.2 | s |" in text
+    assert "tracemalloc 0 / tracemalloc 0" not in text
+    # no markers: an error, never a rewrite of hand-written text
+    result.write_text("# hand-written\n")
+    with pytest.raises(ValueError, match="no <!-- judge:begin -->"):
+        judge.write_result(result, "x")
+    fresh = tmp_path / "new" / "RESULT.md"
+    fresh.parent.mkdir()
+    judge.write_result(fresh, f"{judge.BEGIN}\nblock\n{judge.END}\n")
+    assert fresh.read_text() == f"{judge.BEGIN}\nblock\n{judge.END}\n"
+
+
+def _set(doc, label, side, **fields):
+    row_ = next(r for r in doc["results"] if r["label"] == label and r["side"] == side)
+    row_.update(fields)
+    return row_
+
+
+def test_edge_rows():
+    key = ("macos-arm64", "cp313")
+    docs = complete_docs()
+    doc = docs["compare"][0]
+    _set(doc, "memory.sustained-gc", "base", sustained={"duration_s": 30})
+    _set(doc, "parse.update.text.small", "head", status="n/a", median=0)
+    doc["results"] = [
+        r
+        for r in doc["results"]
+        if (r["label"], r["side"]) != ("parse.response.sendMessage", "head")
+    ]
+    doc["env"]["head"]["extra"]["core"]["pyo3_version"] = "dev"
+    items, _ = items_of(docs)
+    assert "pyo3 dev" in items[("parse.update.realistic", "speedup")].attempts[0][1]
+    why = {
+        label: items[(label, rule)].attempts[0][1]
+        for label, rule in [
+            ("memory.sustained-gc", "growth"),
+            ("parse.update.text.small", "speedup"),
+            ("parse.response.sendMessage", "speedup"),
+        ]
+    }
+    assert "3.x sustained duration" in why["memory.sustained-gc"]
+    assert "native side n/a without a positive median" in why["parse.update.text.small"]
+    assert "native side absent" in why["parse.response.sendMessage"]
+    # remount: a native row missing fails, a later document is ignored
+    docs = complete_docs()
+    later = compare(key, "2026-12-11T00:00:00+00:00")
+    docs["compare"].insert(1, later)
+    _set(docs["compare"][0], "remount.flat[input=update.text.small]", "head", status="missing")
+    items, _ = items_of(docs)
+    remount = items[("remount.flat", "native-flat")]
+    assert (remount.status, remount.reason) == ("fail", "native side missing")
+    assert remount.attempts == [(later["_file"], "ignored: after a valid attempt")]
+    # remount: an absent or empty native row is invalid
+    docs = complete_docs()
+    _set(docs["compare"][0], "remount.flat[input=update.text.small]", "head", median=0)
+    items, _ = items_of(docs)
+    assert "no native median" in items[("remount.flat", "native-flat")].attempts[0][1]
+    docs["compare"][0]["results"] = [
+        r
+        for r in docs["compare"][0]["results"]
+        if not r["label"].startswith("remount.flat[input=update.text")
+    ]
+    items, _ = items_of(docs)
+    assert "a native row is absent" in items[("remount.flat", "native-flat")].attempts[0][1]
+
+
+def test_no_slower_median_fails_on_a_missing_cell_and_semantic_edges():
+    docs = complete_docs()
+    wid = "dispatch.routing.52-handlers"
+    _set(docs["compare"][0], f"{wid}[position=mid,fsm=off]", "head", status="missing")
+    items, _ = items_of(docs)
+    assert items[(wid, "no-slower median")].reason == "a cell has no native result"
+    docs = complete_docs()
+    first = docs["semantic"][0]
+    first["tests"] = first["tests"][1:]  # an id this run did not record: the next run has it
+    again = copy.deepcopy(docs["semantic"][0])
+    again["tests"] = [{"test": SPEC["semantic"][0]["test"], "outcome": "passed"}]
+    again["created"], again["_file"] = "2026-12-11T00:00:00+00:00", "again.json"
+    late = copy.deepcopy(again)
+    late["created"], late["_file"] = "2026-12-12T00:00:00+00:00", "late.json"
+    docs["semantic"] += [again, late]
+    items = judge.judge(SPEC, docs)
+    sem = [i for i in items if i.rule == "semantic" and i.workload == SPEC["semantic"][0]["id"]]
+    plat, interp = key_of_semantic(first)
+    (mine,) = [i for i in sem if (i.platform, i.interpreter) == (plat, interp)]
+    assert mine.status == "pass" and mine.source == "again.json"
+    assert mine.attempts == [("late.json", "ignored: after a valid attempt")]
+    first["env"]["extra"] = {"core": None}
+    assert judge.semantic_problems(first) == ["no _core"]
+    assert judge._fmt(None, "us") == ""
+
+
+def key_of_semantic(doc):
+    return judge.key_of(doc["env"])
