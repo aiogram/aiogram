@@ -1,0 +1,1 @@
+`Scene` and `SceneWizard` are generic in their data type: `class Order(Scene[OrderForm], state="order")` makes `self.wizard.get_data()` an `OrderForm` for type checkers and at runtime, and `update_data` a typed patch. Scenes without an argument keep the dict.
