@@ -64,9 +64,10 @@ def row(label, median, side=None, status="ok", unit="us"):
         out["side"] = side
     if status == "ok":
         samples = [median] * 7
-        out.update(unit=unit, median=median, p5=median, p95=median, samples=samples)
-        if "duration_s" in workload:
+        if "duration_s" in workload:  # one throughput sample per interval, not per repeat
+            samples = [median] * 57
             out["sustained"] = {"duration_s": workload["duration_s"], "growth": 0.01}
+        out.update(unit=unit, median=median, p5=median, p95=median, samples=samples)
     return out
 
 

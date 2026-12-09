@@ -259,10 +259,11 @@ def row_problems(  # noqa: C901, PLR0912, PLR0913
         return problems
     if base is None or base.get("status") != "ok" or not base.get("median", 0) > 0:
         return [*problems, f"3.x side {base.get('status') if base else 'absent'}"]
-    repeats = doc["settings"]["repeats"]
-    if len(base["samples"]) != repeats:
-        problems.append("3.x side sample count")
+    # a sustained row holds one sample per interval; its duration is checked instead
     duration = workload.get("duration_s")
+    repeats = doc["settings"]["repeats"] if duration is None else None
+    if repeats is not None and len(base["samples"]) != repeats:
+        problems.append("3.x side sample count")
     if duration is not None and (base.get("sustained") or {}).get("duration_s") != duration:
         problems.append("3.x sustained duration")
     frozen = pick_frozen(candidates, doc["env"]["base"])
@@ -281,7 +282,7 @@ def row_problems(  # noqa: C901, PLR0912, PLR0913
             problems.append("loop differs from the frozen baseline")
     if head["status"] != "ok" or not head.get("median", 0) > 0:
         return [*problems, f"native side {head['status']} without a positive median"]
-    if len(head["samples"]) != repeats:
+    if repeats is not None and len(head["samples"]) != repeats:
         problems.append("native side sample count")
     sustained = head.get("sustained") or {}
     if duration is not None and (
