@@ -133,7 +133,7 @@ pub struct EmitUnion {
     pub decoded: bool,
     /// `Some` exactly when `decoded`.
     pub decode: Option<Decode>,
-    /// Fields every member has with an equal type; decoded unions only.
+    /// Response fields every member has with an equal type and Python name; decoded unions only.
     pub common: Vec<CommonField>,
 }
 
@@ -165,7 +165,7 @@ pub struct CommonField {
     pub name: String,
     pub python: String,
     pub ty: TypeRef,
-    /// Required in every member.
+    /// Required in the responses of every member.
     pub required: bool,
 }
 
@@ -346,6 +346,23 @@ impl Cx<'_> {
                                 f.ty.value, x.name, g.ty.value, input.name
                             ),
                         );
+                    }
+                }
+                // request-side facts of `InputX` stay: a value set only one side has, every constraint
+                match (&f.values, g.values) {
+                    (Some(a), Some(b)) if a.value != b.value => self.fail(
+                        &format!("{}.{}", x.name, f.name),
+                        format!(
+                            "twin field value sets differ in `{}` and `{}`",
+                            x.name, input.name
+                        ),
+                    ),
+                    (None, b) => f.values = b,
+                    _ => {}
+                }
+                for c in g.constraints {
+                    if !f.constraints.contains(&c) {
+                        f.constraints.push(c);
                     }
                 }
                 f.request = g.request;
@@ -597,7 +614,9 @@ impl Cx<'_> {
                 mapping: d.value.mapping.clone(),
             });
         }
-        let Some(rule) = self.overlay.unions.get(name) else {
+        // an entry with neither `tag` nor `rules` decides nothing (`build` does not run `Overlay::check`)
+        let rule = self.overlay.unions.get(name);
+        let Some(rule) = rule.filter(|r| r.tag.is_some() || !r.rules.is_empty()) else {
             self.fail(
                 name,
                 "decoded union without a discriminator; add a `tag` or `rules` to unions.toml (D107)",
@@ -651,35 +670,44 @@ impl Cx<'_> {
         let (Some(shapes), false) = (shapes, others) else {
             return Vec::new();
         };
+        // `Unknown<Union>` is decoded from responses: response fields only, response requiredness
+        let response = |f: &&EmitField| f.field.response.is_some();
         let first = shapes
             .first()
             .map(|t| t.fields.as_slice())
             .unwrap_or_default();
         let rest = shapes.get(1..).unwrap_or_default();
         let mut out = Vec::new();
-        for f in first {
+        for f in first.iter().filter(response) {
             let same: Option<Vec<&EmitField>> = rest
                 .iter()
                 .map(|t| {
-                    t.fields.iter().find(|g| {
+                    t.fields.iter().filter(response).find(|g| {
                         g.field.name == f.field.name && g.field.ty.value == f.field.ty.value
                     })
                 })
                 .collect();
             let Some(same) = same else { continue };
-            if f.python == UNKNOWN_RESERVED {
+            let at = format!("{name}.{}", f.field.name);
+            if let Some(g) = same.iter().find(|g| g.python != f.python) {
+                let message = format!(
+                    "common field is `{}` in one member, `{}` in another",
+                    f.python, g.python
+                );
+                self.fail(&at, message);
+            } else if f.python == UNKNOWN_RESERVED {
                 self.fail(
-                    &format!("{name}.{}", f.field.name),
-                    format!(
-                        "collision with reserved name `{UNKNOWN_RESERVED}`; add a rename to names.toml"
-                    ),
+                    &at,
+                    format!("collision with reserved name `{UNKNOWN_RESERVED}`; add a rename to names.toml"),
                 );
             }
+            let required =
+                |g: &EmitField| g.field.response.as_ref().is_some_and(|u| u.required.value);
             out.push(CommonField {
                 name: f.field.name.clone(),
                 python: f.python.clone(),
                 ty: f.field.ty.value.clone(),
-                required: f.required && same.iter().all(|g| g.required),
+                required: required(f) && same.iter().all(|g| required(g)),
             });
         }
         out

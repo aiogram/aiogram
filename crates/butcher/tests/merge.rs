@@ -964,6 +964,14 @@ fn merge_cli_build_fails_on_a_resolve_error() {
         !dir.join("snapshots/10.5").exists(),
         "a failed resolve writes no snapshot"
     );
+    // a decoded undiscriminated union without a `unions.toml` rule fails the build (D107)
+    let dir = scratch("resolve-union");
+    std::fs::remove_file(dir.join("overlay/unions.toml")).unwrap();
+    let e = build(&dir, &cache, None).unwrap_err();
+    assert_eq!(
+        e,
+        "build: MessageOrigin: decoded union without a discriminator; add a `tag` or `rules` to unions.toml (D107)"
+    );
 }
 
 #[test]

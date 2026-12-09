@@ -13,7 +13,7 @@ use butcher::fetch::{DEFAULT_CACHE, Fetched};
 use butcher::ir::{Direction, Ir, Prim, TypeRef};
 use butcher::merge::{self, Class, Pins, Side};
 use butcher::overlay::Overlay;
-use butcher::overlay::schema::UnionRule;
+use butcher::overlay::schema::{Rule, UnionRule};
 use butcher::resolve::{
     BASE_RESERVED, Decode, Emit, EmitField, EmitType, UPDATE_RESERVED, resolve,
 };
@@ -67,8 +67,16 @@ fn tagged(name: &str, tag: &str) -> Value {
     )
 }
 
+const TWINS: [&str; 5] = [
+    "AcceptedGiftTypes",
+    "ChatAdministratorRights",
+    "LinkPreviewOptions",
+    "MessageEntity",
+    "SwitchInlineQueryChosenChat",
+];
+
 fn merged() -> Ir {
-    let types = vec![
+    let mut types = vec![
         t(
             "Update",
             "response",
@@ -192,6 +200,20 @@ fn merged() -> Ir {
             vec![f("media", prim("string"), Some(true), None)],
         ),
     ];
+    // the rest of the plan's 7 twins; `InputMessageEntity` carries request-side facts `MessageEntity` lacks
+    for x in TWINS {
+        let mut input = f("value", prim("string"), Some(false), None);
+        if x == "MessageEntity" {
+            input["values"] = json!({ "value": ["a"] });
+            input["constraints"] = json!([{ "value": { "pattern": "^a$" } }]);
+        }
+        types.push(t(
+            x,
+            "response",
+            vec![f("value", prim("string"), None, Some(true))],
+        ));
+        types.push(t(&format!("Input{x}"), "request", vec![input]));
+    }
     let unions = vec![
         json!({ "name": "MessageOrigin", "members": { "value": ["MessageOriginUser", "MessageOriginChat"] } }),
         json!({ "name": "ChatMember", "members": { "value": ["ChatMemberOwner", "ChatMemberLeft"] },
@@ -230,8 +252,9 @@ fn merged() -> Ir {
 /// The page: every merged entity but the schema-only twins, and `BotCommand.login_url` documented.
 fn page() -> Ir {
     let mut html = merged();
+    // documented `Input*` types stay (`InputMediaPhoto`)
     html.types
-        .retain(|t| !["InputChatPermissions", "InputBotCommand"].contains(&t.name.as_str()));
+        .retain(|t| !t.name.starts_with("Input") || t.name.starts_with("InputMedia"));
     html.unions.retain(|u| u.name != "InputRichText");
     let bot_command = html
         .types
@@ -331,9 +354,17 @@ fn resolve_twins_are_computed() {
     assert_eq!(
         twins,
         [
+            ("AcceptedGiftTypes", "InputAcceptedGiftTypes"),
             ("BotCommand", "InputBotCommand"),
+            ("ChatAdministratorRights", "InputChatAdministratorRights"),
             ("ChatPermissions", "InputChatPermissions"),
+            ("LinkPreviewOptions", "InputLinkPreviewOptions"),
+            ("MessageEntity", "InputMessageEntity"),
             ("RichText", "InputRichText"),
+            (
+                "SwitchInlineQueryChosenChat",
+                "InputSwitchInlineQueryChosenChat"
+            ),
         ]
     );
     // documented `Input*` types (no `X` on the page) are untouched
@@ -413,6 +444,38 @@ fn resolve_twin_const_dropped_direction_facts_kept() {
     // D118: both sides' facts stay
     assert!(!polls.field.request.as_ref().unwrap().required.value);
     assert!(polls.field.response.as_ref().unwrap().required.value);
+}
+
+#[test]
+fn resolve_twin_keeps_request_side_values_and_constraints() {
+    let emit = ok(&base("twins-facts", &[]));
+    let value = &field(&emit, "MessageEntity", "value").field;
+    assert_eq!(value.values.as_ref().unwrap().value, [json!("a")]);
+    assert_eq!(value.constraints.len(), 1);
+    let mut ir = merged();
+    let x = ir
+        .types
+        .iter_mut()
+        .find(|t| t.name == "MessageEntity")
+        .unwrap();
+    x.fields[0].values = Some(butcher::ir::Fact::explicit(vec![json!("b")]));
+    x.fields[0].constraints = value.constraints.clone();
+    // equal value sets on both sides merge
+    let mut same = ir.clone();
+    let x = same
+        .types
+        .iter_mut()
+        .find(|t| t.name == "MessageEntity")
+        .unwrap();
+    x.fields[0].values = Some(butcher::ir::Fact::explicit(vec![json!("a")]));
+    assert!(run_on(&same, &base("twins-same", &[])).is_ok());
+    let e = errors(&ir, &base("twins-values", &[]), &Helpers::new());
+    assert_eq!(
+        e,
+        [
+            "build: MessageEntity.value: twin field value sets differ in `MessageEntity` and `InputMessageEntity`"
+        ]
+    );
 }
 
 #[test]
@@ -710,6 +773,19 @@ fn resolve_unions_undiscriminated_decoded_without_rule_fails() {
 }
 
 #[test]
+fn resolve_unions_empty_rule_is_no_rule() {
+    let unions = UNIONS.replace("[MessageOrigin]\ntag = \"type\"", "[MessageOrigin]");
+    let files = [("names.toml", NAMES), ("unions.toml", unions.as_str())];
+    let e = errors(&merged(), &overlay("unions-empty", &files), &Helpers::new());
+    assert_eq!(
+        e,
+        [
+            "build: MessageOrigin: decoded union without a discriminator; add a `tag` or `rules` to unions.toml (D107)"
+        ]
+    );
+}
+
+#[test]
 fn resolve_unions_tag_errors() {
     let unions = UNIONS.replace("tag = \"type\"", "tag = \"id\"");
     let e = errors(
@@ -727,7 +803,7 @@ fn resolve_unions_tag_errors() {
             "build: MessageOrigin: member `MessageOriginChat` has no single-valued field `id`",
         ]
     );
-    // two members with one tag value; a one-value inline set counts as single-valued
+    // two members with one tag value; a one-value inline set counts as single-valued, an integer too
     let mut ir = merged();
     for t in ir
         .types
@@ -735,34 +811,63 @@ fn resolve_unions_tag_errors() {
         .filter(|t| t.name.starts_with("MessageOrigin"))
     {
         t.fields[0].response.as_mut().unwrap().constant = None;
-        t.fields[0].values = Some(butcher::ir::Fact::explicit(vec![json!("same")]));
+        t.fields[0].values = Some(butcher::ir::Fact::explicit(vec![json!(1)]));
     }
     let e = errors(&ir, &base("unions-dup", &[]), &Helpers::new());
     assert_eq!(
         e,
-        [
-            "build: MessageOrigin: `type` = `same` in both `MessageOriginUser` and `MessageOriginChat`"
-        ]
+        ["build: MessageOrigin: `type` = `1` in both `MessageOriginUser` and `MessageOriginChat`"]
     );
 }
 
 #[test]
 fn resolve_unions_common_field_named_decode_error_fails() {
-    let names = format!("{NAMES}\n[types.MessageOriginUser]\nid = \"decode_error\"\n");
-    let e = errors(
-        &merged(),
-        &overlay(
-            "unions-decode-error",
-            &[("names.toml", &names), ("unions.toml", UNIONS)],
-        ),
-        &Helpers::new(),
-    );
+    let user = "\n[types.MessageOriginUser]\nid = \"decode_error\"\n";
+    let chat = "\n[types.MessageOriginChat]\nid = \"decode_error\"\n";
+    let run = |name: &str, names: String| {
+        let files = [("names.toml", names.as_str()), ("unions.toml", UNIONS)];
+        errors(&merged(), &overlay(name, &files), &Helpers::new())
+    };
     assert_eq!(
-        e,
+        run("unions-decode-error", format!("{NAMES}{user}{chat}")),
         [
             "build: MessageOrigin.id: collision with reserved name `decode_error`; add a rename to names.toml"
         ]
     );
+    // a common field must have one Python name
+    assert_eq!(
+        run("unions-python", format!("{NAMES}{user}")),
+        ["build: MessageOrigin.id: common field is `decode_error` in one member, `id` in another"]
+    );
+}
+
+#[test]
+fn resolve_unions_common_fields_are_response_fields() {
+    let mut ir = merged();
+    for t in ir
+        .types
+        .iter_mut()
+        .filter(|t| t.name.starts_with("MessageOrigin"))
+    {
+        // `id`: request-only in one member; `type`: optional in one member's responses
+        let id = t.fields.iter_mut().find(|f| f.name == "id").unwrap();
+        if t.name == "MessageOriginUser" {
+            id.request = id.response.take();
+            t.fields[0].response.as_mut().unwrap().required.value = false;
+        }
+    }
+    let emit = run_on(&ir, &base("unions-response", &[])).unwrap();
+    let origin = emit
+        .unions
+        .iter()
+        .find(|u| u.union.name == "MessageOrigin")
+        .unwrap();
+    let common: Vec<(&str, bool)> = origin
+        .common
+        .iter()
+        .map(|c| (c.name.as_str(), c.required))
+        .collect();
+    assert_eq!(common, [("type", false)]);
 }
 
 // ---- datetime, enums, dsl ----
@@ -990,10 +1095,26 @@ fn resolve_counts() {
             .insert(f.to_owned(), py.to_owned());
     }
     for u in &undiscriminated {
-        overlay.unions.insert((*u).to_owned(), UnionRule::default());
+        // a placeholder rule: an empty entry does not count as one
+        let rule = Rule {
+            member: String::new(),
+            field: String::new(),
+            eq: None,
+            ne: None,
+            present: true,
+            absent: false,
+        };
+        let rules = vec![rule];
+        overlay
+            .unions
+            .insert((*u).to_owned(), UnionRule { tag: None, rules });
     }
     let emit = resolve(&ir, &page, &overlay, &Helpers::new()).unwrap_or_else(|e| panic!("{e:#?}"));
     assert_eq!(emit.twins.len(), 39);
+    let documented: Vec<&str> = emit.twins.iter().map(|t| t.documented.as_str()).collect();
+    for x in TWINS.iter().chain(&["BotCommand", "ChatPermissions"]) {
+        assert!(documented.contains(x), "{x}");
+    }
     let dropped: Vec<(&str, &Vec<String>)> = emit
         .twins
         .iter()
