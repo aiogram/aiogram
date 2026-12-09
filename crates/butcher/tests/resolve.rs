@@ -559,6 +559,22 @@ fn resolve_twin_union_dedup_and_discriminators() {
         decode(disc("type", &[user]), disc("type", &clash), "disc-clash").unwrap_err(),
         ["build: RichText: tag `user` maps to two members"]
     );
+    // the clash is the only error: the discriminator stays, no fallback to a missing `unions.toml` rule
+    let mut ir = merged();
+    ir.unions
+        .iter_mut()
+        .find(|u| u.name == "RichText")
+        .unwrap()
+        .discriminator = disc("type", &[user]);
+    ir.unions
+        .iter_mut()
+        .find(|u| u.name == "InputRichText")
+        .unwrap()
+        .discriminator = disc("type", &clash);
+    let unions = UNIONS.replace("[RichText]\nrules = [{ member = \"MessageOriginUser\", field = \"id\", present = true }]\n", "");
+    let files = [("names.toml", NAMES), ("unions.toml", unions.as_str())];
+    let e = errors(&ir, &overlay("disc-clash-only", &files), &Helpers::new());
+    assert_eq!(e, ["build: RichText: tag `user` maps to two members"]);
 }
 
 #[test]
@@ -585,7 +601,7 @@ fn resolve_twin_stale_overlay_keys_fail() {
         "{UNIONS}\n[\"InputBotCommand.login_url\"]\nrules = [{{ member = \"InputBotCommand\", field = \"command\", present = true }}]\n"
     );
     let twins = "[LinkPreviewOptions]\nmerge = false\n[LinkPreviewOptions.required]\nvalue = true\n\
-                 [RichText.required]\nid = true\n";
+                 [RichText.required]\nid = true\n[User]\nmerge = false\n[InputBotCommand]\nmerge = false\n";
     let files = [
         ("names.toml", NAMES),
         ("unions.toml", unions.as_str()),
@@ -600,11 +616,14 @@ fn resolve_twin_stale_overlay_keys_fail() {
         e,
         [
             "build: unions.toml: InputBotCommand.login_url: `InputBotCommand` is merged into `BotCommand` (D18): \
-             key the entry by `BotCommand`",
+             key the entry by `BotCommand.login_url`",
             "build: unions.toml: InputBotCommand.login_url: rule member `InputBotCommand` is merged into \
              `BotCommand` (D18)",
+            "build: twins.toml: InputBotCommand: no effect: `InputBotCommand` has no schema-only twin \
+             `InputInputBotCommand`",
             "build: twins.toml: LinkPreviewOptions.required: no effect: not a merged type twin",
             "build: twins.toml: RichText.required: no effect: not a merged type twin",
+            "build: twins.toml: User: no effect: `User` has no schema-only twin `InputUser`",
         ]
     );
 }
@@ -984,12 +1003,16 @@ fn resolve_unions_boolean_tag_is_not_single_valued() {
         .iter_mut()
         .filter(|t| t.name.starts_with("MessageOrigin"))
     {
-        t.fields[0].ty.value = TypeRef::Prim(Prim::Bool);
+        let tag = t.fields.iter_mut().find(|f| f.name == "type").unwrap();
+        tag.ty.value = TypeRef::Prim(Prim::Bool);
     }
     let e = errors(&ir, &base("unions-bool", &[]), &Helpers::new());
     assert_eq!(
-        e[0],
-        "build: MessageOrigin: member `MessageOriginUser` has no single-valued field `type`"
+        e,
+        [
+            "build: MessageOrigin: member `MessageOriginUser` has no single-valued field `type`",
+            "build: MessageOrigin: member `MessageOriginChat` has no single-valued field `type`",
+        ]
     );
 }
 

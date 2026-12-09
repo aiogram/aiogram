@@ -10,9 +10,10 @@
 //!    field in both takes `request` from `InputX` and `response` from `X` (D118); their types must be equal, except
 //!    `True` vs `Boolean`, which merges to `Boolean` with `constant: true` kept on the `True` side. A union twin adds
 //!    its members to `X`'s (a union listing both keeps `X` once) and merges the discriminator mappings; a
-//!    discriminator that misses a member is dropped, so `unions.toml` decides. An overlay entry that still names a
-//!    merged `InputX`, and a `twins.toml` `required` override that acts on nothing, are errors. [`dsl::apply`] then
-//!    runs on the merged IR, so shortcuts and event paths name `X`.
+//!    discriminator that misses a member is dropped, so `unions.toml` decides (unless two tags clash: that is the
+//!    error). An overlay entry that still names a merged `InputX`, and a `twins.toml` entry or `required` override
+//!    that acts on nothing, are errors. [`dsl::apply`] then runs on the merged IR, so shortcuts and event paths
+//!    name `X`.
 //! 2. **Names (D109).** The Python name is the `names.toml` rename or the wire name. It must be an identifier, not a
 //!    keyword, unique in its type, and outside the type's reserved set: [`BASE_RESERVED`], [`UPDATE_RESERVED`] on
 //!    `Update`, the names of `shortcuts/<Type>.toml` and the type's `*_ext.pyi` helpers, and `decode_error` for the
@@ -262,17 +263,22 @@ impl Cx<'_> {
                 .collect()
         };
         let (page, merged) = (names(html), names(ir));
-        let pairs: BTreeMap<String, String> = merged
+        // every computed twin, before `twins.toml` `merge = false`
+        let candidates: BTreeMap<String, String> = merged
             .iter()
             .filter_map(|n| {
                 let x = n.strip_prefix("Input")?;
-                let keep = self.overlay.twins.get(x).is_some_and(|t| !t.merge);
-                let twin = merged.contains(x) && page.contains(x) && !page.contains(n) && !keep;
+                let twin = merged.contains(x) && page.contains(x) && !page.contains(n);
                 twin.then(|| (n.clone(), x.to_owned()))
             })
             .collect();
+        let pairs: BTreeMap<String, String> = candidates
+            .iter()
+            .filter(|(_, x)| self.overlay.twins.get(*x).is_none_or(|t| t.merge))
+            .map(|(n, x)| (n.clone(), x.clone()))
+            .collect();
         rename_refs(ir, &pairs);
-        self.stale_twin_keys(&pairs, ir);
+        self.stale_twin_keys(&pairs, &candidates, ir);
 
         let mut out = Vec::new();
         let mut required = TwinRequired::new();
@@ -305,6 +311,8 @@ impl Cx<'_> {
                         }
                     }
                     // one tag field: the mappings merge; a discriminator that misses a member decides nothing
+                    // (after a clash it stays: the clash is the error to fix)
+                    let mut clash = false;
                     let mut d = match (u.discriminator.take(), input_union.discriminator) {
                         (Some(a), Some(b)) if a.value.field != b.value.field => None,
                         (Some(mut a), Some(b)) => {
@@ -314,6 +322,7 @@ impl Cx<'_> {
                                 if *kept != m {
                                     let message = format!("tag `{tag}` maps to two members");
                                     self.fail(x, message);
+                                    clash = true;
                                 }
                             }
                             Some(a)
@@ -326,7 +335,7 @@ impl Cx<'_> {
                             .iter()
                             .all(|m| d.value.mapping.values().any(|v| v == m))
                     };
-                    if !d.as_ref().is_some_and(mapped) {
+                    if !clash && !d.as_ref().is_some_and(mapped) {
                         d = None;
                     }
                     u.discriminator = d;
@@ -351,7 +360,12 @@ impl Cx<'_> {
 
     /// An overlay entry keyed by a merged-away `InputX`: `Overlay::check` (on the merged IR) accepts it, resolve would
     /// silently skip it.
-    fn stale_twin_keys(&mut self, pairs: &BTreeMap<String, String>, ir: &Ir) {
+    fn stale_twin_keys(
+        &mut self,
+        pairs: &BTreeMap<String, String>,
+        candidates: &BTreeMap<String, String>,
+        ir: &Ir,
+    ) {
         let o = self.overlay;
         let files: [(&str, Vec<&String>); 9] = [
             ("names.toml", o.names.types.keys().collect()),
@@ -367,10 +381,10 @@ impl Cx<'_> {
         for (file, keys) in files {
             for key in keys {
                 // an inline-union key is `<Type>.<field>`
-                let ty = key.split_once('.').map_or(key.as_str(), |(t, _)| t);
+                let (ty, rest) = key.split_at(key.find('.').unwrap_or(key.len()));
                 if let Some(x) = pairs.get(ty) {
                     let message =
-                        format!("`{ty}` is merged into `{x}` (D18): key the entry by `{x}`");
+                        format!("`{ty}` is merged into `{x}` (D18): key the entry by `{x}{rest}`");
                     self.fail(&format!("{file}: {key}"), message);
                 }
             }
@@ -382,8 +396,13 @@ impl Cx<'_> {
                 self.fail(&format!("unions.toml: {key}"), message);
             }
         }
-        // a `required` override only acts on a merged type twin
+        // an entry acts only on a computed twin; a `required` override only on a merged type twin
         for (x, twin) in &o.twins {
+            if !candidates.values().any(|v| v == x) {
+                let message = format!("no effect: `{x}` has no schema-only twin `Input{x}`");
+                self.fail(&format!("twins.toml: {x}"), message);
+                continue;
+            }
             let ty = ir.types.iter().any(|t| t.name == *x);
             let merged = ty && twin.merge && pairs.values().any(|v| v == x);
             if !twin.required.is_empty() && !merged {
