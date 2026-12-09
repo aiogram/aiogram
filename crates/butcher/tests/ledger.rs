@@ -1,4 +1,6 @@
 //! C-10: the compat ledger, `butcher diff` and the due list of `butcher check`.
+// clippy.toml's allow-*-in-tests covers #[test] fns only, not the helpers of an integration test crate
+#![allow(clippy::unwrap_used)]
 
 use std::path::{Path, PathBuf};
 
@@ -505,6 +507,8 @@ fn ledger_diff_change_list() {
         ..first.clone()
     });
     let second = new.errors.remove(0);
+    // an unnamed removed message is no rename candidate
+    new.errors.retain(|e| e.code != -503);
 
     let mut names = std::collections::BTreeMap::new();
     names.insert(first.message.clone(), "FIRST".to_owned());
@@ -527,7 +531,7 @@ fn ledger_diff_change_list() {
             .params[i]
             .name
     };
-    let mut want = vec![
+    let want = vec![
         "Added types.Fresh ".to_owned(),
         "Changed types.Message direction".to_owned(),
         "Added types.Message.fields.added ".to_owned(),
@@ -541,13 +545,11 @@ fn ledger_diff_change_list() {
         format!("Added unions.{union_name}.members.Added "),
         format!("Removed unions.{union_name}.members.{removed_member} "),
         format!("Added errors.{}.Bad Request: renamed ", first.code),
+        // errors are listed by (code, message)
+        "Removed errors.-503.Timeout ".to_owned(),
         format!("Removed errors.{}.{} ", first.code, first.message),
         format!("Removed errors.{}.{} ", second.code, second.message),
     ];
-    // errors are listed by (code, message)
-    if (second.code, &second.message) < (first.code, &first.message) {
-        want.swap(13, 14);
-    }
     assert_eq!(lines, want);
     let rename = changes.renames.iter().find(|r| r.name == "FIRST").unwrap();
     assert_eq!(rename.candidates, ["Bad Request: renamed"]);
@@ -574,7 +576,9 @@ fn ledger_diff_change_list() {
     let lines: Vec<&str> = changelog.lines().collect();
     assert_eq!(lines.len(), 2, "{changelog}");
     assert!(lines[0].starts_with("Added from Bot API 10.5: ``Fresh``, ``Message.added``"));
-    assert!(lines[1].starts_with("Changed in Bot API 10.5: ``Message``, ``Message.entities``, ``Message.from``"));
+    assert!(lines[1].starts_with(
+        "Changed in Bot API 10.5: ``Message``, ``Message.entities``, ``Message.from``"
+    ));
     let body = diff::pr_body(&changes, &fresh, &[], &["Message.x".to_owned()]);
     assert!(body.contains("- changed `types.Message.fields.entities` (type, direction, required)"));
     assert!(body.contains("## ErrorReason renames"));
@@ -635,6 +639,10 @@ fn ledger_registry_records() {
         ]
     );
     assert!(diff::records(&fresh, 4998).unwrap_err().contains("is full"));
+    let changes = diff::compare(&old, &new, &Default::default());
+    let body = diff::pr_body(&changes, &fresh, &records, &[]);
+    assert!(body.contains("- removed_entity `ChatPermissions`\n- removed_entity `getMe`\n"));
+    assert!(body.contains("- AG4803: Bot API getMe removed in 10.5\n"));
     let record = Record {
         id: 4803,
         entity: "getMe".to_owned(),

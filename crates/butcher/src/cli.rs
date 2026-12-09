@@ -356,11 +356,7 @@ fn ledger_errors(path: &Path, errors: Vec<String>) -> Result<(), Error> {
 
 /// sha256 (hex) of the ledger file's bytes, for `Manifest.ledger_sha256`.
 fn ledger_digest(path: &Path) -> Result<String, Error> {
-    let bytes = std::fs::read(path).map_err(|source| Error::Io {
-        path: path.to_owned(),
-        source,
-    })?;
-    Ok(fetch::sha256(&bytes))
+    Ok(fetch::sha256(crate::read(path)?.as_bytes()))
 }
 
 fn run_diff(args: &DiffArgs) -> Result<(), Error> {
@@ -403,15 +399,17 @@ fn run_diff(args: &DiffArgs) -> Result<(), Error> {
 
     create_dir(&args.out)?;
     let json = serde_json::to_string_pretty(&changes).map_err(|e| Error::Encode(e.to_string()))?;
-    crate::write(&args.out.join("changes.json"), &format!("{json}\n"))?;
-    crate::write(
-        &args.out.join("CHANGES.misc.rst"),
-        &diff::changelog(&changes, &fresh),
-    )?;
-    crate::write(
-        &args.out.join("pr-body.md"),
-        &diff::pr_body(&changes, &fresh, &records, &returned),
-    )?;
+    let drafts = [
+        ("changes.json", format!("{json}\n")),
+        ("CHANGES.misc.rst", diff::changelog(&changes, &fresh)),
+        (
+            "pr-body.md",
+            diff::pr_body(&changes, &fresh, &records, &returned),
+        ),
+    ];
+    for (name, text) in drafts {
+        crate::write(&args.out.join(name), &text)?;
+    }
     print_changes(&changes);
     for record in &records {
         println!("registry: AG{} {}", record.id, record.title());

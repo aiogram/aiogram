@@ -53,6 +53,8 @@ pub struct RemovedField {
     pub definition: FieldDef,
 }
 
+// ponytail: unboxed; a ledger holds a handful of entries, so the variant size difference costs nothing
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum FieldDef {
