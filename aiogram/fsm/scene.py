@@ -10,7 +10,20 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, overload
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Literal,
+    Self,
+    cast,
+    get_args,
+    get_origin,
+    overload,
+)
+
+from typing_extensions import TypeVar
 
 from aiogram import loggers
 from aiogram.dispatcher.dispatcher import Dispatcher
@@ -200,7 +213,7 @@ class ObserverDecorator:
         self.action = action
         self.after = after
 
-    def _wrap_filter(self, target: type[Scene] | CallbackType) -> None:
+    def _wrap_filter(self, target: type[Scene[Any]] | CallbackType) -> None:
         handlers = getattr(target, "__aiogram_handler__", None)
         if not handlers:
             handlers = []
@@ -238,7 +251,7 @@ class ObserverDecorator:
     def leave(self) -> ActionContainer:
         return ActionContainer(self.name, self.filters, SceneAction.leave)
 
-    def enter(self, target: type[Scene]) -> ActionContainer:
+    def enter(self, target: type[Scene[Any]]) -> ActionContainer:
         return ActionContainer(self.name, self.filters, SceneAction.enter, target)
 
     def exit(self) -> ActionContainer:
@@ -261,7 +274,7 @@ class ActionContainer:
         name: str,
         filters: tuple[CallbackType, ...],
         action: SceneAction,
-        target: type[Scene] | State | str | None = None,
+        target: type[Scene[Any]] | State | str | None = None,
     ) -> None:
         self.name = name
         self.filters = filters
@@ -326,7 +339,7 @@ async def _empty_handler(*args: Any, **kwargs: Any) -> None:
 class SceneHandlerWrapper:
     def __init__(
         self,
-        scene: type[Scene],
+        scene: type[Scene[Any]],
         handler: CallbackType,
         after: After | None = None,
     ) -> None:
@@ -385,7 +398,15 @@ class SceneHandlerWrapper:
         return result
 
 
-class Scene:
+DataT = TypeVar("DataT", default=dict[str, Any])
+
+
+def _is_data_type(tp: object) -> bool:
+    """A class a scene can load its data into: not ``Any`` (a class on 3.11+) nor a dict type"""
+    return isinstance(tp, type) and tp is not Any and not issubclass(tp, Mapping)
+
+
+class Scene(Generic[DataT]):
     """
     Represents a scene in a conversation flow.
 
@@ -397,14 +418,21 @@ class Scene:
     .. note::
         This class is not meant to be used directly. Instead, it should be subclassed
         to define custom scenes.
+
+    A scene is generic in its data type: :code:`class Order(Scene[OrderForm], state="order")`
+    makes :code:`self.wizard.get_data()` an :code:`OrderForm` (an :code:`FSMData` model or a
+    dataclass) for type checkers and at runtime. Without an argument the data is a plain dict.
     """
 
     __scene_config__: ClassVar[SceneConfig]
     """Scene configuration."""
 
+    data: ClassVar[type[Any] | None] = None
+    """The data type of the scene: taken from the generic argument, or set explicitly"""
+
     def __init__(
         self,
-        wizard: SceneWizard,
+        wizard: SceneWizard[DataT],
     ) -> None:
         self.wizard = wizard
         self.wizard.scene = self
@@ -440,6 +468,15 @@ class Scene:
 
         if attrs_resolver is None:
             attrs_resolver = get_sorted_mro_attrs_resolver
+
+        # an explicit `data = Form` wins over the generic argument, which wins over the parent's
+        if not _is_data_type(cls.__dict__.get("data")):
+            for orig in cls.__dict__.get("__orig_bases__", ()):
+                origin = get_origin(orig)
+                args = get_args(orig)
+                # only `Scene[X]` itself: `Base[int]` of a user generic scene is not the data type
+                if origin is Scene and args and _is_data_type(args[0]):
+                    cls.data = args[0]
 
         for _name, value in attrs_resolver(cls):
             if scene_handlers := getattr(value, "__aiogram_handler__", None):
@@ -530,7 +567,7 @@ class Scene:
         return enter_to_scene_handler
 
 
-class SceneWizard:
+class SceneWizard(Generic[DataT]):
     """
     A class that represents a wizard for managing scenes in a Telegram bot.
 
@@ -570,7 +607,7 @@ class SceneWizard:
         self.event = event
         self.data = data
 
-        self.scene: Scene | None = None
+        self.scene: Scene[DataT] | None = None
 
     async def enter(self, **kwargs: Any) -> None:
         """
@@ -643,7 +680,7 @@ class SceneWizard:
         assert self.scene_config.state is not None, "Scene state is not specified"
         await self.goto(self.scene_config.state, **kwargs)
 
-    async def goto(self, scene: type[Scene] | State | str, **kwargs: Any) -> None:
+    async def goto(self, scene: type[Scene[Any]] | State | str, **kwargs: Any) -> None:
         """
         The `goto` method transitions to a new scene.
         It first calls the `leave` method to perform any necessary cleanup
@@ -710,22 +747,32 @@ class SceneWizard:
             history._depth = depth
         return True
 
-    async def set_data(self, data: Mapping[str, Any]) -> None:
+    @property
+    def _data_type(self) -> type[Any] | None:
+        tp = getattr(type(self.scene), "data", None)
+        return tp if _is_data_type(tp) else None
+
+    async def set_data(self, data: DataT | Mapping[str, Any]) -> None:
         """
         Sets custom data in the current state.
 
-        :param data: A mapping containing the custom data to be set in the current state.
+        :param data: A mapping, or the scene's data object, to be set in the current state.
         :return: None
         """
         await self.state.set_data(data=data)
 
-    async def get_data(self) -> dict[str, Any]:
+    async def get_data(self) -> DataT:
         """
         This method returns the data stored in the current state.
 
-        :return: A dictionary containing the data stored in the scene state.
+        :return: The scene's data object (:code:`Scene[Form]`), or a dictionary for a scene
+            without a data type. Raises :class:`~aiogram.fsm.data.FSMDataError` when the stored
+            data does not load into the data type.
         """
-        return await self.state.get_data()
+        tp = self._data_type
+        if tp is None:
+            return cast(DataT, await self.state.get_data())
+        return cast(DataT, await self.state.get_data(tp))
 
     @overload
     async def get_value(self, key: str) -> Any | None:
@@ -753,19 +800,29 @@ class SceneWizard:
 
     async def update_data(
         self,
-        data: Mapping[str, Any] | None = None,
+        data: DataT | Mapping[str, Any] | None = None,
         **kwargs: Any,
-    ) -> dict[str, Any]:
+    ) -> DataT:
         """
         This method updates the data stored in the current state
 
+        In a typed scene the update is a typed patch (each field is checked) and the merged
+        data object is returned; see :meth:`aiogram.fsm.context.FSMContext.update_data`.
+
         :param data: Optional mapping of data to update.
         :param kwargs: Additional key-value pairs of data to update.
-        :return: Dictionary of updated data
+        :return: The updated data
         """
+        tp = self._data_type
+        if tp is None:
+            if data:
+                kwargs.update(cast(Mapping[str, Any], data))
+            return cast(DataT, await self.state.update_data(data=kwargs))
+        if isinstance(data, tp):
+            return cast(DataT, await self.state.update_data(data, **kwargs))
         if data:
-            kwargs.update(data)
-        return await self.state.update_data(data=kwargs)
+            kwargs.update(cast(Mapping[str, Any], data))
+        return cast(DataT, await self.state.update_data(tp, **kwargs))
 
     async def clear_data(self) -> None:
         """
@@ -798,7 +855,7 @@ class ScenesManager:
 
         self.history = HistoryManager(self.state)
 
-    async def _get_scene(self, scene_type: type[Scene] | State | str | None) -> Scene:
+    async def _get_scene(self, scene_type: type[Scene[Any]] | State | str | None) -> Scene[Any]:
         scene_type = self.registry.get(scene_type)
         return scene_type(
             wizard=SceneWizard(
@@ -811,7 +868,7 @@ class ScenesManager:
             ),
         )
 
-    async def _get_active_scene(self) -> Scene | None:
+    async def _get_active_scene(self) -> Scene[Any] | None:
         state = await self.state.get_state()
         try:
             return await self._get_scene(state)
@@ -820,7 +877,7 @@ class ScenesManager:
 
     async def enter(
         self,
-        scene_type: type[Scene] | State | str | None,
+        scene_type: type[Scene[Any]] | State | str | None,
         _check_active: bool = True,
         **kwargs: Any,
     ) -> None:
@@ -887,7 +944,7 @@ class SceneRegistry:
         self.router = router
         self.register_on_add = register_on_add
 
-        self._scenes: dict[str | None, type[Scene]] = {}
+        self._scenes: dict[str | None, type[Scene[Any]]] = {}
         self._setup_middleware(router)
         _registries.add(self)
 
@@ -937,7 +994,7 @@ class SceneRegistry:
         )
         return await ctx.next()
 
-    def add(self, *scenes: type[Scene], router: Router | None = None) -> None:
+    def add(self, *scenes: type[Scene[Any]], router: Router | None = None) -> None:
         """
         This method adds the specified scenes to the registry
         and optionally registers it to the router.
@@ -972,7 +1029,7 @@ class SceneRegistry:
             elif self.register_on_add:
                 self.router.include_router(scene.as_router())
 
-    def register(self, *scenes: type[Scene]) -> None:
+    def register(self, *scenes: type[Scene[Any]]) -> None:
         """
         Registers one or more scenes to the SceneRegistry.
 
@@ -981,7 +1038,7 @@ class SceneRegistry:
         """
         self.add(*scenes, router=self.router)
 
-    def snapshot(self) -> Mapping[str | None, type[Scene]]:
+    def snapshot(self) -> Mapping[str | None, type[Scene[Any]]]:
         """
         Read-only copy of the registered scenes, keyed by state.
 
@@ -991,7 +1048,7 @@ class SceneRegistry:
         """
         return MappingProxyType(dict(self._scenes))
 
-    def get(self, scene: type[Scene] | State | str | None) -> type[Scene]:
+    def get(self, scene: type[Scene[Any]] | State | str | None) -> type[Scene[Any]]:
         """
         This method returns the registered Scene object for the specified scene.
         The scene parameter can be either a Scene object, State object or a string representing
@@ -1027,7 +1084,7 @@ _registries: weakref.WeakSet[SceneRegistry] = weakref.WeakSet()
 
 def _capture_scenes(
     dispatcher: Dispatcher, table: DispatchTable
-) -> Mapping[SceneRegistry, Mapping[str | None, type[Scene]]]:
+) -> Mapping[SceneRegistry, Mapping[str | None, type[Scene[Any]]]]:
     """
     The routing snapshot's copy of each registry in its graph (D114): ``captures["scenes"]``.
 
@@ -1048,7 +1105,7 @@ register_snapshot_capture("scenes", _capture_scenes)
 @dataclass
 class After:
     action: SceneAction
-    scene: type[Scene] | State | str | None = None
+    scene: type[Scene[Any]] | State | str | None = None
 
     @classmethod
     def exit(cls) -> After:
@@ -1059,7 +1116,7 @@ class After:
         return cls(action=SceneAction.back)
 
     @classmethod
-    def goto(cls, scene: type[Scene] | State | str | None) -> After:
+    def goto(cls, scene: type[Scene[Any]] | State | str | None) -> After:
         return cls(action=SceneAction.enter, scene=scene)
 
 

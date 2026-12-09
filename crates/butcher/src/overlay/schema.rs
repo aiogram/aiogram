@@ -166,7 +166,8 @@ pub struct Guard {
     pub message: String,
 }
 
-/// Kind 6, `unions.toml`: exactly one of `tag` / `rules` (D85, D107).
+/// Kind 6, `unions.toml`: exactly one of `tag` / `rules` (D85, D107), keyed by a union name or, for an inline union
+/// of two or more types on a field, by `"<Type>.<field>"`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnionRule {

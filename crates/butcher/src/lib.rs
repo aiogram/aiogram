@@ -13,6 +13,7 @@ pub mod ledger;
 pub mod manifest;
 pub mod merge;
 pub mod overlay;
+pub mod resolve;
 pub mod sources;
 
 #[derive(Debug)]

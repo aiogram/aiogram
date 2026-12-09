@@ -164,7 +164,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [C-06](C-butcher/C-06-overlay-schema-loader.md) | Overlay schema and loader | `done` | no | M | C-01 |
 | [C-07](C-butcher/C-07-fill-dsl.md) | Fill-DSL for shortcuts | `done` | no | M | C-06 |
 | [C-08](C-butcher/C-08-merge-cross-check.md) | Merge and cross-check | `done` | no | L | C-03, C-04, C-05, C-06 |
-| [C-09](C-butcher/C-09-resolution-passes.md) | Resolution passes: D18 twins, D109 names, union classification | `todo` | no | M | C-08 |
+| [C-09](C-butcher/C-09-resolution-passes.md) | Resolution passes: D18 twins, D109 names, union classification | `done` | no | M | C-08 |
 | [C-10](C-butcher/C-10-ledger-diff.md) | Compat ledger and `butcher diff` | `done` | no | M | A-11, C-01, C-08 |
 | [C-11](C-butcher/C-11-import-legacy.md) | `import-legacy`: throwaway Python migration of `.butcher/` YAML | `todo` | no | M | C-06, C-07, C-10 |
 | [C-12](C-butcher/C-12-enums-error-reason-emitter.md) | Python enums and `ErrorReason` emitter | `todo` | no | M | C-05, C-09, C-11 |
@@ -236,7 +236,7 @@ Verification method and results: [_VERIFICATION.md](_VERIFICATION.md).
 | [F-11](F-fsm/F-11-callbackdata-without-pydantic.md) | `CallbackData` without pydantic (D14) | `todo` | yes * | M | A-11, B-13, F-08 |
 | [F-12](F-fsm/F-12-aiogram-types-in-fsmdata.md) | aiogram types inside FSM data; opt-in core JSON codec for storages | `todo` | yes * | S | B-06, B-13, D-07, F-09 |
 | [F-13](F-fsm/F-13-scenes-d33.md) | Scenes (D33): batched history, copy-on-write, action warning, registry snapshot hook | `done` | no | M | E-03, F-01, F-03, F-05, F-06, F-07 |
-| [F-14](F-fsm/F-14-typed-scene-data.md) | Typed scene data (`Scene.data: type[FSMData]`) | `todo` | no | S | F-09, F-13 |
+| [F-14](F-fsm/F-14-typed-scene-data.md) | Typed scene data (`Scene.data: type[FSMData]`) | `done` | no | S | F-09, F-13 |
 | [F-15](F-fsm/F-15-statefilter-state-index.md) | StateFilter state index in the routing snapshot | `todo` | no | M | E-02, E-03, E-09, F-04, F-13 |
 | [F-16](F-fsm/F-16-race-suite-314t.md) | FSM race and concurrency suite on 3.14t (F exit gate) | `todo` | no | M | E-22, F-01, F-02, F-03, F-06, F-13, F-15, I-03 |
 | [F-17](F-fsm/F-17-fsm-docs-migration-page.md) | FSM & scenes docs and the FSM migration page | `todo` | no * | S | F-03, F-06, F-07, F-09, F-10, F-11, F-12, F-13, F-14, F-16, I-10, I-12 |

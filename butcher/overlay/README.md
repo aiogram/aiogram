@@ -27,7 +27,12 @@ enums/<Name>.toml  shortcuts/<Type>.toml
 
 **1. `names.toml`: Python names.** Python names for fields and params: aliases, keyword-safe names, and renames for
 collisions with reserved names (D109). After the renames, no two fields of a type (params of a method) may share a
-Python name. It also holds the Python alias of an inline union param.
+Python name. It also holds the Python alias of an inline union param. `build` fails on a field whose Python name is
+a keyword, not an identifier, or in the reserved set of its type (C-09, exact names, not prefixes: the base-class
+surface `bot`, `raw`, `raw_json`, `to_json`, `to_dict`, `from_json`, `from_dict`, `replace`, `as_`, `model_dump`,
+`model_dump_json`, `model_validate`, `model_validate_json`, `model_copy`, `model_extra`, `model_fields`;
+`event_type` and `event` on `Update`; the type's shortcut names and `*_ext.pyi` helpers; `decode_error` for the
+common fields of a decoded union) until a rename is added here.
 
 ```toml
 [types.Message]
@@ -114,9 +119,11 @@ path  := "self." ident (("." | "?.") ident)*
 - A failed guard raises `ShortcutUnavailableError(AiogramError, ValueError)` with its message, raised explicitly so
   `python -O` keeps it (C-20).
 
-**6. `unions.toml`: decoding undiscriminated unions.** How an undiscriminated union is decoded (D85, D107). Each
-union gets exactly one of two forms:
-- `tag`: a field on every member;
+**6. `unions.toml`: decoding undiscriminated unions.** How an undiscriminated union is decoded (D85, D107). A union
+is decoded when a response reaches it (a method's `returns`, a response field); `build` fails on a decoded union with
+no schema discriminator and no entry here. An inline union of two or more types on a field (`Message.dice`:
+`Dice | StakeDice`) is keyed `"<Type>.<field>"`. Each union gets exactly one of two forms:
+- `tag`: a field on every member, holding one value per member (a constant or a one-value set);
 - `rules`: tried in order, each with exactly one of `eq`, `ne`, `present = true`, `absent = true`. When no rule
   matches, the value decodes as `Unknown`. There is no declaration-order fallback.
 
@@ -129,8 +136,10 @@ rules = [
 ```
 
 **7. `twins.toml`: twin merge overrides.** Overrides for the computed `Input*` twin merge (D18), keyed by the
-documented type. `merge = false` keeps the two classes separate. `required` overrides the merged requiredness of a
-field.
+documented type. The twins are computed: a schema `InputX` the page does not document, while it documents `X`. The
+merged class keeps `X`'s fields, then the `InputX`-only fields the page documents on `X`; other `InputX`-only fields
+are dropped. A merged field is required only when both shapes have it and both require it. `merge = false` keeps the
+two classes separate. `required` overrides the merged requiredness of a field.
 
 ```toml
 [ChatPermissions.required]

@@ -15,7 +15,7 @@ use crate::manifest::{Manifest, SourceRecord};
 use crate::merge::{self, Previous, Report};
 use crate::overlay::{self, Overlay};
 use crate::sources::{errors, html, openapi};
-use crate::{Error, bundle, fetch};
+use crate::{Error, bundle, dsl, fetch, resolve};
 
 #[derive(Debug, Parser)]
 #[command(name = "butcher", about = "Reproducible Bot API code generator")]
@@ -281,11 +281,11 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
     create_dir(args.report.parent().unwrap_or(Path::new("")))?;
     crate::write(&args.report, &report.to_json()?)?;
     let (ir, report) = result.map_err(|report| failure(&report, &args.report))?;
-
-    // the emitters re-add the ledger entries (C-10) before resolving: check that they fit before writing anything
+    // the emitters re-add the ledger entries (C-10) before resolving: check that they fit before writing anything.
     // Against the previous snapshot, with the removals the next `diff` turns into entries: a release that drops the
     // owner of an entry, or a type a stored definition refers to, must still build so that `diff` can run.
-    let mut ledger = Ledger::load(&args.ledger)?;
+    let committed = Ledger::load(&args.ledger)?;
+    let mut ledger = committed.clone();
     let previous = match &previous_dir {
         Some(dir) => load_if_exists(&dir.join("ir.json"))?,
         None => None,
@@ -320,6 +320,24 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
             dangling.join(", ")
         )));
     }
+
+    // the emit IR is not written (emitters recompute it): resolving it checks the overlay against the merged IR with
+    // the committed ledger re-added, as the emitters run it (C-10 plan Q3). Entries whose owner this release dropped
+    // wait for `diff` (the pending removals above are checked only): until then, resolve the merged IR alone.
+    let mut emitted = ir.clone();
+    if ledger::apply(&mut emitted, &committed).is_err() {
+        emitted = ir.clone();
+    }
+    let emit =
+        resolve::resolve(&emitted, &html, &overlay, &dsl::Helpers::new()).map_err(|errors| {
+            // every resolve error is an `Error::Build`: keep one `build:` prefix
+            let lines: Vec<String> = errors
+                .iter()
+                .map(|e| e.to_string().trim_start_matches("build: ").to_owned())
+                .collect();
+            Error::Build(lines.join("\n"))
+        })?;
+    warn("resolve", &emit.warnings);
 
     let version = ir.header.api_version.clone();
     let dir = args.snapshots.join(&version);
