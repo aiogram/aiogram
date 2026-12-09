@@ -1,20 +1,39 @@
 name: Benchmarks
 
 # Non-blocking: never runs on pull requests. Thresholds live in the plans, not here.
+#
+# `gate` (workflow_dispatch only): the B gate on GitHub's x86_64 runners (B-13) instead of the
+# weekly run. Each leg builds the release extension with alloc-stats, as `make bench` does.
+#   probe          three VMs: lscpu, a tag-vs-tag A/A of the no-slower cells, one retained-child
+#                  RSS probe per side (wall time and peak RSS)
+#   gated          per gated interpreter and case group, on one VM: the 3.x baseline of the group,
+#                  then the compare; the semantic test ids on cp311 and cp314t
+#   informational  the compare on the informational interpreters (no baseline)
+# Results are artifacts; they are committed under benchmarks/results/ by hand.
 on:
   workflow_dispatch:
+    inputs:
+      gate:
+        description: "B gate mode (B-13); none: the weekly run"
+        type: choice
+        options: [none, probe, gated, informational]
+        default: none
   schedule:
     - cron: "17 4 * * 1"  # weekly, Monday 04:17 UTC
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.gate || 'none' }}
   cancel-in-progress: false
+
+env:
+  TAG: v4-baseline/3.x-optimised
 
 jobs:
   run:
     name: Run (Linux, uvloop)
+    if: (inputs.gate || 'none') == 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -38,4 +57,164 @@ jobs:
         with:
           name: benchmarks-linux
           path: benchmarks/results/ci-linux.json
+          if-no-files-found: error
+
+  plan:
+    name: Gate plan
+    if: (inputs.gate || 'none') != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Legs of the gate mode
+        id: plan
+        env:
+          GATE: ${{ inputs.gate }}
+        run: |
+          python3 - <<'EOF'
+          import json, os
+
+          # remount.flat (native-only) sits with drift-checked rows: the judge needs them.
+          # 3.x holds ~4.4 GB per retaining subprocess: two child pairs at a time on 16 GB.
+          GROUPS = {
+              "timing": (0, "parse.update.realistic,parse.update.text.small,"
+                  "parse.response.getUpdates.100.spike,parse.response.sendMessage,"
+                  "parse.response.getUpdates.100,parse.update.media.large,parse.update.callback,"
+                  "access.first.update.realistic,access.first.update.text.small,"
+                  "access.warm.update.realistic,access.warm.update.text.small,access.filter.magic,"
+                  "encode.request.sendMessage.plain,encode.request.sendMessage.defaults,remount.flat,"
+                  "serialise.to_json,serialise.to_dict,serialise.pickle,shortcut.answer,"
+                  "subclass.instantiate,dispatch.routing.52-handlers,"
+                  "dispatch.routing.5routers-30handlers,dispatch.routing.52-handlers.routing-keys"),
+              "memory": (0, "memory.retained.untouched,memory.retained.typical-access,"
+                  "memory.retained.materialised,memory.retained.raw,memory.sustained-gc"),
+              "child": (2, "memory.retained.child"),
+              "child-small": (4, "memory.retained.child.chat,memory.retained.child.user"),
+          }
+          gate = os.environ["GATE"]
+          if gate == "probe":
+              legs = [{"kind": "probe", "python": "3.13", "name": f"vm{n}"} for n in (1, 2, 3)]
+          else:
+              pythons = ("3.13", "3.14") if gate == "gated" else ("3.11", "3.14t", "3.15")
+              legs = [
+                  {"kind": gate, "python": p, "name": g, "rss_jobs": jobs, "cases": cases}
+                  for p in pythons for g, (jobs, cases) in GROUPS.items()
+              ]
+              if gate == "gated":
+                  legs += [{"kind": "semantic", "python": p, "name": "semantic"} for p in ("3.11", "3.14t")]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"matrix={json.dumps(legs)}\n")
+          print(*legs, sep="\n")
+          EOF
+
+  gate:
+    name: Gate ${{ matrix.kind }} (${{ matrix.python }}, ${{ matrix.name }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash  # -eo pipefail: a failing run is not hidden behind `| tee`
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Fetch the 3.x tag
+        run: git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install the Rust toolchain
+        # no arguments: installs the channel pinned in rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: Install project, release extension with alloc-stats
+        run: |
+          uv sync --locked --all-extras --no-extra docs --group test --no-install-project
+          uvx --from 'maturin>=1.14,<2' maturin develop --uv --release --features alloc-stats
+
+      - name: Preflight
+        run: |
+          uv run --no-sync python - <<'EOF'
+          import os, sys, sysconfig
+          import aiogram._core as core
+          info = dict(core.build_info())
+          print(sys.version, info, "alloc-stats:", hasattr(core, "_alloc_stats"))
+          assert info["profile"] == "release" and hasattr(core, "_alloc_stats")
+          tag = f"cp{sys.version_info[0]}{sys.version_info[1]}"
+          tag += "t" if sysconfig.get_config_var("Py_GIL_DISABLED") else ""
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"CP={tag}\nDAY={__import__('datetime').date.today()}\n")
+          EOF
+          lscpu
+          free -g
+          mkdir -p out
+
+      - name: A/A, tag against tag
+        if: matrix.kind == 'probe'
+        env:
+          VM: ${{ matrix.name }}
+        run: |
+          uv run --no-sync python -m benchmarks compare --base "$TAG" --head "$TAG" --loop uvloop \
+            --cases dispatch.routing.52-handlers,encode.request.sendMessage.plain,encode.request.sendMessage.defaults \
+            --out "out/probe-aa-$VM.json"
+
+      - name: One retained-child RSS probe per side
+        if: matrix.kind == 'probe'
+        run: |
+          tag_python=$(uv run --no-sync python -c \
+            'import os; from benchmarks.runner import resolve; print(resolve(os.environ["TAG"])[0])')
+          for python in "$tag_python" .venv/bin/python; do
+            /usr/bin/time -v "$python" -I benchmarks/worker.py --rss memory.retained.child '{}' \
+              100000 '{"loop": "uvloop"}' 2>&1 | grep -E '^\{|Elapsed|Maximum resident'
+          done
+
+      - name: 3.x baseline of the group (this VM)
+        if: matrix.kind == 'gated'
+        env:
+          GROUP: ${{ matrix.name }}
+          CASES: ${{ matrix.cases }}
+          RSS_JOBS: ${{ matrix.rss_jobs }}
+        run: |
+          uv run --no-sync python -m benchmarks run --ref "$TAG" --cases "$CASES" --loop uvloop \
+            --rss-jobs "$RSS_JOBS" --out "out/b-gate-baseline-linux-x86_64-$CP-$GROUP.json" \
+            2>&1 | tee "out/baseline-$CP-$GROUP.log"
+
+      - name: Compare
+        if: matrix.kind == 'gated' || matrix.kind == 'informational'
+        env:
+          KIND: ${{ matrix.kind }}
+          GROUP: ${{ matrix.name }}
+          CASES: ${{ matrix.cases }}
+          RSS_JOBS: ${{ matrix.rss_jobs }}
+        run: |
+          loop=auto  # informational: uvloop where it installs (not on 3.14t / 3.15)
+          if [ "$KIND" = gated ]; then loop=uvloop; fi  # gate.toml [platforms.loop]
+          uv run --no-sync python -m benchmarks compare --base "$TAG" --head WORKTREE \
+            --cases "$CASES" --loop "$loop" --rss-jobs "$RSS_JOBS" \
+            --out "out/b-gate-$DAY-linux-x86_64-$CP-$GROUP.json" \
+            2>&1 | tee "out/compare-$CP-$GROUP.log"
+
+      - name: Semantic test ids
+        if: matrix.kind == 'semantic'
+        run: |
+          if [ "$CP" = cp314t ]; then export PYTHON_GIL=0; fi
+          uv run --no-sync python -m benchmarks semantic \
+            --out "out/b-gate-$DAY-linux-x86_64-$CP-semantic.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gate-${{ matrix.kind }}-${{ matrix.python }}-${{ matrix.name }}
+          path: out/
           if-no-files-found: error
