@@ -249,13 +249,17 @@ pub fn apply(ir: &mut Ir, ledger: &Ledger) -> Result<(), String> {
     Ok(())
 }
 
-fn add_entity(ir: &mut Ir, e: &RemovedEntity) -> Result<(), String> {
-    let name = e.entity.as_str();
-    let present = ir.types.iter().any(|t| t.name == name)
+/// `ir` has a type, method, union or enum named `name`.
+pub fn has_entity(ir: &Ir, name: &str) -> bool {
+    ir.types.iter().any(|t| t.name == name)
         || ir.methods.iter().any(|m| m.name == name)
         || ir.unions.iter().any(|u| u.name == name)
-        || ir.enums.iter().any(|x| x.name == name);
-    if present {
+        || ir.enums.iter().any(|x| x.name == name)
+}
+
+fn add_entity(ir: &mut Ir, e: &RemovedEntity) -> Result<(), String> {
+    let name = e.entity.as_str();
+    if has_entity(ir, name) {
         return Err(format!(
             "`{name}` is in the IR again; delete the entry (R28)"
         ));

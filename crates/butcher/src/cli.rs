@@ -87,7 +87,8 @@ const LEDGER: &str = "butcher/ledger.toml";
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
 pub struct DiffArgs {
-    /// The older snapshot directory (holding `ir.json`)
+    /// The older snapshot directory (holding `ir.json`). `build` keeps only the current version, so take it from
+    /// git first: `git archive HEAD butcher/snapshots | tar -x -C <tmp>`
     pub old: PathBuf,
     /// The newer snapshot directory; its `manifest.toml` gets the new ledger digest
     pub new: PathBuf,
@@ -282,7 +283,22 @@ fn run_build(args: &BuildArgs) -> Result<(), Error> {
     let (ir, report) = result.map_err(|report| failure(&report, &args.report))?;
 
     // the emitters re-add the ledger entries (C-10) before resolving: check that they fit before writing anything
-    let ledger = Ledger::load(&args.ledger)?;
+    // Against the previous snapshot, with the removals the next `diff` turns into entries: a release that drops the
+    // owner of an entry, or a type a stored definition refers to, must still build so that `diff` can run.
+    let mut ledger = Ledger::load(&args.ledger)?;
+    let previous = match &previous_dir {
+        Some(dir) => load_if_exists(&dir.join("ir.json"))?,
+        None => None,
+    };
+    if let Some(previous) = previous {
+        // ponytail: the date is never stored, only the entries' shape is checked
+        let epoch = Date {
+            year: 1970,
+            month: 1,
+            day: 1,
+        };
+        diff::extend(&mut ledger, diff::removals(&previous, &ir, epoch));
+    }
     ledger_errors(&args.ledger, ledger.check(&ir))?;
     let mut emitted = ir.clone();
     ledger::apply(&mut emitted, &ledger).map_err(Error::Build)?;
@@ -376,20 +392,24 @@ fn run_diff(args: &DiffArgs) -> Result<(), Error> {
     })?;
 
     let changes = diff::compare(&old, &new, &overlay.errors.names);
+    let entries = diff::removals(&old, &new, removed_on);
     let mut ledger = Ledger::load(&args.ledger)?;
-    let fresh = diff::extend(&mut ledger, diff::removals(&old, &new, removed_on));
+    let fresh = diff::extend(&mut ledger, entries.clone());
     let returned = diff::returned(&ledger, &new);
-    let mut records = Vec::new();
-    if !fresh.is_empty() {
-        let mut registry = crate::read(&args.registry)?;
-        records = diff::records(&fresh, diff::next_id(&registry).map_err(Error::Build)?)
-            .map_err(Error::Build)?;
-        for record in &records {
+    // records are matched by title, so a re-run (or one after a failed write) appends only what is missing; the
+    // registry goes first, the ledger entries then mark the removals as handled
+    let mut registry = crate::read(&args.registry)?;
+    let records = diff::records(&entries, &registry).map_err(Error::Build)?;
+    let appended: Vec<&diff::Record> = records.iter().filter(|r| !r.existing).collect();
+    if !appended.is_empty() {
+        for record in &appended {
             registry.push('\n');
             registry.push_str(&record.to_toml());
         }
-        ledger.write(&args.ledger)?;
         crate::write(&args.registry, &registry)?;
+    }
+    if !fresh.is_empty() {
+        ledger.write(&args.ledger)?;
     }
     // the new snapshot's manifest always names the ledger it goes with
     let manifest_path = args.new.join("manifest.toml");
@@ -401,17 +421,17 @@ fn run_diff(args: &DiffArgs) -> Result<(), Error> {
     let json = serde_json::to_string_pretty(&changes).map_err(|e| Error::Encode(e.to_string()))?;
     let drafts = [
         ("changes.json", format!("{json}\n")),
-        ("CHANGES.misc.rst", diff::changelog(&changes, &fresh)),
+        ("CHANGES.misc.rst", diff::changelog(&changes, &entries)),
         (
             "pr-body.md",
-            diff::pr_body(&changes, &fresh, &records, &returned),
+            diff::pr_body(&changes, &entries, &records, &returned),
         ),
     ];
     for (name, text) in drafts {
         crate::write(&args.out.join(name), &text)?;
     }
     print_changes(&changes);
-    for record in &records {
+    for record in &appended {
         println!("registry: AG{} {}", record.id, record.title());
     }
     for label in &returned {

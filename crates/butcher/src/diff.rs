@@ -15,7 +15,7 @@ use serde::Serialize;
 use toml::value::Date;
 
 use crate::ir::{self, Ir};
-use crate::ledger::{EntityDef, FieldDef, Ledger, RemovedEntity, RemovedField};
+use crate::ledger::{self, EntityDef, FieldDef, Ledger, RemovedEntity, RemovedField};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -171,6 +171,13 @@ pub fn compare(old: &Ir, new: &Ir, error_names: &BTreeMap<String, String>) -> Ch
                 &a.members.value,
                 &b.members.value,
             );
+            let json = |u: &ir::Union| {
+                let other = u.other.iter().map(serde_json::to_value);
+                other
+                    .map(|v| v.unwrap_or_default().to_string())
+                    .collect::<Vec<_>>()
+            };
+            members(out, &format!("{base}.other"), &json(a), &json(b));
         },
     );
 
@@ -296,11 +303,14 @@ pub fn removals(old: &Ir, new: &Ir, removed_on: Date) -> Ledger {
         definition,
     };
     let mut ledger = Ledger::default();
+    // a name that changed kind (a type that became a union) is not removed
+    let gone = |name: &str| !ledger::has_entity(new, name);
     for t in &old.types {
         match new.types.iter().find(|n| n.name == t.name) {
-            None => ledger
+            None if gone(&t.name) => ledger
                 .removed_entity
                 .push(entity(EntityDef::Type(t.clone()))),
+            None => {}
             Some(n) => ledger.removed_field.extend(
                 t.fields
                     .iter()
@@ -311,9 +321,10 @@ pub fn removals(old: &Ir, new: &Ir, removed_on: Date) -> Ledger {
     }
     for m in &old.methods {
         match new.methods.iter().find(|n| n.name == m.name) {
-            None => ledger
+            None if gone(&m.name) => ledger
                 .removed_entity
                 .push(entity(EntityDef::Method(m.clone()))),
+            None => {}
             Some(n) => ledger.removed_field.extend(
                 m.params
                     .iter()
@@ -322,20 +333,12 @@ pub fn removals(old: &Ir, new: &Ir, removed_on: Date) -> Ledger {
             ),
         }
     }
-    for u in old
-        .unions
-        .iter()
-        .filter(|u| !new.unions.iter().any(|n| n.name == u.name))
-    {
+    for u in old.unions.iter().filter(|u| gone(&u.name)) {
         ledger
             .removed_entity
             .push(entity(EntityDef::Union(u.clone())));
     }
-    for e in old
-        .enums
-        .iter()
-        .filter(|e| !new.enums.iter().any(|n| n.name == e.name))
-    {
+    for e in old.enums.iter().filter(|e| gone(&e.name)) {
         ledger
             .removed_entity
             .push(entity(EntityDef::Enum(e.clone())));
@@ -368,12 +371,6 @@ pub fn extend(ledger: &mut Ledger, added: Ledger) -> Ledger {
 
 /// Labels of the entries of `ledger` whose item `ir` has again (R28: reported, never dropped here).
 pub fn returned(ledger: &Ledger, ir: &Ir) -> Vec<String> {
-    let has_entity = |name: &str| {
-        ir.types.iter().any(|t| t.name == name)
-            || ir.methods.iter().any(|m| m.name == name)
-            || ir.unions.iter().any(|u| u.name == name)
-            || ir.enums.iter().any(|e| e.name == name)
-    };
     let has_field = |e: &RemovedField| {
         let in_type = ir.types.iter().find(|t| t.name == e.entity);
         let in_method = ir.methods.iter().find(|m| m.name == e.entity);
@@ -388,7 +385,7 @@ pub fn returned(ledger: &Ledger, ir: &Ir) -> Vec<String> {
     let entities = ledger
         .removed_entity
         .iter()
-        .filter(|e| has_entity(&e.entity))
+        .filter(|e| ledger::has_entity(ir, &e.entity))
         .map(|e| e.entity.clone());
     fields.chain(entities).collect()
 }
@@ -408,6 +405,8 @@ pub struct Record {
     pub removed_in: String,
     /// A method or its params: `client`; everything else: `types`.
     pub area: &'static str,
+    /// The registry already has a record with this title (a re-run of the same diff): nothing to append.
+    pub existing: bool,
 }
 
 impl Record {
@@ -430,10 +429,10 @@ impl Record {
         let id = format!("AG{}", self.id);
         let quote = |s: &str| toml::Value::String(s.to_owned()).to_string();
         let fields: Vec<String> = self.fields.iter().map(|f| quote(f)).collect();
-        // ponytail: replacement is "none": diff writes the entries, and a fresh entry has no replacement yet
+        // ponytail: one fixed replacement: a fresh ledger entry has none yet; it reads after "use" in the 3.x message
         format!(
             "[[entry]]\nid = \"{id}\"\nkind = \"api-ledger\"\ntitle = {}\ndecisions = [\"D6\", \"D72\", \"R28\"]\n\
-             area = \"{}\"\nchange = \"removed\"\nreplacement = \"none\"\ndetection = \"definite\"\n\
+             area = \"{}\"\nchange = \"removed\"\nreplacement = \"nothing: the Bot API no longer has it\"\ndetection = \"definite\"\n\
              confidence = \"high\"\ncodemod = \"none\"\nsuppress = \"aiogram: ignore[{id}]\"\ngate = false\n\
              generated = true\nfields = [{}]\nwarn_3x = {{ site = \"none\", target = \"\", since = \"\" }}\n",
             quote(&self.title()),
@@ -460,10 +459,19 @@ pub fn next_id(registry: &str) -> Result<u32, String> {
     Ok(next)
 }
 
-/// One record per entity with removed fields, then one per removed entity, ids from `first`.
-pub fn records(fresh: &Ledger, first: u32) -> Result<Vec<Record>, String> {
+/// One record per entity with removed fields, then one per removed entity. A record whose title `registry` already
+/// has keeps that id (`existing`); the others get the next free ids of the api-ledger block.
+pub fn records(entries: &Ledger, registry: &str) -> Result<Vec<Record>, String> {
+    let parsed: toml::Table = toml::from_str(registry).map_err(|e| format!("registry: {e}"))?;
+    let known: BTreeMap<&str, &str> = parsed
+        .get("entry")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some((e.get("title")?.as_str()?, e.get("id")?.as_str()?)))
+        .collect();
     let mut groups: BTreeMap<(&str, &str), (Vec<String>, &'static str)> = BTreeMap::new();
-    for e in &fresh.removed_field {
+    for e in &entries.removed_field {
         let area = match e.definition {
             FieldDef::Field(_) => "types",
             FieldDef::Param(_) => "client",
@@ -481,9 +489,10 @@ pub fn records(fresh: &Ledger, first: u32) -> Result<Vec<Record>, String> {
             fields,
             removed_in: removed_in.to_owned(),
             area,
+            existing: false,
         })
         .collect();
-    out.extend(fresh.removed_entity.iter().map(|e| Record {
+    out.extend(entries.removed_entity.iter().map(|e| Record {
         id: 0,
         entity: e.entity.clone(),
         fields: Vec::new(),
@@ -492,13 +501,19 @@ pub fn records(fresh: &Ledger, first: u32) -> Result<Vec<Record>, String> {
             EntityDef::Method(_) => "client",
             _ => "types",
         },
+        existing: false,
     }));
-    for (i, record) in out.iter_mut().enumerate() {
-        record.id = first + i as u32;
-        if record.id > LAST_ID {
-            return Err(format!(
-                "the api-ledger block AG{FIRST_ID}-AG{LAST_ID} is full"
-            ));
+    let mut next = next_id(registry)?;
+    for record in &mut out {
+        let id = known.get(record.title().as_str());
+        match id.and_then(|id| id.strip_prefix("AG")?.parse::<u32>().ok()) {
+            Some(id) => (record.id, record.existing) = (id, true),
+            None if next > LAST_ID => {
+                return Err(format!(
+                    "the api-ledger block AG{FIRST_ID}-AG{LAST_ID} is full"
+                ));
+            }
+            None => (record.id, next) = (next, next + 1),
         }
     }
     Ok(out)
@@ -507,8 +522,9 @@ pub fn records(fresh: &Ledger, first: u32) -> Result<Vec<Record>, String> {
 // ---------------------------------------------------------------------------------------------------------------
 // drafts
 
-/// `CHANGES/<id>.misc.rst` draft: one line for the additions, one for the changes, one per new ledger entry.
-pub fn changelog(changes: &Changes, fresh: &Ledger) -> String {
+/// `CHANGES/<id>.misc.rst` draft: one line each for the additions, the changes and the removals the ledger does not
+/// keep (enum values, union members), then one per ledger entry of this diff.
+pub fn changelog(changes: &Changes, entries: &Ledger) -> String {
     let names = |kind: Kind| -> Vec<String> {
         let picked = changes
             .changes
@@ -533,12 +549,24 @@ pub fn changelog(changes: &Changes, fresh: &Ledger) -> String {
             changed.join(", ")
         ));
     }
-    let removed = fresh
+    let kept: Vec<String> = entries
         .removed_field
         .iter()
         .map(RemovedField::label)
-        .chain(fresh.removed_entity.iter().map(|e| e.entity.clone()));
-    for label in removed {
+        .chain(entries.removed_entity.iter().map(|e| e.entity.clone()))
+        .collect();
+    let dropped: Vec<String> = names(Kind::Removed)
+        .into_iter()
+        .filter(|n| !kept.iter().any(|k| *n == format!("``{k}``")))
+        .collect();
+    if !dropped.is_empty() {
+        lines.push(format!(
+            "Removed from Bot API {}: {}.",
+            changes.new,
+            dropped.join(", ")
+        ));
+    }
+    for label in kept {
         lines.push(format!(
             "``{label}`` was removed from Bot API {}; it stays, deprecated, until the compat ledger drops it.",
             changes.new
@@ -550,7 +578,7 @@ pub fn changelog(changes: &Changes, fresh: &Ledger) -> String {
 /// The PR body draft.
 pub fn pr_body(
     changes: &Changes,
-    fresh: &Ledger,
+    entries: &Ledger,
     records: &[Record],
     returned: &[String],
 ) -> String {
@@ -572,10 +600,10 @@ pub fn pr_body(
         out.push_str(&format!("- {kind} `{}`{what}\n", c.path));
     }
     out.push_str("\n## Compat ledger\n\n");
-    for e in &fresh.removed_field {
+    for e in &entries.removed_field {
         out.push_str(&format!("- removed_field `{}`\n", e.label()));
     }
-    for e in &fresh.removed_entity {
+    for e in &entries.removed_entity {
         out.push_str(&format!("- removed_entity `{}`\n", e.entity));
     }
     out.push_str("\n## Migration registry\n\n");

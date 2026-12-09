@@ -1618,4 +1618,28 @@ fn ledger_build_checks_the_ledger_and_records_its_digest() {
         message.contains("refers to a missing name: types.Update.fields.legacy: Missing"),
         "{message}"
     );
+
+    // the release drops the owner of an entry: build still passes (the next `diff` adds the removed entity)
+    let snapshot = dir.join("snapshots/10.5/ir.json");
+    let mut previous = Ir::load(&snapshot).unwrap();
+    let mut legacy = update.clone();
+    legacy.name = "Legacy".to_owned();
+    previous.types.push(legacy.clone());
+    previous.write(&snapshot).unwrap();
+    let mut old = legacy.fields[0].clone();
+    old.name = "old".to_owned();
+    write(&Ledger {
+        removed_field: vec![RemovedField {
+            entity: "Legacy".to_owned(),
+            field: "old".to_owned(),
+            removed_in: "10.5".to_owned(),
+            removed_on: on,
+            replacement: None,
+            definition: FieldDef::Field(old),
+        }],
+        ..Ledger::default()
+    });
+    build(&dir).unwrap();
+    let built = Ir::load(&snapshot).unwrap();
+    assert!(!built.types.iter().any(|t| t.name == "Legacy"));
 }

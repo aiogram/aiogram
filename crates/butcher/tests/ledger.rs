@@ -151,10 +151,17 @@ fn ledger_diff_of_one_removed_field() {
         read(&dir.join("out/pr-body.md")).contains(&format!("- AG{first}: Bot API Message.from"))
     );
 
-    // a re-run adds nothing
+    // a re-run adds nothing and writes the same drafts
     let ledger_text = read(&args.ledger);
+    let body = read(&dir.join("out/pr-body.md"));
     run(Command::Diff(args.clone())).unwrap();
     assert_eq!(read(&args.ledger), ledger_text);
+    assert_eq!(read(&args.registry), registry);
+    assert_eq!(read(&dir.join("out/CHANGES.misc.rst")), changelog);
+    assert_eq!(read(&dir.join("out/pr-body.md")), body);
+    // a registry that lost the record (a failed write, a revert) gets it back with the ledger already updated
+    std::fs::write(&args.registry, &registry_before).unwrap();
+    run(Command::Diff(args.clone())).unwrap();
     assert_eq!(read(&args.registry), registry);
 }
 
@@ -496,6 +503,7 @@ fn ledger_diff_change_list() {
     new.enums[0].values.value.remove(0);
     new.unions[0].members.value.push("Added".to_owned());
     new.unions[0].members.value.remove(0);
+    new.unions[1].other.push(TypeRef::Prim(Prim::String));
     new.types.push(butcher::ir::Type {
         name: "Fresh".to_owned(),
         ..fixture().types[2].clone()
@@ -542,6 +550,7 @@ fn ledger_diff_change_list() {
         format!("Changed methods.sendMessage.params.{} values", p(1)),
         format!("Added enums.{enum_name}.values.\"new\" "),
         format!("Removed enums.{enum_name}.values.{removed_value} "),
+        "Added unions.MaybeInaccessibleMessage.other.{\"prim\":\"string\"} ".to_owned(),
         format!("Added unions.{union_name}.members.Added "),
         format!("Removed unions.{union_name}.members.{removed_member} "),
         format!("Added errors.{}.Bad Request: renamed ", first.code),
@@ -574,7 +583,11 @@ fn ledger_diff_change_list() {
     assert!(fresh.is_empty());
     let changelog = diff::changelog(&changes, &fresh);
     let lines: Vec<&str> = changelog.lines().collect();
-    assert_eq!(lines.len(), 2, "{changelog}");
+    assert_eq!(lines.len(), 3, "{changelog}");
+    assert_eq!(
+        lines[2],
+        "Removed from Bot API 10.5: ``ChatType.\"private\"``, ``MessageOrigin.MessageOriginUser``."
+    );
     assert!(lines[0].starts_with("Added from Bot API 10.5: ``Fresh``, ``Message.added``"));
     assert!(lines[1].starts_with(
         "Changed in Bot API 10.5: ``Message``, ``Message.entities``, ``Message.from``"
@@ -613,7 +626,7 @@ fn ledger_registry_records() {
     message.fields.retain(|f| f.name != "entities");
     new.methods[0].params.remove(0);
     let fresh = diff::removals(&old, &new, date(2027, 1, 15));
-    let records = diff::records(&fresh, 4800).unwrap();
+    let records = diff::records(&fresh, "").unwrap();
     let titles: Vec<(u32, String, &str)> =
         records.iter().map(|r| (r.id, r.title(), r.area)).collect();
     let param = &old.methods[0].params[0].name;
@@ -638,7 +651,21 @@ fn ledger_registry_records() {
             (4803, "Bot API getMe removed in 10.5".to_owned(), "client"),
         ]
     );
-    assert!(diff::records(&fresh, 4998).unwrap_err().contains("is full"));
+    let full = "[[entry]]\nid = \"AG4998\"\ntitle = \"x\"\n";
+    assert!(diff::records(&fresh, full).unwrap_err().contains("is full"));
+    assert!(
+        diff::records(&fresh, "[[")
+            .unwrap_err()
+            .starts_with("registry: ")
+    );
+    // a title the registry has keeps its id; the rest continue after the highest api-ledger id
+    let known = "[[entry]]\nid = \"AG4810\"\ntitle = \"Bot API getMe removed in 10.5\"\n";
+    let again = diff::records(&fresh, known).unwrap();
+    let ids: Vec<(u32, bool)> = again.iter().map(|r| (r.id, r.existing)).collect();
+    assert_eq!(
+        ids,
+        [(4811, false), (4812, false), (4813, false), (4810, true)]
+    );
     let changes = diff::compare(&old, &new, &Default::default());
     let body = diff::pr_body(&changes, &fresh, &records, &[]);
     assert!(body.contains("- removed_entity `ChatPermissions`\n- removed_entity `getMe`\n"));
@@ -649,6 +676,7 @@ fn ledger_registry_records() {
         fields: Vec::new(),
         removed_in: "10.5".to_owned(),
         area: "client",
+        existing: false,
     };
     let text = record.to_toml();
     assert!(text.contains("fields = []\n"));
@@ -804,4 +832,47 @@ impl IntoField for RemovedField {
             FieldDef::Param(_) => unreachable!(),
         }
     }
+}
+
+#[test]
+fn ledger_diff_kind_change_is_not_a_removal() {
+    let old = fixture();
+    let mut new = fixture();
+    // ChatPermissions becomes a union, getMe an enum (names only matter)
+    let ty = new
+        .types
+        .iter()
+        .position(|t| t.name == "ChatPermissions")
+        .unwrap();
+    new.types.remove(ty);
+    new.unions.push(butcher::ir::Union {
+        name: "ChatPermissions".to_owned(),
+        ..fixture().unions[0].clone()
+    });
+    new.methods.retain(|m| m.name != "getMe");
+    new.enums.push(butcher::ir::Enum {
+        name: "getMe".to_owned(),
+        ..fixture().enums[0].clone()
+    });
+    let union = new
+        .unions
+        .iter()
+        .position(|u| u.name == "MessageOrigin")
+        .unwrap();
+    new.unions.remove(union);
+    new.types.push(butcher::ir::Type {
+        name: "MessageOrigin".to_owned(),
+        ..fixture().types[2].clone()
+    });
+    let enum_ = new
+        .enums
+        .iter()
+        .position(|e| e.name == "DiceValue")
+        .unwrap();
+    new.enums.remove(enum_);
+    new.methods.push(butcher::ir::Method {
+        name: "DiceValue".to_owned(),
+        ..fixture().methods[2].clone()
+    });
+    assert!(diff::removals(&old, &new, date(2027, 1, 15)).is_empty());
 }
