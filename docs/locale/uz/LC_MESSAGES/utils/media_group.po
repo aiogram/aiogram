@@ -1,0 +1,362 @@
+# Uzbek translations for aiogram.
+# Copyright (C) 2026, aiogram Team
+# This file is distributed under the same license as the aiogram package.
+# Abdirimov Zokir, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: aiogram \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-29 03:14+0500\n"
+"PO-Revision-Date: 2026-11-29 21:20+0500\n"
+"Last-Translator: Abdirimov Zokir\n"
+"Language: uz\n"
+"Language-Team: Uzbek\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../utils/media_group.rst:3
+msgid "Media group builder"
+msgstr "Media guruh quruvchisi"
+
+#: ../../utils/media_group.rst:5
+msgid ""
+"This module provides a builder for media groups, it can be used to build "
+"media groups for "
+":class:`aiogram.types.input_media_photo.InputMediaPhoto`, "
+":class:`aiogram.types.input_media_video.InputMediaVideo`, "
+":class:`aiogram.types.input_media_document.InputMediaDocument` and "
+":class:`aiogram.types.input_media_audio.InputMediaAudio`."
+msgstr ""
+"Bu modul media guruhlar uchun quruvchini taqdim etadi, uni "
+":class:`aiogram.types.input_media_photo.InputMediaPhoto`, "
+":class:`aiogram.types.input_media_video.InputMediaVideo`, "
+":class:`aiogram.types.input_media_document.InputMediaDocument` va "
+":class:`aiogram.types.input_media_audio.InputMediaAudio`\\ ʼdan media "
+"guruhlar yaratish uchun ishlatish mumkin."
+
+#: ../../utils/media_group.rst:11
+msgid ""
+":class:`aiogram.types.input_media_animation.InputMediaAnimation` is not "
+"supported yet in the Bot API to send as media group."
+msgstr ""
+":class:`aiogram.types.input_media_animation.InputMediaAnimation`\\ ʼni "
+"media guruh sifatida yuborish Bot APIʼda hali qoʻllab-quvvatlanmaydi."
+
+#: ../../utils/media_group.rst:16
+msgid "Usage"
+msgstr "Foydalanish"
+
+#: ../../utils/media_group.rst:30
+msgid ""
+"To send media group use "
+":meth:`aiogram.methods.send_media_group.SendMediaGroup` method, but when "
+"you use :class:`aiogram.utils.media_group.MediaGroupBuilder` you should "
+"pass ``media`` argument as ``media_group.build()``."
+msgstr ""
+"Media guruh yuborish uchun "
+":meth:`aiogram.methods.send_media_group.SendMediaGroup` metodidan "
+"foydalaning, lekin :class:`aiogram.utils.media_group.MediaGroupBuilder` "
+"ishlatganingizda ``media`` argumentini ``media_group.build()`` sifatida "
+"uzatishingiz kerak."
+
+#: ../../utils/media_group.rst:34
+msgid ""
+"If you specify ``caption`` in "
+":class:`aiogram.utils.media_group.MediaGroupBuilder` it will be used as "
+"``caption`` for first media in group."
+msgstr ""
+"Agar :class:`aiogram.utils.media_group.MediaGroupBuilder`\\ ʼda "
+"``caption``\\ ʼni koʻrsatsangiz, u guruhdagi birinchi media uchun "
+"``caption`` sifatida ishlatiladi."
+
+#: ../../utils/media_group.rst:43
+msgid "References"
+msgstr "Maʼlumotnoma"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add:1 of
+msgid "Add a media object to the media group."
+msgstr "Media guruhga media obyektini qoʻshish."
+
+#: ../../utils/media_group.rst
+msgid "Parameters"
+msgstr "Parametrlar"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add:3 of
+msgid ""
+"Keyword arguments for the media object. The available keyword arguments "
+"depend on the media type."
+msgstr ""
+"Media obyekti uchun kalit soʻzli argumentlar. Mavjud kalit soʻzli "
+"argumentlar media turiga bogʻliq."
+
+#: ../../utils/media_group.rst
+msgid "Returns"
+msgstr "Qaytaradi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add:5
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:22
+#: aiogram.utils.media_group.MediaGroupBuilder.add_document:27
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:17
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:30 of
+msgid "None"
+msgstr "None"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:1 of
+msgid "Add an audio file to the media group."
+msgstr "Media guruhga audio fayl qoʻshish."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:3
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:3 of
+msgid ""
+"File to send. Pass a file_id to send a file that exists on the Telegram "
+"servers (recommended), pass an HTTP URL for Telegram to get a file from "
+"the Internet, or pass 'attach://<file_attach_name>' to upload a new one "
+"using multipart/form-data under <file_attach_name> name.  :ref:`More "
+"information on Sending Files » <sending-files>`"
+msgstr ""
+"Yuboriladigan fayl. Telegram serverlarida mavjud faylni yuborish uchun "
+"file_idʼni uzating (tavsiya etiladi), Telegram faylni Internetdan olishi "
+"uchun HTTP URLʼni uzating yoki yangi faylni <file_attach_name> nomi "
+"ostida multipart/form-data yordamida yuklash uchun "
+"'attach://<file_attach_name>' ni uzating.  :ref:`Fayllarni yuborish "
+"haqida batafsil » <sending-files>`"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:3
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:3 of
+msgid ""
+"File to send. Pass a file_id to send a file that exists on the Telegram "
+"servers (recommended), pass an HTTP URL for Telegram to get a file from "
+"the Internet, or pass 'attach://<file_attach_name>' to upload a new one "
+"using multipart/form-data under <file_attach_name> name."
+msgstr ""
+"Yuboriladigan fayl. Telegram serverlarida mavjud faylni yuborish uchun "
+"file_idʼni uzating (tavsiya etiladi), Telegram faylni Internetdan olishi "
+"uchun HTTP URLʼni uzating yoki yangi faylni <file_attach_name> nomi "
+"ostida multipart/form-data yordamida yuklash uchun "
+"'attach://<file_attach_name>' ni uzating."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:7
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:7 of
+msgid ":ref:`More information on Sending Files » <sending-files>`"
+msgstr ":ref:`Fayllarni yuborish haqida batafsil » <sending-files>`"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:8 of
+msgid ""
+"*Optional*. Thumbnail of the file sent; can be ignored if thumbnail "
+"generation for the file is supported server-side. The thumbnail should be"
+" in JPEG format and less than 200 kB in size. A thumbnail's width and "
+"height should not exceed 320."
+msgstr ""
+"*Ixtiyoriy*. Yuborilayotgan faylning eskizi (thumbnail); agar server "
+"tomonida fayl uchun eskiz yaratish qoʻllab-quvvatlansa, eʼtiborsiz "
+"qoldirilishi mumkin. Eskiz JPEG formatida va hajmi 200 kBʼdan kam "
+"boʻlishi kerak. Eskizning eni va boʻyi 320 dan oshmasligi kerak."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:12 of
+msgid ""
+"*Optional*. Caption of the audio to be sent, 0-1024 characters after "
+"entities parsing"
+msgstr ""
+"*Ixtiyoriy*. Yuboriladigan audio izohi, entityʼlar tahlil qilingandan "
+"keyin 0-1024 belgi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:14 of
+msgid ""
+"*Optional*. Mode for parsing entities in the audio caption. See "
+"`formatting options <https://core.telegram.org/bots/api#formatting-"
+"options>`_ for more details."
+msgstr ""
+"*Ixtiyoriy*. Audio izohidagi entityʼlarni tahlil qilish rejimi. Batafsil "
+"maʼlumot uchun `formatlash sozlamalariga "
+"<https://core.telegram.org/bots/api#formatting-options>`_ qarang."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:17
+#: aiogram.utils.media_group.MediaGroupBuilder.add_document:22
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:13
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:21 of
+msgid ""
+"*Optional*. List of special entities that appear in the caption, which "
+"can be specified instead of *parse_mode*"
+msgstr ""
+"*Ixtiyoriy*. Izohda uchraydigan maxsus entityʼlar roʻyxati, uni "
+"*parse_mode* oʻrniga koʻrsatish mumkin"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:19 of
+msgid "*Optional*. Duration of the audio in seconds"
+msgstr "*Ixtiyoriy*. Audioning soniyalardagi davomiyligi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:20 of
+msgid "*Optional*. Performer of the audio"
+msgstr "*Ixtiyoriy*. Audio ijrochisi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_audio:21 of
+msgid "*Optional*. Title of the audio"
+msgstr "*Ixtiyoriy*. Audio nomi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_document:1 of
+msgid "Add a document to the media group."
+msgstr "Media guruhga hujjat qoʻshish."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_document:3
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:3 of
+msgid ""
+"File to send. Pass a file_id to send a file that exists on the Telegram "
+"servers (recommended), pass an HTTP URL for Telegram to get a file from "
+"the Internet, or pass 'attach://<file_attach_name>' to upload a new one "
+"using multipart/form-data under <file_attach_name> name. :ref:`More "
+"information on Sending Files » <sending-files>`"
+msgstr ""
+"Yuboriladigan fayl. Telegram serverlarida mavjud faylni yuborish uchun "
+"file_idʼni uzating (tavsiya etiladi), Telegram faylni Internetdan olishi "
+"uchun HTTP URLʼni uzating yoki yangi faylni <file_attach_name> nomi "
+"ostida multipart/form-data yordamida yuklash uchun "
+"'attach://<file_attach_name>' ni uzating. :ref:`Fayllarni yuborish haqida"
+" batafsil » <sending-files>`"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_document:8
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:8 of
+msgid ""
+"*Optional*. Thumbnail of the file sent; can be ignored if thumbnail "
+"generation for the file is supported server-side. The thumbnail should be"
+" in JPEG format and less than 200 kB in size. A thumbnail's width and "
+"height should not exceed 320. Ignored if the file is not uploaded using "
+"multipart/form-data. Thumbnails can't be reused and can be only uploaded "
+"as a new file, so you can pass 'attach://<file_attach_name>' if the "
+"thumbnail was uploaded using multipart/form-data under "
+"<file_attach_name>. :ref:`More information on Sending Files » <sending-"
+"files>`"
+msgstr ""
+"*Ixtiyoriy*. Yuborilayotgan faylning eskizi (thumbnail); agar server "
+"tomonida fayl uchun eskiz yaratish qoʻllab-quvvatlansa, eʼtiborsiz "
+"qoldirilishi mumkin. Eskiz JPEG formatida va hajmi 200 kBʼdan kam "
+"boʻlishi kerak. Eskizning eni va boʻyi 320 dan oshmasligi kerak. Agar "
+"fayl multipart/form-data yordamida yuklanmasa, eʼtiborsiz qoldiriladi. "
+"Eskizlarni qayta ishlatib boʻlmaydi va ular faqat yangi fayl sifatida "
+"yuklanishi mumkin, shuning uchun eskiz <file_attach_name> ostida "
+"multipart/form-data yordamida yuklangan boʻlsa, "
+"'attach://<file_attach_name>' ni uzatishingiz mumkin. :ref:`Fayllarni "
+"yuborish haqida batafsil » <sending-files>`"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_document:17 of
+msgid ""
+"*Optional*. Caption of the document to be sent, 0-1024 characters after "
+"entities parsing"
+msgstr ""
+"*Ixtiyoriy*. Yuboriladigan hujjat izohi, entityʼlar tahlil qilingandan "
+"keyin 0-1024 belgi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_document:19 of
+msgid ""
+"*Optional*. Mode for parsing entities in the document caption. See "
+"`formatting options <https://core.telegram.org/bots/api#formatting-"
+"options>`_ for more details."
+msgstr ""
+"*Ixtiyoriy*. Hujjat izohidagi entityʼlarni tahlil qilish rejimi. Batafsil"
+" maʼlumot uchun `formatlash sozlamalariga "
+"<https://core.telegram.org/bots/api#formatting-options>`_ qarang."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_document:24 of
+msgid ""
+"*Optional*. Disables automatic server-side content type detection for "
+"files uploaded using multipart/form-data. Always :code:`True`, if the "
+"document is sent as part of an album."
+msgstr ""
+"*Ixtiyoriy*. multipart/form-data yordamida yuklangan fayllar uchun server"
+" tomonida kontent turini avtomatik aniqlashni oʻchiradi. Agar hujjat "
+"albom tarkibida yuborilsa, har doim :code:`True`."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:1 of
+msgid "Add a photo to the media group."
+msgstr "Media guruhga rasm qoʻshish."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:8 of
+msgid ""
+"*Optional*. Caption of the photo to be sent, 0-1024 characters after "
+"entities parsing"
+msgstr ""
+"*Ixtiyoriy*. Yuboriladigan rasm izohi, entityʼlar tahlil qilingandan "
+"keyin 0-1024 belgi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:10 of
+msgid ""
+"*Optional*. Mode for parsing entities in the photo caption. See "
+"`formatting options <https://core.telegram.org/bots/api#formatting-"
+"options>`_ for more details."
+msgstr ""
+"*Ixtiyoriy*. Rasm izohidagi entityʼlarni tahlil qilish rejimi. Batafsil "
+"maʼlumot uchun `formatlash sozlamalariga "
+"<https://core.telegram.org/bots/api#formatting-options>`_ qarang."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_photo:15 of
+msgid ""
+"*Optional*. Pass :code:`True` if the photo needs to be covered with a "
+"spoiler animation"
+msgstr ""
+"*Ixtiyoriy*. Agar rasmni spoyler animatsiyasi bilan yopish kerak boʻlsa, "
+":code:`True`\\ ʼni uzating"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:1 of
+msgid "Add a video to the media group."
+msgstr "Media guruhga video qoʻshish."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:16 of
+msgid ""
+"*Optional*. Caption of the video to be sent, 0-1024 characters after "
+"entities parsing"
+msgstr ""
+"*Ixtiyoriy*. Yuboriladigan video izohi, entityʼlar tahlil qilingandan "
+"keyin 0-1024 belgi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:18 of
+msgid ""
+"*Optional*. Mode for parsing entities in the video caption. See "
+"`formatting options <https://core.telegram.org/bots/api#formatting-"
+"options>`_ for more details."
+msgstr ""
+"*Ixtiyoriy*. Video izohidagi entityʼlarni tahlil qilish rejimi. Batafsil "
+"maʼlumot uchun `formatlash sozlamalariga "
+"<https://core.telegram.org/bots/api#formatting-options>`_ qarang."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:23 of
+msgid "*Optional*. Video width"
+msgstr "*Ixtiyoriy*. Video eni"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:24 of
+msgid "*Optional*. Video height"
+msgstr "*Ixtiyoriy*. Video boʻyi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:25 of
+msgid "*Optional*. Video duration in seconds"
+msgstr "*Ixtiyoriy*. Videoning soniyalardagi davomiyligi"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:26 of
+msgid ""
+"*Optional*. Pass :code:`True` if the uploaded video is suitable for "
+"streaming"
+msgstr ""
+"*Ixtiyoriy*. Agar yuklangan video striming uchun mos boʻlsa, "
+":code:`True`\\ ʼni uzating"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.add_video:28 of
+msgid ""
+"*Optional*. Pass :code:`True` if the video needs to be covered with a "
+"spoiler animation"
+msgstr ""
+"*Ixtiyoriy*. Agar videoni spoyler animatsiyasi bilan yopish kerak boʻlsa,"
+" :code:`True`\\ ʼni uzating"
+
+#: aiogram.utils.media_group.MediaGroupBuilder.build:1 of
+msgid "Builds a list of media objects for a media group."
+msgstr "Media guruh uchun media obyektlari roʻyxatini yaratadi."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.build:3 of
+msgid "Adds the caption to the first media object if it is present."
+msgstr "Agar izoh mavjud boʻlsa, uni birinchi media obyektiga qoʻshadi."
+
+#: aiogram.utils.media_group.MediaGroupBuilder.build:5 of
+msgid "List of media objects."
+msgstr "Media obyektlari roʻyxati."
