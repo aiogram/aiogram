@@ -39,6 +39,11 @@
   byte (`merge_html_only_rebuild_is_a_fixpoint`). Real-data check: the 10.4 page
   (`web.archive.org/web/20261122050110id_/https://core.telegram.org/bots/api`, sha256 `a4b4d089…`) with the C-04
   schema copy gives 190 disagreements; pinning them all `openapi`, then all `html`, must build.
+- Compat ledger (C-10, `src/ledger.rs`, module doc has the schema): each entry stores the last IR node as an
+  externally tagged table (`definition = { field = ... }`), since no old snapshot survives; TOML has no null, so a
+  definition holding a JSON `null` cannot be stored (`to_toml` fails). `ir.json` stays sources-only: emitters call
+  `ledger::apply` (sets `deprecated`) before resolve, `build` only checks it on a clone. `diff` (`src/diff.rs`) appends
+  `api-ledger` records to `registry.toml` as text, never re-serialising the file (its comments are the schema).
 - `cargo test -p butcher <name>` filters by test name, not by file: `cargo test -p butcher overlay` skips most of
   `tests/overlay.rs`. Run a test file with `--test <file>`.
 - A new workspace crate stays out of the sdist and the wheel: maturin rewrites the sdist's `members` to

@@ -1,1 +1,4 @@
-# Compat ledger (v4/research/02 §4): removed fields and entities. Owned by C-10 (`butcher diff`); empty until then.
+# Compat ledger (v4/research/02 §4): Bot API fields and entities removed upstream, kept deprecated.
+# Written by `cargo xtask butcher diff`; empty at 4.0 (R28 reset). Schema: crates/butcher/src/ledger.rs.
+# An entry is due once 12 months have passed since `removed_on` and the Bot API major version is 2 above
+# `removed_in`'s; `cargo xtask butcher check` lists due entries. Dropping one is a PR that deletes it.
