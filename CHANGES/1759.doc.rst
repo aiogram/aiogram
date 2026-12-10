@@ -1,0 +1,1 @@
+Clarified that ``CallbackDataFilter`` passes parsed callback data to handlers as the reserved ``callback_data`` keyword argument.
