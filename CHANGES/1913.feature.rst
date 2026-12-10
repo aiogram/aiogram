@@ -1,0 +1,1 @@
+Added :code:`SentGuestMessage.edit_text()` shortcut, so a message sent with :code:`answer_guest_query` can be edited directly, without passing :code:`inline_message_id` to :code:`Bot.edit_message_text`.
