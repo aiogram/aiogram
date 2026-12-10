@@ -1,0 +1,1 @@
+Fixed ``BaseSession.check_response`` raising ``TypeError`` instead of ``TelegramServerError`` when a 5xx response has no ``description``.
