@@ -1,0 +1,1 @@
+Added an example of a throttling (anti-flood) middleware to the Middlewares page. It uses the ``rate_limit`` handler flag to set a separate limit for a handler.

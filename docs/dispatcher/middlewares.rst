@@ -108,6 +108,23 @@ Function-based
             return await handler(event, data)
 
 
+.. _throttling-middleware:
+
+Throttling (anti-flood)
+-----------------------
+
+An inner middleware that drops messages from users who write too often.
+All handlers share one limit by default; a handler can get its own limit with the
+:code:`rate_limit` :ref:`flag <flags>`. Inner scope is used because handler flags
+are known only after filters have passed.
+
+The limits are kept in memory, so this example works within one bot process.
+Note that every message of an album (media group) is a separate update, so only the first
+item of an album reaches the handler.
+
+.. literalinclude:: ../../examples/throttling_middleware.py
+
+
 Facts
 =====
 
