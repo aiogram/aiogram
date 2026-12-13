@@ -633,10 +633,15 @@ def _apply_entity(entity: MessageEntity, *nodes: NodeType) -> NodeType:
     :return:
     """
     node_type = NODE_TYPES.get(entity.type, Text)
-    return node_type(
-        *nodes,
-        **entity.model_dump(exclude={"type", "offset", "length"}, warnings=False),
-    )
+    params = entity.model_dump(exclude={"type", "offset", "length"}, warnings=False)
+    if node_type in {HashTag, CashTag}:
+        # Their constructors take a single string and add the "#"/"$" prefix.
+        # Text from Telegram already has the prefix, and other entities can be
+        # nested inside (e.g. a bold "#tag"), so keep the nodes as they are.
+        node = node_type.__new__(node_type)
+        Text.__init__(node, *nodes, **params)
+        return node
+    return node_type(*nodes, **params)
 
 
 def _unparse_entities(

@@ -394,6 +394,46 @@ class TestNode:
         rendered = node.as_html()
         assert rendered == "<s>test1 <b>test2 <u>test3</u> test4 <i>test5</i> test6</b> test7</s>"
 
+    @pytest.mark.parametrize(
+        "text,entities,html",
+        [
+            [
+                # A bold "#news": Telegram sends the hashtag first, so it holds the bold entity
+                "#news",
+                [
+                    MessageEntity(type=MessageEntityType.HASHTAG, offset=0, length=5),
+                    MessageEntity(type=MessageEntityType.BOLD, offset=0, length=5),
+                ],
+                "<b>#news</b>",
+            ],
+            [
+                "#news",
+                [
+                    MessageEntity(type=MessageEntityType.HASHTAG, offset=0, length=5),
+                    MessageEntity(type=MessageEntityType.ITALIC, offset=1, length=4),
+                ],
+                "#<i>news</i>",
+            ],
+            [
+                "$USD",
+                [
+                    MessageEntity(type=MessageEntityType.CASHTAG, offset=0, length=4),
+                    MessageEntity(type=MessageEntityType.BOLD, offset=0, length=4),
+                ],
+                "<b>$USD</b>",
+            ],
+        ],
+    )
+    def test_from_entities_with_entity_inside_hashtag(
+        self,
+        text: str,
+        entities: list[MessageEntity],
+        html: str,
+    ):
+        node = Text.from_entities(text=text, entities=entities)
+        assert node.render() == (text, entities)
+        assert node.as_html() == html
+
     def test_pretty_string(self):
         node = Strikethrough.from_entities(
             text="X",
