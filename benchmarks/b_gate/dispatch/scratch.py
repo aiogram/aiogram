@@ -82,8 +82,10 @@ def build(sha: str) -> Path:
         (version,) = [p["version"] for p in lock["package"] if p["name"] == "magic-filter"]
         target = root / "deps"
         subprocess.run(
+            # copied, not linked: the rename below rewrites these files in place, and through a
+            # hardlink (uv's default on Linux) that edits uv's cache for every later install
             ["uv", "pip", "install", "--quiet", "--no-deps", "--python", sys.executable]
-            + ["--target", str(target)]
+            + ["--link-mode", "copy", "--target", str(target)]
             + [f"magic-filter=={version}"],
             check=True,
         )

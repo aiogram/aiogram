@@ -266,6 +266,8 @@ def copy_harness(dest: Path) -> Path:
         PACKAGE,
         dest / "benchmarks",
         ignore=shutil.ignore_patterns("__pycache__", "results", "record"),
+        # fresh mtimes: macOS empties week-old files from the temp dir at 03:35, mid-run
+        copy_function=shutil.copy,
     )
     return dest
 
