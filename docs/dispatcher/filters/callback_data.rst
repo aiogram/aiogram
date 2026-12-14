@@ -52,6 +52,12 @@ So... Now you can use this class to generate any callbacks with defined structur
         ...
         print("bar =", callback_data.bar)
 
+The parsed :class:`CallbackData` object is added to the handler's context under
+the reserved keyword argument ``callback_data``. The handler must use that exact
+parameter name to receive it. Renaming the parameter to something such as
+``previous_page_data`` leaves it unpopulated and causes a ``TypeError`` unless
+another middleware supplies that name.
+
 Also can be used in :doc:`Keyboard builder </utils/keyboard>`:
 
 .. code-block:: python
