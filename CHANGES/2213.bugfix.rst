@@ -1,0 +1,1 @@
+Fixed negative bounds in :class:`aiogram.utils.formatting.Text` slicing: ``text[-5:]`` and ``text[:-1]`` now follow Python slice semantics in UTF-16 units instead of returning the whole text or an empty string, and a stepped slice raises :code:`ValueError` instead of being silently ignored.
