@@ -378,6 +378,40 @@ class TestNode:
         assert text == ": 42!"
         assert entities == [MessageEntity(type=MessageEntityType.BOLD, offset=4, length=1)]
 
+    def test_getitem_slice_negative_bounds(self):
+        node = Text("hello ", Bold("world"))
+        assert len(node) == 11
+
+        text, entities = node[-5:].render()
+        assert text == "world"
+        assert entities == [MessageEntity(type=MessageEntityType.BOLD, offset=0, length=5)]
+
+        text, entities = node[:-1].render()
+        assert text == "hello worl"
+        assert entities == [MessageEntity(type=MessageEntityType.BOLD, offset=6, length=4)]
+
+        text, entities = node[-11:-6].render()
+        assert text == "hello"
+        assert not entities
+
+        # Out-of-range bounds clamp like str slicing.
+        assert node[-100:100].render()[0] == "hello world"
+        assert node[100:200].render() == ("", [])
+        assert node[8:2].render() == ("", [])
+
+    def test_getitem_slice_negative_bounds_count_utf16_units(self):
+        node = Text("a😀b")
+        assert len(node) == 4
+        assert node[-1:].render() == ("b", [])
+        assert node[:-1].render() == ("a😀", [])
+
+    def test_getitem_slice_with_step_is_rejected(self):
+        node = Text("hello ", Bold("world"))
+        with pytest.raises(ValueError, match="step"):
+            node[::2]
+        with pytest.raises(ValueError, match="step"):
+            node[::-1]
+
     def test_from_entities(self):
         # Most of the cases covered by text_decorations module
 
