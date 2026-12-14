@@ -1,0 +1,237 @@
+# Uzbek translations for aiogram.
+# Copyright (C) 2026, aiogram Team
+# This file is distributed under the same license as the aiogram package.
+# Abdirimov Zokir, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: aiogram \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-29 03:14+0500\n"
+"PO-Revision-Date: 2026-11-29 21:20+0500\n"
+"Last-Translator: Abdirimov Zokir\n"
+"Language: uz\n"
+"Language-Team: Uzbek\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../utils/callback_answer.rst:4
+msgid "Callback answer"
+msgstr "Callbackʼga javob"
+
+#: ../../utils/callback_answer.rst:6
+msgid ""
+"Helper for callback query handlers, can be useful in bots with a lot of "
+"callback handlers to automatically take answer to all requests."
+msgstr ""
+"Callback query handlerlari uchun yordamchi, koʻp callback handlerlariga "
+"ega botlarda barcha soʻrovlarga avtomatik javob berish uchun foydali "
+"boʻlishi mumkin."
+
+#: ../../utils/callback_answer.rst:10
+msgid "Simple usage"
+msgstr "Oddiy foydalanish"
+
+#: ../../utils/callback_answer.rst:12
+msgid ""
+"For use, it is enough to register the inner middleware "
+":class:`aiogram.utils.callback_answer.CallbackAnswerMiddleware` in "
+"dispatcher or specific router:"
+msgstr ""
+"Foydalanish uchun dispetcherda yoki maʼlum routerda "
+":class:`aiogram.utils.callback_answer.CallbackAnswerMiddleware` ichki "
+"middlewareʼini roʻyxatdan oʻtkazish kifoya:"
+
+#: ../../utils/callback_answer.rst:18
+msgid ""
+"After that all handled callback queries will be answered automatically "
+"after processing the handler."
+msgstr ""
+"Shundan soʻng qayta ishlangan barcha callback queryʼlarga handler "
+"bajarilgandan keyin avtomatik javob beriladi."
+
+#: ../../utils/callback_answer.rst:21
+msgid "Advanced usage"
+msgstr "Kengaytirilgan foydalanish"
+
+#: ../../utils/callback_answer.rst:23
+msgid ""
+"In some cases you need to have some non-standard response parameters, "
+"this can be done in several ways:"
+msgstr ""
+"Baʼzi hollarda nostandart javob parametrlari kerak boʻladi, buni bir "
+"necha usulda qilish mumkin:"
+
+#: ../../utils/callback_answer.rst:26
+msgid "Global defaults"
+msgstr "Global standart qiymatlar"
+
+#: ../../utils/callback_answer.rst:28
+msgid ""
+"Change default parameters while initializing middleware, for example "
+"change answer to `pre` mode and text \"OK\":"
+msgstr ""
+"Middlewareʼni yaratishda standart parametrlarni oʻzgartiring, masalan, "
+"javobni `pre` rejimiga va \"OK\" matniga oʻzgartiring:"
+
+#: ../../utils/callback_answer.rst:35
+msgid ""
+"Look at :class:`aiogram.utils.callback_answer.CallbackAnswerMiddleware` "
+"to get all available parameters"
+msgstr ""
+"Barcha mavjud parametrlarni koʻrish uchun "
+":class:`aiogram.utils.callback_answer.CallbackAnswerMiddleware`\\ ʼga "
+"qarang"
+
+#: ../../utils/callback_answer.rst:39
+msgid "Handler specific"
+msgstr "Maʼlum handler uchun"
+
+#: ../../utils/callback_answer.rst:41
+msgid ""
+"By using :ref:`flags <flags>` you can change the behavior for specific "
+"handler"
+msgstr ""
+":ref:`Flaglar <flags>` yordamida maʼlum handler uchun xatti-harakatni "
+"oʻzgartirishingiz mumkin"
+
+#: ../../utils/callback_answer.rst:50
+msgid ""
+"Flag arguments is the same as in "
+":class:`aiogram.utils.callback_answer.CallbackAnswerMiddleware` with "
+"additional one :code:`disabled` to disable answer."
+msgstr ""
+"Flag argumentlari "
+":class:`aiogram.utils.callback_answer.CallbackAnswerMiddleware`\\ ʼdagi "
+"bilan bir xil, javobni oʻchirish uchun qoʻshimcha :code:`disabled` "
+"argumenti bor."
+
+#: ../../utils/callback_answer.rst:54
+msgid "A special case"
+msgstr "Maxsus holat"
+
+#: ../../utils/callback_answer.rst:56
+msgid ""
+"It is not always correct to answer the same in every case, so there is an"
+" option to change the answer inside the handler. You can get an instance "
+"of :class:`aiogram.utils.callback_answer.CallbackAnswer` object inside "
+"handler and change whatever you want."
+msgstr ""
+"Har doim har bir holatda bir xil javob berish toʻgʻri boʻlavermaydi, "
+"shuning uchun javobni handler ichida oʻzgartirish imkoniyati bor. Handler"
+" ichida :class:`aiogram.utils.callback_answer.CallbackAnswer` obyektini "
+"olib, xohlaganingizni oʻzgartirishingiz mumkin."
+
+#: ../../utils/callback_answer.rst:61
+msgid ""
+"Note that is impossible to change callback answer attributes when you use"
+" :code:`pre=True` mode."
+msgstr ""
+"Eʼtibor bering, :code:`pre=True` rejimidan foydalanganda callback javobi "
+"atributlarini oʻzgartirib boʻlmaydi."
+
+#: ../../utils/callback_answer.rst:76
+msgid "Combine that all at once"
+msgstr "Hammasini birlashtiring"
+
+#: ../../utils/callback_answer.rst:78
+msgid ""
+"For example you want to answer in most of cases before handler with text "
+"\"🤔\" but at some cases need to answer after the handler with custom "
+"text, so you can do it:"
+msgstr ""
+"Masalan, koʻp hollarda handlerdan oldin \"🤔\" matni bilan javob "
+"bermoqchisiz, lekin baʼzi hollarda handlerdan keyin maxsus matn bilan "
+"javob berish kerak, buni shunday qilish mumkin:"
+
+#: ../../utils/callback_answer.rst:94
+msgid "Description of objects"
+msgstr "Obyektlar tavsifi"
+
+#: aiogram.utils.callback_answer.CallbackAnswerMiddleware:1 of
+msgid "Bases: :py:class:`~aiogram.dispatcher.middlewares.base.BaseMiddleware`"
+msgstr "Asos: :py:class:`~aiogram.dispatcher.middlewares.base.BaseMiddleware`"
+
+#: aiogram.utils.callback_answer.CallbackAnswerMiddleware.__init__:1 of
+msgid ""
+"Inner middleware for callback query handlers, can be useful in bots with "
+"a lot of callback handlers to automatically take answer to all requests"
+msgstr ""
+"Callback query handlerlari uchun ichki middleware, koʻp callback "
+"handlerlariga ega botlarda barcha soʻrovlarga avtomatik javob berish "
+"uchun foydali boʻlishi mumkin"
+
+#: ../../utils/callback_answer.rst
+msgid "Parameters"
+msgstr "Parametrlar"
+
+#: aiogram.utils.callback_answer.CallbackAnswerMiddleware.__init__:4 of
+msgid "send answer before execute handler"
+msgstr "handlerni bajarishdan oldin javob yuborish"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.__init__:5
+#: aiogram.utils.callback_answer.CallbackAnswerMiddleware.__init__:5 of
+msgid "answer with text"
+msgstr "matn bilan javob berish"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.__init__:6
+#: aiogram.utils.callback_answer.CallbackAnswerMiddleware.__init__:6 of
+msgid "show alert"
+msgstr "alert koʻrsatish"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.__init__:7
+#: aiogram.utils.callback_answer.CallbackAnswerMiddleware.__init__:7 of
+msgid "game url"
+msgstr "oʻyin urlʼi"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.__init__:8
+#: aiogram.utils.callback_answer.CallbackAnswerMiddleware.__init__:8 of
+msgid "cache answer for some time"
+msgstr "javobni maʼlum vaqtga keshlash"
+
+#: aiogram.utils.callback_answer.CallbackAnswer:1 of
+msgid "Bases: :py:class:`object`"
+msgstr "Asos: :py:class:`object`"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.__init__:1 of
+msgid "Callback answer configuration"
+msgstr "Callback javobi konfiguratsiyasi"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.__init__:3 of
+msgid "this request is already answered by middleware"
+msgstr "bu soʻrovga middleware allaqachon javob bergan"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.__init__:4 of
+msgid "answer will not be performed"
+msgstr "javob berilmaydi"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.disable:1 of
+msgid "Deactivate answering for this handler"
+msgstr "Ushbu handler uchun javob berishni oʻchirish"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.disabled:1 of
+msgid "Indicates that automatic answer is disabled in this handler"
+msgstr "Ushbu handlerda avtomatik javob oʻchirilganini bildiradi"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.answered:1 of
+msgid "Indicates that request is already answered by middleware"
+msgstr "Soʻrovga middleware allaqachon javob berganini bildiradi"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.text:1 of
+msgid "Response text :return:"
+msgstr "Javob matni :return:"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.show_alert:1 of
+msgid "Whether to display an alert"
+msgstr "Alert koʻrsatish kerakmi"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.url:1 of
+msgid "Game url"
+msgstr "Oʻyin urlʼi"
+
+#: aiogram.utils.callback_answer.CallbackAnswer.cache_time:1 of
+msgid "Response cache time"
+msgstr "Javobni keshlash vaqti"
