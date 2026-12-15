@@ -1,0 +1,1 @@
+Cancelling :code:`Dispatcher.start_polling()` during polling now stops the polling loops before shutdown callbacks run and bot sessions close. In-flight update handlers follow the configured :code:`tasks_shutdown_timeout` policy.
