@@ -1517,6 +1517,38 @@ class TestDispatcher:
     async def test_stop_polling_by_signal(self, bot: MockedBot):
         pass
 
+    async def test_cancel_start_polling_stops_workers_before_shutdown(self, bot: MockedBot):
+        dispatcher = Dispatcher()
+        events: list[str] = []
+        started = Event()
+
+        async def process_update(*_, **__):
+            started.set()
+            try:
+                await Event().wait()
+            finally:
+                events.append("handler stopped")
+
+        with polling_one_update_per_bot(dispatcher, events, process_update, bot):
+            before = asyncio.all_tasks()
+            async with asyncio.timeout(5):
+                polling = asyncio.create_task(
+                    dispatcher.start_polling(bot, handle_signals=False, tasks_shutdown_timeout=0)
+                )
+                await started.wait()
+                polling.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await polling
+
+            assert events == [
+                f"polling stopped {bot.id}",
+                "handler stopped",
+                "shutdown",
+                f"session closed {bot.id}",
+            ]
+            # The stop signal waiter must also exit when the caller cancels polling.
+            assert not asyncio.all_tasks() - before
+
     @pytest.mark.parametrize("stop_by_signal", [False, True])
     @pytest.mark.parametrize("tasks_concurrency_limit", [None, 1])
     async def test_start_polling_waits_for_update_tasks(
