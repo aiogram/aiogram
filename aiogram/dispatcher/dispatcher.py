@@ -856,7 +856,15 @@ class Dispatcher(Router):
                     for bot in bots
                 ]
                 tasks.append(asyncio.create_task(self._stop_signal.wait()))
-                done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                try:
+                    done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                except CancelledError:
+                    # Cancelling asyncio.wait leaves the pollers and stop waiter running.
+                    for task in tasks:
+                        task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                    await self._wait_for_handle_update_tasks(timeout=tasks_shutdown_timeout)
+                    raise
 
                 for task in pending:
                     # (mostly) Graceful shutdown unfinished tasks
