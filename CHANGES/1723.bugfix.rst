@@ -1,0 +1,1 @@
+Fixed the type hints of request middlewares: :code:`make_request` and the middleware itself return the unwrapped result (:code:`TelegramType`), not :code:`Response[TelegramType]`, which is what is actually passed at runtime.

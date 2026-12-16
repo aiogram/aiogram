@@ -4,7 +4,7 @@ from aiogram.client.session.middlewares.base import (
     NextRequestMiddlewareType,
 )
 from aiogram.client.session.middlewares.manager import RequestMiddlewareManager
-from aiogram.methods import Response, TelegramMethod
+from aiogram.methods import TelegramMethod
 from aiogram.types import TelegramObject
 
 
@@ -29,7 +29,7 @@ class TestMiddlewareManager:
                 make_request: NextRequestMiddlewareType,
                 bot: Bot,
                 method: TelegramMethod[TelegramObject],
-            ) -> Response[TelegramObject]:
+            ) -> TelegramObject:
                 return await make_request(bot, method)
 
         manager.register(MyMiddleware())

@@ -1,0 +1,8 @@
+edit_text:
+  method: editMessageText
+  fill:
+    inline_message_id: self.inline_message_id
+  ignore:
+    - chat_id
+    - message_id
+    - business_connection_id
