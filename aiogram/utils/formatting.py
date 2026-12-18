@@ -282,11 +282,17 @@ class Text(Iterable[NodeType]):
         if not isinstance(item, slice):
             msg = "Can only be sliced"
             raise TypeError(msg)
+        if item.step not in (None, 1):
+            # A step would silently return the wrong text before; selecting
+            # every nth UTF-16 unit cannot preserve entities, so reject it.
+            msg = "Text slicing does not support a step"
+            raise ValueError(msg)
         if (item.start is None or item.start == 0) and item.stop is None:
             return self.replace(*self._body)
-        start = 0 if item.start is None else item.start
-        stop = len(self) if item.stop is None else item.stop
-        if start == stop:
+        # Normalize negative bounds and clamp to the text length,
+        # the same way str slicing does.
+        start, stop, _ = slice(item.start, item.stop).indices(len(self))
+        if start >= stop:
             return self.replace()
 
         nodes = []

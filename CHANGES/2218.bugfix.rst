@@ -1,0 +1,1 @@
+Fixed Text slicing with negative bounds returning the wrong text, and made a slice step raise instead of being silently ignored.

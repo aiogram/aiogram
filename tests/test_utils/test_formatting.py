@@ -372,6 +372,28 @@ class TestNode:
         assert node[0:2].render() == ("a", [])
         assert node[2:4].render() == ("b", [])
 
+    def test_getitem_slice_negative_bounds(self):
+        node = Text("Hello, ", Bold("World"), "!")
+        assert node[-6:].render() == (
+            "World!",
+            [MessageEntity(type=MessageEntityType.BOLD, offset=0, length=5)],
+        )
+        assert node[:-1].render()[0] == "Hello, World"
+        assert node[-100:5].render()[0] == "Hello"
+        assert node[5:-100].render() == ("", [])
+        assert Bold("abcdef")[-2:].render() == (
+            "ef",
+            [MessageEntity(type=MessageEntityType.BOLD, offset=0, length=2)],
+        )
+
+    def test_getitem_slice_step_is_rejected(self):
+        node = Text("abcdef")
+        with pytest.raises(ValueError, match="does not support a step"):
+            node[::2]
+        with pytest.raises(ValueError, match="does not support a step"):
+            node[::-1]
+        assert node[1:4:1].render()[0] == "bcd"
+
     def test_getitem_slice_non_string_node(self):
         node = Text("Total: ", 42, Bold("!"))
         text, entities = node[5:10].render()
