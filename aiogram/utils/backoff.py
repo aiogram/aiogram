@@ -12,11 +12,17 @@ class BackoffConfig:
     jitter: float
 
     def __post_init__(self) -> None:
+        if self.min_delay < 0:
+            msg = "min_delay should not be negative"
+            raise ValueError(msg)
         if self.max_delay <= self.min_delay:
             msg = "`max_delay` should be greater than `min_delay`"
             raise ValueError(msg)
         if self.factor <= 1:
             msg = "`factor` should be greater than 1"
+            raise ValueError(msg)
+        if self.jitter < 0:
+            msg = "jitter should not be negative"
             raise ValueError(msg)
 
 
@@ -65,7 +71,12 @@ class Backoff:
         await asyncio.sleep(next(self))
 
     def _calculate_next(self, value: float) -> float:
-        return normalvariate(min(value * self.factor, self.max_delay), self.jitter)
+        delay = normalvariate(min(value * self.factor, self.max_delay), self.jitter)
+        # The jitter is drawn from an unbounded normal distribution, so
+        # without clamping the delay can exceed max_delay (about half of
+        # the time once the mean reaches the cap) or even become negative,
+        # which makes sleep raise ValueError.
+        return min(max(delay, self.min_delay), self.max_delay)
 
     def __next__(self) -> float:
         self._current_delay = self._next_delay

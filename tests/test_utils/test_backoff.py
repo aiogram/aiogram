@@ -18,6 +18,8 @@ class TestBackoffConfig:
             {"min_delay": 1.0, "max_delay": 1.0, "factor": 1.0, "jitter": 0.1},  # factor == 1
             {"min_delay": 1.0, "max_delay": 2.0, "factor": 0.5, "jitter": 0.1},  # factor < 1
             {"min_delay": 2.0, "max_delay": 1.0, "factor": 2.0, "jitter": 0.1},  # min > max
+            {"min_delay": -1.0, "max_delay": 1.0, "factor": 2.0, "jitter": 0.1},  # negative min
+            {"min_delay": 1.0, "max_delay": 2.0, "factor": 2.0, "jitter": -0.1},  # negative jitter
         ],
     )
     def test_incorrect_post_init(self, kwargs):
@@ -68,6 +70,18 @@ class TestBackoff:
         assert backoff.current_delay == 0.0
         assert backoff.next_delay == 0.1
         assert backoff.counter == 0
+
+    @pytest.mark.parametrize("jittered", [-100.0, 100.0])
+    def test_delay_stays_within_bounds(self, monkeypatch, jittered):
+        monkeypatch.setattr(
+            "aiogram.utils.backoff.normalvariate",
+            lambda mu, sigma: jittered,
+        )
+        config = BackoffConfig(min_delay=0.5, max_delay=2.0, factor=2.0, jitter=10.0)
+        backoff = Backoff(config=config)
+        delays = [next(backoff) for _ in range(5)]
+        assert all(config.min_delay <= delay <= config.max_delay for delay in delays)
+        assert delays[-1] == (config.min_delay if jittered < 0 else config.max_delay)
 
     def test_sleep(self):
         backoff = Backoff(config=BACKOFF_CONFIG)
