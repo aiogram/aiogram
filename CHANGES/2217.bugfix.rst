@@ -1,0 +1,1 @@
+KeyboardBuilder now enforces the max_buttons limit in add, row and attach, not only for the initial markup.
