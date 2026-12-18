@@ -158,6 +158,34 @@ class TestKeyboardBuilder:
         builder.add(*(InlineKeyboardButton(text=f"b{i}") for i in range(buttons)))
         assert [len(row) for row in builder.export()] == shape
 
+    def test_add_too_many_buttons(self):
+        builder = InlineKeyboardBuilder()
+        builder.add(
+            *(InlineKeyboardButton(text=f"b{i}") for i in range(builder.max_buttons)),
+        )
+        with pytest.raises(ValueError, match="Too much buttons"):
+            builder.add(InlineKeyboardButton(text="one more"))
+        # The failed add must not change the markup
+        assert sum(len(row) for row in builder.export()) == builder.max_buttons
+
+    def test_row_too_many_buttons(self):
+        builder = InlineKeyboardBuilder()
+        with pytest.raises(ValueError, match="Too much buttons"):
+            builder.row(
+                *(InlineKeyboardButton(text=f"b{i}") for i in range(builder.max_buttons + 1)),
+            )
+        assert builder.export() == []
+
+    def test_attach_too_many_buttons(self):
+        builder = InlineKeyboardBuilder()
+        builder.add(
+            *(InlineKeyboardButton(text=f"b{i}") for i in range(builder.max_buttons)),
+        )
+        other = InlineKeyboardBuilder(markup=[[InlineKeyboardButton(text="extra")]])
+        with pytest.raises(ValueError, match="Too much buttons"):
+            builder.attach(other)
+        assert sum(len(row) for row in builder.export()) == builder.max_buttons
+
     def test_add_invalid_keeps_markup(self):
         builder = ReplyKeyboardBuilder(markup=[[KeyboardButton(text="a")]])
         with pytest.raises(ValueError):
