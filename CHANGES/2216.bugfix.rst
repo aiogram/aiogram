@@ -1,0 +1,1 @@
+Fixed backoff delays exceeding max_delay or becoming negative due to unbounded jitter, and rejected negative min_delay and jitter values in BackoffConfig.
