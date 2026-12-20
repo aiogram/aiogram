@@ -1,0 +1,2 @@
+Missing translations now fall back to the default locale's string instead of
+showing the message key.

@@ -80,6 +80,14 @@ class I18n(ContextInstanceMixin["I18n"]):
                 msg = f"Found locale '{name.name}' but this language is not compiled!"
                 raise RuntimeError(msg)
 
+        # Fall back to the default locale for strings that are not
+        # translated yet, instead of showing the message key.
+        default = translations.get(self.default_locale)
+        if default is not None:
+            for locale, translation in translations.items():
+                if locale != self.default_locale:
+                    translation.add_fallback(default)
+
         return translations
 
     def reload(self) -> None:
