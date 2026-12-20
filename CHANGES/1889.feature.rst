@@ -1,0 +1,3 @@
+Added ``fallback_to_default`` option to ``I18n``: when enabled, missing
+translations fall back to the default locale's string instead of showing
+the message key.

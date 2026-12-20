@@ -72,6 +72,25 @@ class TestI18nCore:
         i18n.reload()
         assert set(i18n.available_locales) == {"en", "uk"}
 
+    def test_missing_translation_falls_back_to_default_locale(self, tmp_path):
+        _write_minimal_mo(
+            tmp_path / "en" / "LC_MESSAGES" / "messages.mo",
+            {"message.hello": "Hello!"},
+        )
+        _write_minimal_mo(
+            tmp_path / "uk" / "LC_MESSAGES" / "messages.mo",
+            {"test": "test-uk"},
+        )
+        i18n = I18n(path=tmp_path, default_locale="en", fallback_to_default=True)
+
+        assert i18n.gettext("message.hello", locale="uk") == "Hello!"
+        assert i18n.gettext("test", locale="uk") == "test-uk"
+        assert i18n.gettext("message.unknown", locale="uk") == "message.unknown"
+
+        # Without the opt-in, existing behaviour is unchanged.
+        i18n = I18n(path=tmp_path, default_locale="en")
+        assert i18n.gettext("message.hello", locale="uk") == "message.hello"
+
     def test_current_locale(self, i18n: I18n):
         assert i18n.current_locale == "en"
         i18n.current_locale = "uk"

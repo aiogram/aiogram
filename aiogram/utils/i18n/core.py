@@ -20,10 +20,12 @@ class I18n(ContextInstanceMixin["I18n"]):
         path: str | Path,
         default_locale: str = "en",
         domain: str = "messages",
+        fallback_to_default: bool = False,
     ) -> None:
         self.path = Path(path).resolve()
         self.default_locale = default_locale
         self.domain = domain
+        self.fallback_to_default = fallback_to_default
         self.ctx_locale = ContextVar("aiogram_ctx_locale", default=default_locale)
         self.locales = self.find_locales()
 
@@ -79,6 +81,17 @@ class I18n(ContextInstanceMixin["I18n"]):
             elif mo_path.with_suffix(".po").exists():  # pragma: no cover
                 msg = f"Found locale '{name.name}' but this language is not compiled!"
                 raise RuntimeError(msg)
+
+        # Opt-in: fall back to the default locale for strings that are
+        # not translated yet, instead of showing the message key. Off by
+        # default, since source strings may already be in another language
+        # and their empty entries are dropped when catalogs are compiled.
+        if self.fallback_to_default:
+            default = translations.get(self.default_locale)
+            if default is not None:
+                for locale, translation in translations.items():
+                    if locale != self.default_locale:
+                        translation.add_fallback(default)
 
         return translations
 

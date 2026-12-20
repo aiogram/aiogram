@@ -110,6 +110,12 @@ On top of your application the instance of :class:`aiogram.utils.i18n.I18n` shou
 
     i18n = I18n(path="locales", default_locale="en", domain="messages")
 
+If your message keys are not real source text (for example ``message.hello``)
+and some locales are missing translations, pass ``fallback_to_default=True``
+so those strings show the default locale's text instead of the key. It is off
+by default, because bots whose source strings are already in another language
+rely on empty catalog entries falling back to the source text.
+
 
 After that you will need to choose one of builtin I18n middleware or write your own.
 
