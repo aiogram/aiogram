@@ -520,6 +520,16 @@ class TestUtils:
         assert isinstance(node, Text)
         assert len(node._body) == 2  # 1 + '\n'
 
+    def test_as_line_without_items(self):
+        assert as_line().render() == ("\n", [])
+        assert as_line(sep=", ").render() == ("\n", [])
+
+    def test_as_list_without_items(self):
+        assert as_list().render() == ("", [])
+        assert as_marked_list().render() == ("", [])
+        assert as_numbered_list().render() == ("", [])
+        assert as_marked_section("Section").as_html() == "Section\n"
+
     def test_as_list(self):
         node = as_list("test", "test", "test")
         assert isinstance(node, Text)

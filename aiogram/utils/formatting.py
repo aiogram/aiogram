@@ -690,7 +690,7 @@ def as_line(*items: NodeType, end: str = "\n", sep: str = "") -> Text:
         nodes = []
         for item in items[:-1]:
             nodes.extend([item, sep])
-        nodes.extend([items[-1], end])
+        nodes.extend([*items[-1:], end])
     else:
         nodes = [*items, end]
     return Text(*nodes)
@@ -707,7 +707,7 @@ def as_list(*items: NodeType, sep: str = "\n") -> Text:
     nodes = []
     for item in items[:-1]:
         nodes.extend([item, sep])
-    nodes.append(items[-1])
+    nodes.extend(items[-1:])
     return Text(*nodes)
 
 
