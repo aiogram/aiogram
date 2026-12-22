@@ -372,6 +372,17 @@ class TestNode:
         assert node[0:2].render() == ("a", [])
         assert node[2:4].render() == ("b", [])
 
+    def test_getitem_slice_ends_at_hashtag_boundary(self):
+        node = Text("ab ", HashTag("#x"), " ", CashTag("$Y"), " cd")
+        assert node[0:3].render() == ("ab ", [])
+        assert node[5:6].render() == (" ", [])
+        text, entities = node[3:8].render()
+        assert text == "#x $Y"
+        assert entities == [
+            MessageEntity(type=MessageEntityType.HASHTAG, offset=0, length=2),
+            MessageEntity(type=MessageEntityType.CASHTAG, offset=3, length=2),
+        ]
+
     def test_getitem_slice_non_string_node(self):
         node = Text("Total: ", 42, Bold("!"))
         text, entities = node[5:10].render()

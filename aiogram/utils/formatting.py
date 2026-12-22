@@ -298,9 +298,9 @@ class Text(Iterable[NodeType]):
             node_size = len(node) if isinstance(node, Text) else sizeof(node)
             current_position = position
             position += node_size
-            if position < start:
+            if position <= start:
                 continue
-            if current_position > stop:
+            if current_position >= stop:
                 break
             a = max((0, start - current_position))
             b = min((node_size, stop - current_position))
