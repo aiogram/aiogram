@@ -1,0 +1,1 @@
+Fixed slicing :class:`aiogram.utils.formatting.Text` raising :code:`ValueError` when the slice starts or ends exactly at a :class:`aiogram.utils.formatting.HashTag` or :class:`aiogram.utils.formatting.CashTag` node.
