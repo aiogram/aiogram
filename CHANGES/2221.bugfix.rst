@@ -1,0 +1,1 @@
+Fixed :func:`aiogram.utils.formatting.as_list`, :func:`aiogram.utils.formatting.as_marked_list`, :func:`aiogram.utils.formatting.as_numbered_list` and :func:`aiogram.utils.formatting.as_line` with a separator raising :code:`IndexError` when called without items.
