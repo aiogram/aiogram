@@ -63,7 +63,7 @@ Encoding and decoding with your own methods:
 
 from __future__ import annotations
 
-from base64 import urlsafe_b64decode, urlsafe_b64encode
+from base64 import b64decode, urlsafe_b64encode
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -110,5 +110,7 @@ def _encode_b64(payload: bytes) -> str:
 
 def _decode_b64(payload: str) -> bytes:
     """Decode with URL-safe base64url."""
-    payload += "=" * (4 - len(payload) % 4)
-    return urlsafe_b64decode(payload.encode())
+    payload = payload.rstrip("=")
+    payload += "=" * (-len(payload) % 4)
+    # urlsafe_b64decode() silently drops characters outside the alphabet
+    return b64decode(payload.encode(), altchars=b"-_", validate=True)

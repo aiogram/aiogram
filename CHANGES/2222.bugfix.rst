@@ -1,0 +1,1 @@
+Fixed :func:`aiogram.utils.payload.decode_payload` silently dropping characters that are not valid base64url: it now raises :code:`binascii.Error`. As a result, :code:`CommandStart(deep_link=True, deep_link_encoded=True)` no longer matches messages like :code:`/start привет` with empty or altered :code:`args`.
