@@ -53,6 +53,7 @@ def check_ip(ip_filter: IPFilter, request: web.Request) -> tuple[str, bool]:
         # (request got through multiple proxy/load balancers)
         # https://github.com/aiogram/aiogram/issues/672
         forwarded_for, *_ = forwarded_for.split(",", maxsplit=1)
+        forwarded_for = forwarded_for.strip()
         return forwarded_for, forwarded_for in ip_filter
 
     # When reverse proxy is not configured IP address can be resolved from incoming connection

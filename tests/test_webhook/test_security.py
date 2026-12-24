@@ -22,6 +22,11 @@ class TestSecurity:
             ("10.111.0.5", True),
             ("10.111.0.100", True),
             ("10.111.1.100", False),
+            ("not-an-ip", False),
+            ("", False),
+            ("::1", False),
+            ("2001:db8::1", False),
+            (" 127.0.0.1 ", False),
         ],
     )
     def test_check_ip(self, ip, result):
