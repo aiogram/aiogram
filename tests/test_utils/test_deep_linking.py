@@ -1,3 +1,5 @@
+import binascii
+
 import pytest
 
 from aiogram.utils.deep_linking import (
@@ -60,6 +62,15 @@ class TestDeepLinking:
         encoded = encode_payload(payload)
         decoded = decode_payload(encoded)
         assert decoded == str(payload)
+
+    @pytest.mark.parametrize("encoded", ["привет", "dGVz!dA!", "dGVz dGVz", "dGVzdA=x"])
+    async def test_decode_rejects_invalid_characters(self, encoded: str):
+        with pytest.raises(binascii.Error):
+            decode_payload(encoded)
+
+    @pytest.mark.parametrize("encoded", ["dGVzdA", "dGVzdA=="])
+    async def test_decode_accepts_optional_padding(self, encoded: str):
+        assert decode_payload(encoded) == "test"
 
     async def test_custom_encode_decode(self, payload: str):
         from Cryptodome.Cipher import AES
