@@ -35,7 +35,10 @@ class IPFilter:
 
     def check(self, ip: str | IPv4Address) -> bool:
         if not isinstance(ip, IPv4Address):
-            ip = IPv4Address(ip)
+            try:
+                ip = IPv4Address(ip)
+            except ValueError:
+                return False
         return ip in self._allowed_ips
 
     def __contains__(self, item: str | IPv4Address) -> bool:

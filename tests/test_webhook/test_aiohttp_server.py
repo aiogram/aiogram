@@ -59,6 +59,20 @@ class TestAiohttpServer:
         )
         assert resp.status == 200
 
+        resp = await client.post(
+            "/webhook", headers={"X-Forwarded-For": " 149.154.167.220 , 10.111.0.2"}
+        )
+        assert resp.status == 200
+
+        resp = await client.post("/webhook", headers={"X-Forwarded-For": "not-an-ip"})
+        assert resp.status == 401
+
+        resp = await client.post("/webhook", headers={"X-Forwarded-For": "::1"})
+        assert resp.status == 401
+
+        resp = await client.post("/webhook", headers={"X-Forwarded-For": ","})
+        assert resp.status == 401
+
 
 class TestSimpleRequestHandler:
     async def make_reqest(self, client: TestClient, text: str = "test"):
