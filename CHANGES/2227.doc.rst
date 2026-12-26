@@ -1,0 +1,1 @@
+Completed the handler flag examples for decorators and router registration in the dispatcher guide.
