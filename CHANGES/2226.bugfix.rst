@@ -1,0 +1,2 @@
+Fixed :code:`Dispatcher.stop_polling()` waiting forever when a shutdown callback or closing a bot session
+raises an error. The error is still raised from :code:`Dispatcher.start_polling()`.
