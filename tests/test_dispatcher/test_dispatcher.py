@@ -1513,6 +1513,34 @@ class TestDispatcher:
 
             mocked_process_update.assert_awaited()
 
+    @pytest.mark.parametrize("failing", ["shutdown callback", "session close"])
+    async def test_stop_polling_returns_when_shutdown_fails(self, bot: MockedBot, failing: str):
+        dispatcher = Dispatcher()
+        events: list[str] = []
+        started = Event()
+
+        async def process_update(*_, **__):
+            started.set()
+
+        async def fail(*_, **__):
+            raise RuntimeError(failing)
+
+        with polling_one_update_per_bot(dispatcher, events, process_update, bot):
+            if failing == "shutdown callback":
+                dispatcher.shutdown.register(fail)
+            else:
+                bot.session.close.side_effect = fail
+
+            polling = asyncio.create_task(dispatcher.start_polling(bot, handle_signals=False))
+            async with asyncio.timeout(5):
+                await started.wait()
+                await dispatcher.stop_polling()
+                # The error is still raised to the caller of start_polling()
+                with pytest.raises(RuntimeError, match=failing):
+                    await polling
+
+            bot.session.close.assert_awaited_once()
+
     @pytest.mark.skip("Stopping by signal should also be tested as the same as stopping by method")
     async def test_stop_polling_by_signal(self, bot: MockedBot):
         pass
