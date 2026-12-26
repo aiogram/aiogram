@@ -1,0 +1,92 @@
+{
+ "schema": 1,
+ "kind": "semantic",
+ "created": "2026-12-26T22:58:46+00:00",
+ "argv": [
+  "/Users/illemius/orca/workspaces/aiogram4/B-13-gate-run-go-no/benchmarks/__main__.py",
+  "semantic",
+  "--out",
+  "benchmarks/results/b-gate-2026-12-27-macos-arm64-cp311-semantic.json"
+ ],
+ "env": {
+  "python": {
+   "version": "3.11.14",
+   "implementation": "CPython",
+   "build": [
+    "main",
+    "Oct  9 2025 16:16:55"
+   ],
+   "compiler": "Clang 17.0.0 (clang-1700.3.19.1)",
+   "executable": "/Users/illemius/orca/workspaces/aiogram4/B-13-gate-run-go-no/.benchmarks/b13/venv-cp311/bin/python",
+   "free_threaded": false,
+   "gil_enabled": true
+  },
+  "os": {
+   "system": "Darwin",
+   "release": "27.0.0",
+   "platform": "macOS-27.0.1-arm64-arm-64bit",
+   "machine": "arm64"
+  },
+  "cpu": {
+   "model": "Apple M2 Pro",
+   "logical_cores": 10,
+   "physical_cores": 10,
+   "governor": null
+  },
+  "boot": "7470d7cebe40caed",
+  "loop": {
+   "name": "asyncio",
+   "uvloop": null
+  },
+  "packages": {
+   "aiogram": "3.34.0",
+   "pydantic": "2.14.2",
+   "aiohttp": "3.14.5"
+  },
+  "corpus": {
+   "manifest_sha256": "5d419751548ee5d96b73971e896f143386a4187c11da4bdfb1b6d8d8c3ab877a"
+  },
+  "extra": {
+   "core": {
+    "version": "3.34.0",
+    "pyo3_version": "0.30.1",
+    "profile": "release",
+    "lto": "thin",
+    "target": "aarch64-apple-darwin"
+   },
+   "alloc_stats": true,
+   "flags_at_run": {}
+  },
+  "git": {
+   "commit": "2342bd5bfd5fa799762f7053923b9b16e7306958",
+   "dirty": false
+  },
+  "uv_lock_sha256": "04dae75e6b0a6c364c8837e727fc16dbba4b3db84d77e5808a25f9a1cf203104",
+  "cargo_lock_sha256": "f1202677ea7db991f66d921e7621c99e42bd4e54c8b11ae0b04d6b725215ab69",
+  "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+  "maturin_at_run": "maturin 1.16.0"
+ },
+ "pytest_exit": 0,
+ "tests": [
+  {
+   "test": "tests/test_core/test_lifetime_cache.py::test_concurrent_first_access_returns_one_wrapper",
+   "outcome": "passed"
+  },
+  {
+   "test": "tests/test_core/test_lifetime_cache.py::test_reentrant_materialisation_does_not_deadlock",
+   "outcome": "passed"
+  },
+  {
+   "test": "tests/test_core/test_lifetime_gc.py::test_cycles_through_bot_and_session_are_collectable",
+   "outcome": "passed"
+  },
+  {
+   "test": "tests/test_core/test_lifetime_teardown.py::test_interpreter_teardown_with_live_views",
+   "outcome": "passed"
+  },
+  {
+   "test": "tests/test_core/test_bound_views.py::test_two_bots_cannot_redirect_each_others_shortcuts",
+   "outcome": "passed"
+  }
+ ]
+}
