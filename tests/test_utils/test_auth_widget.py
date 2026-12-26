@@ -51,3 +51,14 @@ class TestCheckIntegrityInvalidHash:
     def test_empty_hash_returns_false(self, data):
         data["hash"] = ""
         assert check_integrity(TOKEN, data) is False
+
+    def test_missing_hash_returns_false(self, data):
+        # `hash` is client-supplied; omitting it must fail verification,
+        # not raise TypeError from the check_signature() call.
+        del data["hash"]
+        assert check_integrity(TOKEN, data) is False
+
+    @pytest.mark.parametrize("hash_value", [None, 123, b"0" * 64])
+    def test_non_str_hash_returns_false(self, data, hash_value):
+        data["hash"] = hash_value
+        assert check_integrity(TOKEN, data) is False
