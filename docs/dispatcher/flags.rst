@@ -19,25 +19,36 @@ For example mark handler with `chat_action` flag
 .. code-block:: python
 
     from aiogram import flags
+    from aiogram.types import Message
 
     @flags.chat_action
-    async def my_handler(message: Message)
+    async def my_handler(message: Message):
+        ...
 
 Or just for rate-limit or something else
 
 .. code-block:: python
 
     from aiogram import flags
+    from aiogram.types import Message
 
     @flags.rate_limit(rate=2, key="something")
-    async def my_handler(message: Message)
+    async def my_handler(message: Message):
+        ...
 
 Via handler registration method
 ===============================
 
 .. code-block:: python
 
-    @router.message(..., flags={'chat_action': 'typing', 'rate_limit': {'rate': 5}})
+    from aiogram import Router
+    from aiogram.types import Message
+
+    router = Router()
+
+    @router.message(flags={'chat_action': 'typing', 'rate_limit': {'rate': 5}})
+    async def my_handler(message: Message):
+        ...
 
 Via filters
 ===========
