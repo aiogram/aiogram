@@ -1,0 +1,577 @@
+{
+ "schema": 1,
+ "kind": "run",
+ "created": "2026-12-26T15:02:25+00:00",
+ "argv": [
+  "benchmarks/__main__.py",
+  "run",
+  "--ref",
+  "v4-baseline/3.x-optimised",
+  "--cases",
+  "memory.retained.untouched,memory.retained.typical-access,memory.retained.materialised,memory.retained.raw,memory.sustained-gc",
+  "--loop",
+  "uvloop",
+  "--rss-jobs",
+  "0",
+  "--out",
+  "out/b-gate-baseline-linux-x86_64-cp313-memory-51964981184-1.json"
+ ],
+ "settings": {
+  "repeats": 7,
+  "warmup": 20,
+  "min_sample_s": 0.2,
+  "gc": false,
+  "duration_s": 30.0,
+  "interval_s": 1.0,
+  "loop": "uvloop",
+  "round_trips": 20,
+  "adapter": "auto",
+  "rss_jobs": 0
+ },
+ "env": {
+  "python": {
+   "version": "3.13.18",
+   "implementation": "CPython",
+   "build": [
+    "main",
+    "Dec 15 2026 20:42:28"
+   ],
+   "compiler": "Clang 23.1.3 ",
+   "executable": ".benchmarks/venvs/e3795187c0cfcc505a2935ba8df53f54a39daa85-cpython3.13.18/bin/python",
+   "free_threaded": false,
+   "gil_enabled": true
+  },
+  "os": {
+   "system": "Linux",
+   "release": "7.0.0-1024-azure",
+   "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+   "machine": "x86_64"
+  },
+  "cpu": {
+   "model": "AMD EPYC 7763 64-Core Processor",
+   "logical_cores": 4,
+   "physical_cores": 2,
+   "governor": null
+  },
+  "boot": "c3c65634560293ca",
+  "loop": {
+   "name": "uvloop",
+   "uvloop": "0.23.0"
+  },
+  "packages": {
+   "aiogram": "3.34.0",
+   "pydantic": "2.14.2",
+   "aiohttp": "3.14.5"
+  },
+  "corpus": {
+   "manifest_sha256": "5d419751548ee5d96b73971e896f143386a4187c11da4bdfb1b6d8d8c3ab877a"
+  },
+  "extra": {
+   "core": null
+  },
+  "adapter": "aiogram3",
+  "ref": "v4-baseline/3.x-optimised",
+  "git": {
+   "commit": "e3795187c0cfcc505a2935ba8df53f54a39daa85",
+   "dirty": false
+  },
+  "uv_lock_sha256": "8f61c59f17c5313e04ea008800aa45c2407e182b671ee28ac6b4c88271cc0a6d",
+  "harness": {
+   "git": {
+    "commit": "aee334a3501a9ee4c99a2f2689f98ac0d0d78086",
+    "dirty": false
+   },
+   "uv_lock_sha256": "04dae75e6b0a6c364c8837e727fc16dbba4b3db84d77e5808a25f9a1cf203104",
+   "cargo_lock_sha256": "f1202677ea7db991f66d921e7621c99e42bd4e54c8b11ae0b04d6b725215ab69",
+   "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+   "maturin_at_run": "maturin 1.17.1"
+  }
+ },
+ "results": [
+  {
+   "case": "memory.retained.untouched",
+   "variant": {},
+   "label": "memory.retained.untouched",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": true,
+    "ratio": "speedup",
+    "threshold": {
+     "ratio": "speedup",
+     "min": 4.0
+    },
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    41582.05952,
+    41581.85472,
+    41584.06656,
+    41583.28832,
+    41585.13152,
+    41582.91968,
+    41585.78688
+   ],
+   "median": 41583.28832,
+   "iqr": 2.109440000000177,
+   "p5": 41581.91616,
+   "p95": 41585.590272,
+   "min": 41581.85472,
+   "max": 41585.78688,
+   "memory": {
+    "tracemalloc": {
+     "peak": 40534,
+     "retained": 40270
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 83521536,
+      "shared": 26296320,
+      "peak": 95989760,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 4242100224,
+      "shared": 26415104,
+      "peak": 4241838080,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.retained.typical-access",
+   "variant": {},
+   "label": "memory.retained.typical-access",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": true,
+    "ratio": "speedup",
+    "threshold": {
+     "ratio": "speedup",
+     "min": 4.0
+    },
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    41583.45216,
+    41583.86176,
+    41589.5552,
+    41583.0016,
+    41584.72192,
+    41584.80384,
+    41582.10048
+   ],
+   "median": 41583.86176,
+   "iqr": 1.5360000000000582,
+   "p5": 41582.370815999995,
+   "p95": 41588.12979200001,
+   "min": 41582.10048,
+   "max": 41589.5552,
+   "memory": {
+    "tracemalloc": {
+     "peak": 40534,
+     "retained": 40270
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 83644416,
+      "shared": 26419200,
+      "peak": 95989760,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 4241854464,
+      "shared": 26267648,
+      "peak": 4241485824,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.retained.materialised",
+   "variant": {},
+   "label": "memory.retained.materialised",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": false,
+    "ratio": null,
+    "threshold": null,
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    41585.00864,
+    41583.65696,
+    41585.00864,
+    41585.33632,
+    41583.32928,
+    41584.8448,
+    41582.592
+   ],
+   "median": 41584.8448,
+   "iqr": 1.5155200000008335,
+   "p5": 41582.81318399999,
+   "p95": 41585.238016,
+   "min": 41582.592,
+   "max": 41585.33632,
+   "memory": {
+    "tracemalloc": {
+     "peak": 40534,
+     "retained": 40270
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 83558400,
+      "shared": 26333184,
+      "peak": 95989760,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 4241817600,
+      "shared": 26243072,
+      "peak": 4241711104,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.retained.raw",
+   "variant": {},
+   "label": "memory.retained.raw",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": false,
+    "ratio": null,
+    "threshold": null,
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    62017.37216,
+    62012.416,
+    62017.98656,
+    62015.61088,
+    62017.90464,
+    62019.42016,
+    62016.75776
+   ],
+   "median": 62017.37216,
+   "iqr": 1.7612799999988056,
+   "p5": 62013.37446400001,
+   "p95": 62018.99008,
+   "min": 62012.416,
+   "max": 62019.42016,
+   "memory": {
+    "tracemalloc": {
+     "peak": 60070,
+     "retained": 59670
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 83632128,
+      "shared": 26402816,
+      "peak": 95989760,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 6285307904,
+      "shared": 26304512,
+      "peak": 6285041664,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.sustained-gc",
+   "variant": {},
+   "label": "memory.sustained-gc",
+   "status": "ok",
+   "gate": {
+    "metric": "sustained",
+    "gated": true,
+    "ratio": null,
+    "threshold": {
+     "growth_max": 0.05,
+     "window_s": 300
+    },
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "us",
+   "kind": "sustained",
+   "loops": 0,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    105.04958822212893,
+    105.00127554134717,
+    104.77286616687023,
+    104.52371081774155,
+    104.35413234076094,
+    104.32346200897967,
+    104.30974581397938,
+    104.8656909547251,
+    104.41353256701123,
+    104.27189682050003,
+    104.4713215309139,
+    104.4944203927355,
+    104.87883190350092,
+    105.19055486970316,
+    104.16739957712333,
+    104.99905190532942,
+    104.50337087851966,
+    104.47095967476177,
+    105.41639295441249,
+    104.37815157944789,
+    104.8249687021662,
+    104.34126249911375,
+    104.40672010656925,
+    104.28526810703198,
+    105.26235852690691,
+    104.95897819752659,
+    104.48320379050377,
+    105.19327983000923,
+    105.27379799365627,
+    104.64514559218087,
+    104.8460803211666,
+    104.9937381668806,
+    105.05230757718164,
+    105.02630938430006,
+    104.97614271001989,
+    105.3887787243272,
+    104.82906916661594,
+    104.60567133214708,
+    104.22017976708308,
+    104.52256661476048,
+    105.2497307882458,
+    104.61129900899326,
+    104.24656467683974,
+    105.10448468434586,
+    105.2675827266938,
+    104.74339222375191,
+    104.903645863514,
+    104.96206993388748,
+    103.85658554396845,
+    104.08678039712827,
+    103.94773479914302,
+    104.5003903355395,
+    104.66127127066078,
+    104.71599249492924,
+    104.70835266005128,
+    104.56910845753701,
+    104.03379960847428
+   ],
+   "median": 104.66127127066078,
+   "iqr": 0.5870180603113511,
+   "p5": 104.07618423939748,
+   "p95": 105.2688257800863,
+   "min": 103.85658554396845,
+   "max": 105.41639295441249,
+   "sustained": {
+    "duration_s": 600,
+    "interval_s": 10,
+    "rss": [
+     96342016,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688,
+     96370688
+    ],
+    "rss_source": "statm",
+    "rss_drift": 0.00029760639428595725,
+    "growth": 0.0,
+    "monotonic": true,
+    "readings": 31,
+    "growth_pass": true
+   }
+  }
+ ],
+ "host_load": {
+  "start": [
+   2.66,
+   0.91,
+   0.33
+  ],
+  "end": [
+   1.13,
+   1.14,
+   1.05
+  ]
+ }
+}
