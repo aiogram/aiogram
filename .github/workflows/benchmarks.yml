@@ -30,6 +30,9 @@ concurrency:
 
 env:
   TAG: v4-baseline/3.x-optimised
+  # copied, not linked: the gate's dispatch scratch install rewrites magic-filter in place, and through a
+  # hardlink (uv's default on Linux) that edits uv's cache, which setup-uv then saves for later runs
+  UV_LINK_MODE: copy
 
 jobs:
   run:
