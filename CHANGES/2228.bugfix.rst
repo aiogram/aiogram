@@ -1,0 +1,5 @@
+Fixed :class:`aiogram.utils.chat_action.ChatActionSender` stopping after a
+transient ``send_chat_action`` failure. Network and server errors are now
+logged and retried with backoff, ``TelegramRetryAfter`` delays the next
+request by at least ``retry_after``, and non-retryable errors are logged
+instead of surfacing as an unretrieved task exception.

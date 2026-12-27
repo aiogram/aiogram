@@ -9,11 +9,18 @@ from typing import Any
 
 from aiogram import BaseMiddleware, Bot
 from aiogram.dispatcher.flags import get_flag
+from aiogram.exceptions import (
+    TelegramAPIError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+    TelegramServerError,
+)
 from aiogram.types import Message, TelegramObject
 
 logger = logging.getLogger(__name__)
 DEFAULT_INTERVAL = 5.0
 DEFAULT_INITIAL_SLEEP = 0.0
+_MAX_RETRY_DELAY = 60.0
 
 
 class ChatActionSender:
@@ -80,6 +87,7 @@ class ChatActionSender:
         )
         try:
             counter = 0
+            failures = 0
             await self._wait(self.initial_sleep)
             while not self._close_event.is_set():
                 start = time.monotonic()
@@ -90,15 +98,63 @@ class ChatActionSender:
                     self.bot.id,
                     counter,
                 )
-                await self.bot.send_chat_action(
-                    chat_id=self.chat_id,
-                    action=self.action,
-                    message_thread_id=self.message_thread_id,
-                    business_connection_id=self.business_connection_id,
-                )
-                counter += 1
+                retry_error: TelegramAPIError | None = None
+                try:
+                    await self.bot.send_chat_action(
+                        chat_id=self.chat_id,
+                        action=self.action,
+                        message_thread_id=self.message_thread_id,
+                        business_connection_id=self.business_connection_id,
+                    )
+                except TelegramRetryAfter as e:
+                    retry_error = e
+                    interval = max(self.interval, float(e.retry_after))
+                except (TelegramNetworkError, TelegramServerError) as e:
+                    retry_error = e
+                    failures += 1
+                    # Retry on the next interval first, then back off on repeated
+                    # failures so a small interval does not hammer the API for
+                    # the whole duration of a long handler.
+                    interval = min(
+                        self.interval * 2 ** min(failures - 1, 10),
+                        max(self.interval, _MAX_RETRY_DELAY),
+                    )
+                except TelegramAPIError as e:
+                    # Non-retryable errors (for example, the bot was blocked or
+                    # the chat was not found) will not heal on a later interval.
+                    logger.warning(
+                        "Failed to send chat action %r to chat_id=%s via bot id=%d, "
+                        "stopping the sender: %s",
+                        self.action,
+                        self.chat_id,
+                        self.bot.id,
+                        e,
+                    )
+                    break
+                except Exception:
+                    logger.exception(
+                        "Unexpected error while sending chat action %r to chat_id=%s "
+                        "via bot id=%d, stopping the sender",
+                        self.action,
+                        self.chat_id,
+                        self.bot.id,
+                    )
+                    break
+                else:
+                    counter += 1
+                    failures = 0
+                    interval = self.interval - (time.monotonic() - start)
 
-                interval = self.interval - (time.monotonic() - start)
+                if retry_error is not None:
+                    logger.warning(
+                        "Failed to send chat action %r to chat_id=%s via bot id=%d: %s. "
+                        "Retrying in %g seconds",
+                        self.action,
+                        self.chat_id,
+                        self.bot.id,
+                        retry_error,
+                        interval,
+                    )
                 await self._wait(interval)
         finally:
             logger.debug(
@@ -120,11 +176,24 @@ class ChatActionSender:
 
     async def _stop(self) -> None:
         async with self._lock:
-            if not self.running:
+            task = self._task
+            if task is None:
                 return
-            if not self._close_event.is_set():  # pragma: no branches
+            if not self._close_event.is_set():
                 self._close_event.set()
                 await self._closed_event.wait()
+            # Retrieve the worker's exception (if any) so asyncio does not
+            # report it as "Task exception was never retrieved", without
+            # re-raising it over an exception from the wrapped block.
+            await asyncio.wait({task})
+            if not task.cancelled() and (error := task.exception()) is not None:
+                logger.error(
+                    "Chat action %r sender in chat_id=%s via bot id=%d stopped with an error",
+                    self.action,
+                    self.chat_id,
+                    self.bot.id,
+                    exc_info=error,
+                )
             self._task = None
 
     async def __aenter__(self) -> "ChatActionSender":
