@@ -21,6 +21,10 @@ moves, bytes unchanged, to `superseded/`, which the judge does not read.
   field; later files record it.
 - `superseded/`: the B-02 macOS cp313 file, and B-13's macOS cp314 and cp313 dispatch files. They were recorded
   fully or partly on battery, and B-13 found it out when its AC compares drifted about −30% from them.
+- `round-1/`: every document of the first B-13 gate round (compares, the Linux per-run baselines, semantic ids,
+  cost) and its `RESULT.md`, bytes unchanged. D124 changed what the dispatch workload's native side measures, so
+  round 2 re-measures every gated row from a new commit; the judge reads only this directory's top level.
+- `attribution/`: B-13 direction 3 (`benchmarks/b_gate/attribution.py`), informational, never judged.
 - linux-x86_64: every gate workflow job records the baseline of its case group on its own runner VM right before
   its compare (`b-gate-baseline-linux-x86_64-<cpXY>-<group>-<run>.json`). Each run record carries `env.boot`, a
   hash of the machine's boot session, and the judge checks a compare against the baseline of the same session.

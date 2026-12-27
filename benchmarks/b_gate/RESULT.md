@@ -4,7 +4,11 @@ The binding go/no-go of the model spike (D104, D121), judged by [`gate.toml`](ga
 block between the `judge` markers is written by `python -m benchmarks judge` from the committed documents in
 [`benchmarks/results/`](../results/); everything outside it is hand-written.
 
-**Verdict: NO-GO: the gate is not passed; iteration is planned.** `dispatch.routing.52-handlers` fails the gate's
+> **Round 2 is being measured.** D124 (*Proposed decision entries*) changed what the dispatch workload's native side
+> measures, so every gated row is re-measured from that commit. Until its documents are in, this file shows round 1,
+> whose documents now sit in [`benchmarks/results/round-1/`](../results/round-1/).
+
+**Round 1 verdict: NO-GO: the gate is not passed; iteration is planned.** `dispatch.routing.52-handlers` fails the gate's
 "no slower" rule on every gated platform and interpreter: Linux x86_64 (uvloop) cp313 and cp314, macOS arm64 cp313
 and cp314. Every other gated item that was measured validly passes. Five Linux rows stay invalid after three
 attempts (*Invalid rows* below); they do not change the verdict.
@@ -1403,8 +1407,10 @@ D1, D6 and D17 are not in D104's conditional set and are not affected.
 | D6 (butcher in Rust) | Not in D104's list | not affected |
 | D17 (single maturin distribution) | Not in D104's list | not affected |
 
-## Proposed decision entry
+## Proposed decision entries
 
-For `v4/research/README.md`, table `| # | Decision | Choice |`, after D122.
+For `v4/research/README.md`, table `| # | Decision | Choice |`, after D122. D124 is recorded here before the
+round-2 re-run, as `benchmarks/AGENTS.md` asks for a change to what a frozen workload measures.
 
 | D123 | Spike gate | **Model-layer spike gate: not passed on 2026-12-27; iteration planned.** The B gate (`benchmarks/b_gate/gate.toml`) judged NO-GO: `dispatch.routing.52-handlers` fails "no slower" on every gated platform and interpreter (median of cell ratios 1.03–1.08 against 1.00); every other gated item measured validly passes (parse 5.4–9.6× against 3×, memory 4.4–5.5× against 4×, access, encode, sustained GC, semantic ids). Results, raw samples and run records: [`benchmarks/b_gate/RESULT.md`](../../benchmarks/b_gate/RESULT.md). No rollback: the spike stays, the thresholds stay frozen, and the dispatch path is worked on until a re-run passes. D104's conditional set (D4, D11, D14, D53 mechanism, D83–D87, D91–D95, D102, D103), the dependent decisions and the Gate-conditional plans stay open (plans `todo`, not `blocked`) until then; D1, D6 and D17 are not affected. Void list: RESULT.md ([19](19-review-resolutions.md) D104, [13](13-aiogram-rust-review.md)) |
+| D124 | Spike gate | **Dispatch workloads: the native side's type checks take the native class first.** The tag's `Command` filter and `UserContextMiddleware`, which the B-12 dispatch workloads reach, check `isinstance(x, (native class, tag class))` on the native side (`benchmarks/b_gate/dispatch/scratch.py`, `_OWN_CLASS`), because 4.x code checks against its own class. Before, a native view passed them only through the ABC shim, at 310–600 ns per check against 21–36 ns for the 3.x side's exact-type path: 27 checks at `last` made the whole round-1 gap (RESULT.md, *Where the dispatch gap comes from*). The 3.x side, the thresholds and every other workload are unchanged. Round 1 stays recorded in `benchmarks/results/round-1/`; round 2 re-measures every gated row from the commit that made the change. |
