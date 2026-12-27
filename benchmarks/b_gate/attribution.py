@@ -9,10 +9,11 @@ memory only; no file under the judge's measured trees changes. Sections of the d
 - ``cells``: us per dispatch of every cell per side, timed as the gate's ``fresh`` kind (pools
   decoded untimed, gc off), the sides interleaved; ``fit``: each side's per-update intercept and
   per-handler slope over ``first`` / ``mid`` / ``last``.
-- ``variants``: ``last``, ``fsm=on`` again with one thing changed on both sides: ``memo-shim``
-  (the ABC check memoised per type, the cheapest Python shim), ``own-class`` (the tag's
-  ``Command`` checks ``(views.Message, Message)``, as a 4.x filter would), ``no-reads`` (the
-  handlers read nothing), and the last two together (what is left).
+- ``tables``: every cell again with one thing changed on both sides: ``memo-shim`` (the ABC
+  check memoised per type, the cheapest Python shim), ``own-class`` (the tag's ``Command``
+  checks ``(views.Message, Message)``, as a 4.x filter would); ``median_ratio`` per table, the
+  gate's median rule. ``variants``: ``last``, ``fsm=on`` per table, plus ``no-reads`` (the
+  handlers read nothing) and ``own-class+no-reads`` (what is left).
 - ``reads``: attribute reads and ``__instancecheck__`` calls of one dispatch per side and
   position; ``replay``: us to replay the ``last``, ``fsm=on`` reads on fresh updates (the getter
   share, first access included).
@@ -49,6 +50,7 @@ from benchmarks.worker import new_loop
 WORKLOAD = "dispatch.routing.52-handlers"
 SIDES = ("3.x", "native")
 CLASSES = ("Update", "Message", "Chat", "User", "MessageEntity")  # in replay order
+TABLES = ("as-is", "memo-shim", "own-class")  # variants timed on every cell
 HOLDS = {
     "message": "Message",
     "chat": "Chat",
@@ -207,25 +209,31 @@ class Bench:
         finally:
             dispatch._handler = saved  # type: ignore[assignment]
 
-    def variants(self) -> dict[str, Any]:
-        """``last``, ``fsm=on`` per variant: (patches before building, patches after building)."""
+    def timed_variant(self, name: str, position: str, fsm: bool) -> dict[str, Any]:
+        """One cell under a variant: (patches before building, patches after building)."""
         plans: dict[str, tuple[list[Any], list[Any]]] = {
             "as-is": ([], []),
-            "memo-shim": ([], [self.memo_shim]),
+            "memo-shim": ([], [self.memo_shim]),  # after: building reinstalls ABCMeta's check
             "own-class": ([self.own_class], []),
             "no-reads": ([self.no_reads], []),
             "own-class+no-reads": ([self.own_class, self.no_reads], []),
         }
-        out = {}
-        for name, (before, after) in plans.items():
-            with ExitStack() as stack:
-                for patch in before:
-                    stack.enter_context(patch())
-                sides = self.cells("last", fsm=True)
-                for patch in after:
-                    stack.enter_context(patch())
-                out[name] = self.timed_cell(sides)
-        return out
+        before, after = plans[name]
+        with ExitStack() as stack:
+            for patch in before:
+                stack.enter_context(patch())
+            sides = self.cells(position, fsm)
+            for patch in after:
+                stack.enter_context(patch())
+            return self.timed_cell(sides)
+
+    def table(self, name: str) -> dict[str, Any]:
+        """Every cell of the workload under a variant."""
+        return {
+            f"position={p},fsm={'on' if fsm else 'off'}": self.timed_variant(name, p, fsm)
+            for fsm in (True, False)
+            for p in self.positions
+        }
 
     # -- reads -------------------------------------------------------------------------------
 
@@ -343,11 +351,9 @@ class Bench:
         return rows
 
     def run(self) -> dict[str, Any]:
-        cells, handlers = {}, {p: passed(self.topology, p) for p in self.positions}
-        for fsm in (True, False):
-            for position in self.positions:
-                label = f"position={position},fsm={'on' if fsm else 'off'}"
-                cells[label] = self.timed_cell(self.cells(position, fsm))
+        handlers = {p: passed(self.topology, p) for p in self.positions}
+        tables = {name: self.table(name) for name in TABLES}
+        cells, last = tables["as-is"], "position=last,fsm=on"
         fits = {
             f"{side},fsm={f}": fit(
                 {
@@ -358,13 +364,20 @@ class Bench:
             for side in SIDES
             for f in ("on", "off")
         }
-        variants = self.variants()
+        variants = {name: table[last] for name, table in tables.items()}
+        for name in ("no-reads", "own-class+no-reads"):
+            variants[name] = self.timed_variant(name, "last", fsm=True)
         reads = {p: self.reads(p) for p in self.positions}
         try:
             return {
                 "handlers": handlers,
                 "cells": cells,
                 "fit": fits,
+                "tables": {name: tables[name] for name in TABLES[1:]},
+                "median_ratio": {
+                    name: round(statistics.median(c["ratio"] for c in table.values()), 4)
+                    for name, table in tables.items()
+                },
                 "variants": variants,
                 "reads": {
                     p: {s: dict(sorted(c.items())) for s, c in r.items()} for p, r in reads.items()
@@ -414,6 +427,7 @@ def main() -> None:
     ]
     replayed = result["replay"]
     lines.append(f"fit {json.dumps(result['fit'])}\n")
+    lines.append(f"median of the cell ratios {json.dumps(result['median_ratio'])}\n")
     lines.append(
         f"replay of the reads: 3.x {replayed['3.x']} us, native {replayed['native']} us\n"
     )
