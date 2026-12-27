@@ -123,7 +123,11 @@ class Kind:
     def union(
         members: Sequence[Kind], *, nullable: bool, discriminator: str | None = None
     ) -> Kind:
-        """Smart union (exact type first, then left to right), or tagged by a ``Literal`` field."""
+        """Smart union (exact type first, then left to right), or tagged by a ``Literal`` field.
+
+        On load a model that would ignore keys of the input, itself or in a nested value, is not
+        an exact match while another member is one.
+        """
 
     @staticmethod
     def python(converter: object, *, flat: bool) -> Kind:

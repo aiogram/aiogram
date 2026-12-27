@@ -116,13 +116,21 @@ pub(crate) fn field_required(py: Python<'_>, key: &Py<PyString>) -> ValError {
     ValError::new("field required", None).at_key(py, key)
 }
 
+/// The miss of a union member that would ignore a key of the input ([`Ctx::exact`]). Never shown:
+/// the union tries its other members, then the ones that ignore keys.
+pub(crate) fn inexact() -> ValError {
+    ValError::new("undeclared key", None)
+}
+
 /// Walk state passed down by value: nesting depth, fail-fast mode (union member trials, the flat
-/// codec), and `exclude_unset` (top-level model only; walkers clear it for nested values).
+/// codec), `exclude_unset` (top-level model only; walkers clear it for nested values), and `exact`
+/// (the first pass of a union: a model with a key it does not declare is a miss, at any depth).
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx {
     pub(crate) depth: u32,
     pub(crate) fast: bool,
     pub(crate) exclude_unset: bool,
+    pub(crate) exact: bool,
 }
 
 impl Ctx {
@@ -131,6 +139,7 @@ impl Ctx {
             depth: 0,
             fast,
             exclude_unset: false,
+            exact: false,
         }
     }
 
@@ -145,6 +154,7 @@ impl Ctx {
             depth: self.depth + 1,
             fast: self.fast,
             exclude_unset: false,
+            exact: self.exact,
         })
     }
 
@@ -154,6 +164,15 @@ impl Ctx {
             depth: self.depth,
             fast: true,
             exclude_unset: false,
+            exact: self.exact,
+        }
+    }
+
+    /// Copy for an exact union member trial, see `walk::exact`.
+    pub(crate) const fn exact(self) -> Self {
+        Self {
+            exact: true,
+            ..self.fast()
         }
     }
 }

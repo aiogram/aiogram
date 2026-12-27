@@ -120,6 +120,29 @@ def state(request) -> FSMContext:
     return FSMContext(STORAGES[request.param](), KEY)
 
 
+class Place(FSMData):
+    lat: float
+    lon: float
+
+
+class Venue(FSMData):
+    lat: float
+    lon: float
+    title: str
+
+
+class Trip(FSMData):
+    place: Place | Venue
+    stops: list[Place | Venue] = []
+    seen: list[Place] | list[Venue] | None = None
+    day: int = 1
+
+
+@dataclasses.dataclass
+class TripRecord:
+    place: Place | Venue | None = None
+
+
 class TestFSMData:
     def test_frozen_keyword_only(self):
         form = OrderForm(item_id=1)
@@ -266,6 +289,24 @@ class TestTypedContext:
 
         await state.set_data(Computed(a=1))
         assert (await state.get_data(Computed)).a == 1
+
+    async def test_union_of_models(self, state: FSMContext):
+        place, venue = Place(lat=1, lon=2), Venue(lat=1, lon=2, title="t")
+        trip = Trip(place=venue, stops=[place, venue], seen=[venue])
+        await state.set_data(trip)
+        assert await state.get_data(Trip) == trip
+        assert await state.update_data(Trip, day=2) == trip.replace(day=2)
+        assert await state.update_data(Trip, place=place) == trip.replace(place=place, day=2)
+
+    async def test_union_of_models_in_a_dataclass(self, state: FSMContext):
+        record = TripRecord(place=Venue(lat=1, lon=2, title="t"))
+        await state.set_data(record)
+        assert await state.get_data(TripRecord) == record
+
+    @pytest.mark.parametrize("state", ["redis", "mongo", "minimal"], indirect=True)
+    async def test_union_of_models_with_a_removed_field(self, state: FSMContext):
+        await state.set_data({"place": {"lat": 1.0, "lon": 2.0, "removed": 1}})
+        assert await state.get_data(Trip) == Trip(place=Place(lat=1, lon=2))
 
 
 class TestStoredShape:

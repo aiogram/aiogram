@@ -13,9 +13,9 @@ use pyo3::types::{PyByteArray, PyBytes, PyDict, PyFloat, PyInt, PyString};
 use crate::conv::errors::{Ctx, MAX_ERRORS, VResult, ValError, expected};
 use crate::conv::ir::{Data, Kind, Union, json_type};
 use crate::conv::json::load::{self, collect};
-use crate::conv::model::ModelCore;
+use crate::conv::model::{Fields, ModelCore};
 use crate::conv::scalars::{self, TextIn};
-use crate::conv::walk::Errors;
+use crate::conv::walk::{self, Errors};
 use crate::conv::{construct, errors};
 
 /// A walk failure: invalid JSON (`problem`, byte index) or a conversion error.
@@ -233,6 +233,24 @@ impl Doc<'_> {
             }
             NumberAny::Float(float) => PyFloat::new(py, float).into_any(),
         })
+    }
+
+    /// Whether every key of the object at the cursor is one of `fields`' stored or `load` keys;
+    /// the cursor does not move.
+    fn declared(&self, fields: &Fields) -> PResult<bool> {
+        let mut ahead = self.jiter.clone();
+        let mut next = ahead
+            .known_object()?
+            .map(|key| fields.index.contains_key(key));
+        while let Some(known) = next {
+            if !known {
+                return Ok(false);
+            }
+            let peek = ahead.peek()?;
+            ahead.known_skip(peek)?;
+            next = ahead.next_key()?.map(|key| fields.index.contains_key(key));
+        }
+        Ok(true)
     }
 
     /// Walk an array: `each(doc, peek, index)` for every item.
@@ -462,6 +480,12 @@ fn model<'py>(
 ) -> PResult<Bound<'py, PyAny>> {
     let ctx = ctx.deeper()?;
     let fields = core.fields(py)?;
+    // before any value is built: a refused member costs no field values
+    if ctx.exact && !doc.declared(fields)? {
+        // a collecting container goes on after the object
+        doc.jiter.known_skip(Peek::Object)?;
+        return Err(errors::inexact().into());
+    }
     let start = doc.jiter.current_index();
     // per field: (priority of the key read, its value or errors)
     let mut read: Vec<Option<Read<'py>>> = fields.list.iter().map(|_| None).collect();
@@ -595,6 +619,17 @@ fn union<'py>(
         return member_walk(member, ctx);
     }
     let json_type = json_type_of(peek, text);
+    let exact = walk::exact(py, &union.members, json_type, ctx, |member, ctx| {
+        // a collecting walk, which reads the whole value: see the trials below
+        match member_walk(member, Ctx { fast: false, ..ctx }) {
+            Ok(result) => Ok(Some(result)),
+            Err(Fail::Val(ValError::Lines(_))) => Ok(None),
+            Err(other) => Err(other),
+        }
+    })?;
+    if let Some(result) = exact {
+        return Ok(result);
+    }
     // the materialised value, built on first need
     let mut value: Option<Bound<'py, PyAny>> = None;
     let mut materialised = || -> PResult<Bound<'py, PyAny>> {
@@ -644,9 +679,10 @@ mod tests {
     use pyo3::prelude::*;
     use pyo3::types::{PyBytes, PyDict, PyString};
 
-    use super::load_json;
-    use crate::conv::errors::{Loc, ValError};
-    use crate::conv::ir::{Collect, Data, Kind, json_type};
+    use super::{Doc, Jiter, load, load_json};
+    use crate::conv::errors::{Ctx, Loc, ValError};
+    use crate::conv::ir::{Collect, Data, Field, Kind, json_type};
+    use crate::conv::model::ModelCore;
 
     fn with_python(test: impl for<'py> FnOnce(Python<'py>)) {
         Python::initialize();
@@ -758,6 +794,106 @@ mod tests {
                     (vec![String::from("b")], String::from("expected int"))
                 ]
             );
+        });
+    }
+
+    /// A TypedDict-like model of required `int` fields: it loads to a dict of its keys.
+    fn core<'py>(py: Python<'py>, fields: &[&str]) -> Bound<'py, ModelCore> {
+        let build = PyDict::new(py);
+        build.set_item("build", "dict").unwrap();
+        let core = py
+            .get_type::<ModelCore>()
+            .call((py.get_type::<PyDict>(),), Some(&build))
+            .unwrap();
+        let fields: Vec<_> = fields
+            .iter()
+            .map(|name| py.get_type::<Field>().call1((*name, int(py))).unwrap())
+            .collect();
+        core.call_method1("set_fields", (fields,)).unwrap();
+        core.cast_into().unwrap()
+    }
+
+    fn model(py: Python<'_>, fields: &[&str]) -> Py<Kind> {
+        Py::new(py, Kind::model(core(py, fields)).unwrap()).unwrap()
+    }
+
+    fn list(py: Python<'_>, item: Py<Kind>) -> Py<Kind> {
+        let collect = Collect::List;
+        let data = Data::Sequence { item, collect };
+        Py::new(py, kind(data, "list", json_type::ARRAY)).unwrap()
+    }
+
+    fn union(py: Python<'_>, members: Vec<Py<Kind>>) -> Py<Kind> {
+        let options = PyDict::new(py);
+        options.set_item("nullable", false).unwrap();
+        py.get_type::<Kind>()
+            .call_method("union", (members,), Some(&options))
+            .unwrap()
+            .cast_into()
+            .unwrap()
+            .unbind()
+    }
+
+    #[test]
+    fn a_member_that_ignores_keys_comes_after_the_exact_ones() {
+        with_python(|py| {
+            let ab = || union(py, vec![model(py, &["a"]), model(py, &["a", "b"])]);
+            let lists = || {
+                let short = list(py, model(py, &["a"]));
+                union(py, vec![short, list(py, model(py, &["a", "b"]))])
+            };
+            for (kind, data, expected) in [
+                (ab(), r#"{"a":1}"#, "{'a': 1}"),
+                (ab(), r#"{"a":1,"b":2}"#, "{'a': 1, 'b': 2}"),
+                (ab(), r#"{"a":"x","b":2,"a":1}"#, "{'a': 1, 'b': 2}"),
+                (ab(), r#"{"a":1,"b":2,"c":3}"#, "{'a': 1}"),
+                (ab(), r#"{"a":1,"b":"x"}"#, "{'a': 1}"),
+                (lists(), r#"[{"a":1,"b":2}]"#, "[{'a': 1, 'b': 2}]"),
+                (
+                    lists(),
+                    r#"[{"a":1,"b":2},{"a":3}]"#,
+                    "[{'a': 1}, {'a': 3}]",
+                ),
+                // a union in a union: its miss leaves the next outer member to try
+                (
+                    union(py, vec![ab(), model(py, &["a", "b", "c"])]),
+                    r#"{"a":1,"b":2,"c":3}"#,
+                    "{'a': 1, 'b': 2, 'c': 3}",
+                ),
+            ] {
+                let kind = kind.get();
+                let bytes = PyBytes::new(py, data.as_bytes());
+                let loaded = load_json(py, bytes.as_any(), kind).ok().unwrap();
+                assert_eq!(loaded.repr().unwrap().to_string(), expected, "{data}");
+                let value = py
+                    .import("json")
+                    .unwrap()
+                    .call_method1("loads", (data,))
+                    .unwrap();
+                let from_dict = load::load(py, &value, kind, Ctx::new(false)).ok().unwrap();
+                assert!(from_dict.eq(loaded).unwrap(), "{data}");
+            }
+        });
+    }
+
+    #[test]
+    fn declared_looks_ahead_without_moving() {
+        with_python(|py| {
+            let core = core(py, &["a", "b"]);
+            let fields = core.get().fields(py).unwrap();
+            for (text, declared) in [
+                ("{}", true),
+                (r#"{"b": [{"c": 1}], "a": 1}"#, true),
+                (r#"{"a": 1, "c": 1}"#, false),
+            ] {
+                let mut doc = Doc {
+                    jiter: Jiter::new(text.as_bytes()),
+                    data: text.as_bytes(),
+                };
+                doc.jiter.peek().unwrap();
+                assert_eq!(doc.declared(fields).ok(), Some(declared), "{text}");
+                assert_eq!(doc.jiter.current_index(), 0);
+            }
         });
     }
 }

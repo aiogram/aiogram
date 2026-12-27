@@ -208,7 +208,9 @@ class Discriminator:
     """``Annotated[A | B, Discriminator("kind")]``: pick the union member by its ``Literal`` tag.
 
     Every member must be a model, dataclass, NamedTuple or TypedDict whose ``kind`` field is a
-    ``Literal``; the tag in the input selects the member, so loading never guesses.
+    ``Literal``; the tag in the input selects the member, so loading never guesses. Without it
+    the first member that loads and declares every key of the input wins, or else the first one
+    that loads.
     """
 
     field: str

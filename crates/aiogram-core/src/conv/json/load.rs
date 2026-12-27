@@ -7,7 +7,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFrozenSet, PyList, PySet, PyString, PyTuple};
 
 use crate::conv::construct::{self, Slot};
-use crate::conv::errors::{Ctx, Loc, VResult, ValError, expected, field_required, from_user};
+use crate::conv::errors::{
+    Ctx, Loc, VResult, ValError, expected, field_required, from_user, inexact,
+};
 use crate::conv::ir::{Collect, Data, Kind, Union};
 use crate::conv::model::{self, Build, ModelCore};
 use crate::conv::scalars::{self, TextIn};
@@ -253,6 +255,9 @@ pub(crate) fn model<'py>(
     let ctx = ctx.deeper()?;
     let fields = core.fields(py)?;
     let getter = Getter::new(value)?.ok_or_else(|| expected(label, value))?;
+    if ctx.exact && !getter.declared(fields)? {
+        return Err(inexact());
+    }
     let mut slots = Vec::with_capacity(fields.list.len());
     let mut errors = Errors::new();
     for field in &fields.list {
@@ -287,6 +292,20 @@ pub(crate) fn union<'py>(
         return load(py, value, member, ctx);
     }
     let json_type = json_type_of(value)?;
+    let exact = walk::exact(
+        py,
+        &union.members,
+        json_type,
+        ctx,
+        |member, ctx| match load(py, value, member, ctx) {
+            Ok(result) => Ok(Some(result)),
+            Err(ValError::Lines(_)) => Ok(None),
+            Err(fatal) => Err(fatal),
+        },
+    )?;
+    if let Some(result) = exact {
+        return Ok(result);
+    }
     walk::smart(
         py,
         value,

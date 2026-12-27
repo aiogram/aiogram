@@ -224,6 +224,35 @@ those of :mod:`aiogram.utils.converters`; :code:`replace(**changes)` returns a c
   (:code:`qty=1`) never overwrites a stored :code:`qty`.
 - :code:`set_data(form)` replaces the whole data with the model, as :code:`set_data(dict)` does.
 
+A field may be a union of models, :code:`place: Place | Venue`. The stored object does not name its
+class, so :code:`get_data` picks one by its keys: the first member, left to right, that loads and
+declares every stored key, also in nested models. If there is none (a key left from a removed
+field), it is the first member that loads, and the keys it does not declare are ignored. A member
+that has all fields of another one plus some with defaults takes the data of both when it comes
+first: put it last, or store a tag, which leaves nothing to guess:
+
+.. code-block:: python
+
+    from typing import Annotated, Literal
+
+    from aiogram.utils.converters import Discriminator
+
+    class Place(FSMData):
+        kind: Literal["place"] = "place"
+        lat: float
+        lon: float
+
+    class Venue(FSMData):
+        kind: Literal["venue"] = "venue"
+        lat: float
+        lon: float
+        title: str | None = None
+
+    class Trip(FSMData):
+        place: Annotated[Place | Venue, Discriminator("kind")]
+
+Data stored before the tag was added does not load into such a field.
+
 Stdlib dataclasses work the same way, except :code:`update_data(instance)`: a dataclass does not
 record which fields were given, so it raises :code:`TypeError` (use :code:`update_data(Cls, ...)`).
 
