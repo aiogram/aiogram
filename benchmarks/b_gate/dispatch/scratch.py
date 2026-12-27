@@ -172,8 +172,9 @@ def install_shims(tag: types.ModuleType, views: types.ModuleType) -> list[str]:
             shimmed.append(name)
     for module_name, name in _OWN_CLASS:
         module = importlib.import_module(f"{tag.__name__}.{module_name}")
-        original = _GLOBALS.setdefault((module_name, name), getattr(module, name))
-        setattr(module, name, (getattr(views, name), original))
+        tag_class = getattr(tag.types, name)  # what the module imported, whatever patched it since
+        _GLOBALS[module_name, name] = tag_class
+        setattr(module, name, (getattr(views, name), tag_class))
     return shimmed
 
 

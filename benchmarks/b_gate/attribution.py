@@ -9,12 +9,13 @@ memory only; no file under the judge's measured trees changes. Sections of the d
 - ``cells``: us per dispatch of every cell per side, timed as the gate's ``fresh`` kind (pools
   decoded untimed, gc off), the sides interleaved; ``fit``: each side's per-update intercept and
   per-handler slope over ``first`` / ``mid`` / ``last``.
-- ``tables``: every cell again with one thing changed on both sides: ``memo-shim`` (the ABC
-  check memoised per type, the cheapest Python shim), ``own-class`` (the tag's ``Command``
-  checks ``(views.Message, Message)``, as a 4.x filter would); ``median_ratio`` per table, the
-  gate's median rule. ``variants``: ``last``, ``fsm=on`` per table, plus ``no-reads`` (the
-  handlers read nothing) and ``own-class+no-reads`` (what is left).
-- ``reads``: attribute reads and ``__instancecheck__`` calls of one dispatch per side and
+- ``tables``: every cell per harness: ``as-is`` is the round-1 one (every tag type check goes
+  through the ABC shim; ``cells`` holds it), ``memo-shim`` memoises the ABC answer per type (the
+  cheapest Python shim), ``own-class`` is the harness since D124 (``Command`` and
+  ``UserContextMiddleware`` check the native class first, as 4.x code does); ``median_ratio``
+  per table, the gate's median rule. ``variants``: ``last``, ``fsm=on`` per table, plus
+  ``no-reads`` (round 1, the handlers read nothing) and ``own-class+no-reads`` (what is left).
+- ``reads``: attribute reads and ``__instancecheck__`` calls of one round-1 dispatch per side and
   position; ``replay``: us to replay the ``last``, ``fsm=on`` reads on fresh updates (the getter
   share, first access included).
 - ``ops``: per-call costs (the B-13 M2 microbenchmark).
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import importlib
 import inspect
 import json
 import statistics
@@ -199,14 +201,17 @@ class Bench:
             meta.__instancecheck__ = saved  # type: ignore[method-assign]
 
     @contextmanager
-    def own_class(self) -> Iterator[None]:
-        module = sys.modules[f"{scratch.NAME}.filters.command"]
-        saved = module.Message  # type: ignore[attr-defined]
-        module.Message = (native._views.Message, saved)  # type: ignore[attr-defined]
+    def shim_only(self) -> Iterator[None]:
+        """The round-1 harness: the shims without D124's own-class checks (built inside)."""
+        saved = scratch._OWN_CLASS
+        for module_name, name in saved:  # a D124 cell built before leaves them patched
+            module = importlib.import_module(f"{scratch.NAME}.{module_name}")
+            setattr(module, name, getattr(self.tag.types, name))
+        scratch._OWN_CLASS = ()
         try:
             yield
         finally:
-            module.Message = saved  # type: ignore[attr-defined]
+            scratch._OWN_CLASS = saved
 
     @contextmanager
     def no_reads(self) -> Iterator[None]:
@@ -227,11 +232,12 @@ class Bench:
     def timed_variant(self, name: str, position: str, fsm: bool) -> dict[str, Any]:
         """One cell under a variant: (patches before building, patches after building)."""
         plans: dict[str, tuple[list[Any], list[Any]]] = {
-            "as-is": ([], []),
-            "memo-shim": ([], [self.memo_shim]),  # after: building reinstalls ABCMeta's check
-            "own-class": ([self.own_class], []),
-            "no-reads": ([self.no_reads], []),
-            "own-class+no-reads": ([self.own_class, self.no_reads], []),
+            "as-is": ([self.shim_only], []),
+            # after: building reinstalls ABCMeta's check
+            "memo-shim": ([self.shim_only], [self.memo_shim]),
+            "own-class": ([], []),  # the harness since D124
+            "no-reads": ([self.shim_only, self.no_reads], []),
+            "own-class+no-reads": ([self.no_reads], []),
         }
         before, after = plans[name]
         with ExitStack() as stack:
@@ -260,6 +266,10 @@ class Bench:
 
     def reads(self, position: str) -> dict[str, Counter[str]]:
         """Attribute reads and ``__instancecheck__`` calls of one dispatch, per side."""
+        with self.shim_only():  # the round-1 harness, whose checks are counted
+            return self._reads(position)
+
+    def _reads(self, position: str) -> dict[str, Counter[str]]:
         counts = {side: Counter[str]() for side in SIDES}
         current: list[Counter[str]] = []
         sides = self.cells(position, fsm=True)  # installs the shims and the native Update
