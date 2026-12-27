@@ -59,21 +59,36 @@ HOLDS = {
 
 
 def passed(topology: dict[str, Any], position: str) -> int:
-    """Handlers an update of ``position`` passes, the matching one included."""
-    ids = [h["id"] for router in topology["router"] for h in router.get("handler", [])]
+    """Handlers an update of ``position`` passes, the matching one included: a router's own
+    handlers first, then its children depth-first, as the dispatcher walks them."""
+    children: dict[str | None, list[dict[str, Any]]] = {}
+    for router in topology["router"]:
+        children.setdefault(router.get("parent"), []).append(router)
+
+    def walk(parent: str | None) -> Iterator[dict[str, Any]]:
+        for router in children.get(parent, []):
+            yield router
+            yield from walk(router["name"])
+
+    handlers = [h for router in walk(None) for h in router.get("handler", [])]
+    if {h["event"] for h in handlers} != {"message"}:
+        msg = "only message-handler topologies are counted"
+        raise ValueError(msg)
+    ids = [h["id"] for h in handlers]
     (event,) = [e for e in topology["event"] if e["name"] == position]
     return len(ids) if event["expect"] == dispatch.UNHANDLED else ids.index(event["expect"]) + 1
 
 
-def fit(points: dict[int, float]) -> dict[str, float]:
-    """Least-squares ``us = intercept + slope * handlers``."""
-    slope, intercept = statistics.linear_regression(list(points), list(points.values()))
+def fit(points: list[tuple[int, float]]) -> dict[str, float]:
+    """Least-squares ``us = intercept + slope * handlers`` over ``(handlers, us)`` points."""
+    slope, intercept = statistics.linear_regression(*zip(*points, strict=True))
     return {"intercept_us": round(intercept, 3), "slope_ns": round(slope * 1e3, 2)}
 
 
 def readable(cls: type, name: str) -> bool:
-    """A data attribute (pydantic field or native getter), not a dunder, property or method."""
-    if name.startswith("__"):
+    """A data attribute (pydantic field or native getter), not a private name, property or
+    method."""
+    if name.startswith("_"):
         return False
     found = inspect.getattr_static(cls, name, None)
     return found is None or inspect.isgetsetdescriptor(found) or inspect.ismemberdescriptor(found)
@@ -253,34 +268,37 @@ class Bench:
         check = vars(meta)["__instancecheck__"]
 
         def counted_check(cls: type, obj: Any) -> bool:
-            current[0]["__instancecheck__"] += 1
+            if current:
+                current[0]["__instancecheck__"] += 1
             return check(cls, obj)  # type: ignore[no-any-return]
 
         def counting(base: type, name: str) -> type:
             def get(self: Any, attr: str) -> Any:
                 if current:
                     current[0][f"{name}.{attr}"] += 1
-                return base.__getattribute__(self, attr)
+                # the base's lookup, past this counting override
+                return base.__getattribute__(self, attr)  # noqa: PLC2801
 
             return type(name, (base,), {"__slots__": (), "__getattribute__": get})
 
-        for name, base in self._view_classes().items():
-            registry.register(getattr(views, name), counting(base, name))
-        tag_classes = [getattr(self.tag.types, name) for name in CLASSES]
-        for cls in tag_classes:
-            assert "__getattribute__" not in vars(cls), cls  # restored below by `del`
-            original = cls.__getattribute__
-
-            def get(
-                self: Any, attr: str, _original: Any = original, _name: str = cls.__name__
-            ) -> Any:
-                if current:
-                    current[0][f"{_name}.{attr}"] += 1
-                return _original(self, attr)
-
-            cls.__getattribute__ = get
-        meta.__instancecheck__ = counted_check  # type: ignore[method-assign,assignment]
+        patched: list[type] = []
         try:
+            for name, base in self._view_classes().items():
+                registry.register(getattr(views, name), counting(base, name))
+            for cls in (getattr(self.tag.types, name) for name in CLASSES):
+                assert "__getattribute__" not in vars(cls), cls  # restored below by `del`
+                original = cls.__getattribute__
+
+                def get(
+                    self: Any, attr: str, _original: Any = original, _name: str = cls.__name__
+                ) -> Any:
+                    if current:
+                        current[0][f"{_name}.{attr}"] += 1
+                    return _original(self, attr)
+
+                cls.__getattribute__ = get
+                patched.append(cls)
+            meta.__instancecheck__ = counted_check  # type: ignore[method-assign,assignment]
             for side, cell in sides.items():
                 batch = cell.make()
                 current.append(counts[side])
@@ -288,7 +306,7 @@ class Bench:
                 current.clear()
         finally:
             meta.__instancecheck__ = check  # type: ignore[method-assign]
-            for cls in tag_classes:
+            for cls in patched:
                 del cls.__getattribute__
             for name in CLASSES:
                 registry.register(getattr(views, name), getattr(views, name))
@@ -302,6 +320,10 @@ class Bench:
             "native": self._view_classes(),
         }
         plans = {side: replay_plan(counts[side], classes[side]) for side in SIDES}
+        # like work only: an attribute one side reads as data and the other not (the native
+        # `bot` getter, a 3.x property) is left out of both
+        shared = set.intersection(*({(c, a) for c, a, _ in plan} for plan in plans.values()))
+        plans = {side: [p for p in plan if p[:2] in shared] for side, plan in plans.items()}
 
         def timed(side: str) -> float:
             updates = [sides[side].make()[0] for _ in range(self.pool)]
@@ -351,15 +373,21 @@ class Bench:
         return rows
 
     def run(self) -> dict[str, Any]:
+        try:
+            return self._measure()
+        finally:
+            native.GATE["dispatch_reset"]()
+
+    def _measure(self) -> dict[str, Any]:
         handlers = {p: passed(self.topology, p) for p in self.positions}
         tables = {name: self.table(name) for name in TABLES}
         cells, last = tables["as-is"], "position=last,fsm=on"
         fits = {
             f"{side},fsm={f}": fit(
-                {
-                    handlers[p]: cells[f"position={p},fsm={f}"][side]
+                [
+                    (handlers[p], cells[f"position={p},fsm={f}"][side])
                     for p in ("first", "mid", "last")
-                }
+                ]
             )
             for side in SIDES
             for f in ("on", "off")
@@ -368,25 +396,22 @@ class Bench:
         for name in ("no-reads", "own-class+no-reads"):
             variants[name] = self.timed_variant(name, "last", fsm=True)
         reads = {p: self.reads(p) for p in self.positions}
-        try:
-            return {
-                "handlers": handlers,
-                "cells": cells,
-                "fit": fits,
-                "tables": {name: tables[name] for name in TABLES[1:]},
-                "median_ratio": {
-                    name: round(statistics.median(c["ratio"] for c in table.values()), 4)
-                    for name, table in tables.items()
-                },
-                "variants": variants,
-                "reads": {
-                    p: {s: dict(sorted(c.items())) for s, c in r.items()} for p, r in reads.items()
-                },
-                "replay": self.replay(reads["last"]),
-                "ops": self.ops(),
-            }
-        finally:
-            native.GATE["dispatch_reset"]()
+        return {
+            "handlers": handlers,
+            "cells": cells,
+            "fit": fits,
+            "tables": {name: tables[name] for name in TABLES[1:]},
+            "median_ratio": {
+                name: round(statistics.median(c["ratio"] for c in table.values()), 4)
+                for name, table in tables.items()
+            },
+            "variants": variants,
+            "reads": {
+                p: {s: dict(sorted(c.items())) for s, c in r.items()} for p, r in reads.items()
+            },
+            "replay": self.replay(reads["last"]),
+            "ops": self.ops(),
+        }
 
 
 def main() -> None:

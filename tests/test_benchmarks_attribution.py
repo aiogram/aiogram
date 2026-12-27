@@ -1,19 +1,41 @@
 from collections import Counter
+from pathlib import Path
 
-from benchmarks.b_gate import attribution
+import pytest
+
+if not (Path(__file__).parent.parent / "benchmarks" / "b_gate" / "gate.toml").exists():
+    pytest.skip("benchmarks/ is not part of this tree (sdist)", allow_module_level=True)
+
+from benchmarks.b_gate import attribution  # noqa: E402
 
 
 def test_handlers_passed_per_position_and_the_fit():
+    def handlers(*ids):
+        return [{"id": i, "event": "message"} for i in ids]
+
+    # listed out of walk order: dp, then b (child of a) before a; the dispatcher walks dp, a, b
     topology = {
-        "router": [{"handler": [{"id": "a"}, {"id": "b"}]}, {"handler": [{"id": "c"}]}],
+        "router": [
+            {"name": "dp", "handler": handlers("d")},
+            {"name": "b", "parent": "a", "handler": handlers("b1")},
+            {"name": "a", "parent": "dp", "handler": handlers("a1", "a2")},
+        ],
         "event": [
-            {"name": "first", "expect": "a"},
-            {"name": "last", "expect": "c"},
+            {"name": "first", "expect": "d"},
+            {"name": "mid", "expect": "a2"},
+            {"name": "last", "expect": "b1"},
             {"name": "unhandled", "expect": "unhandled"},
         ],
     }
-    assert [attribution.passed(topology, p) for p in ("first", "last", "unhandled")] == [1, 3, 3]
-    assert attribution.fit({1: 3.0, 2: 5.0, 3: 7.0}) == {"intercept_us": 1.0, "slope_ns": 2000.0}
+    positions = ("first", "mid", "last", "unhandled")
+    assert [attribution.passed(topology, p) for p in positions] == [1, 3, 4, 4]
+    topology["router"][0]["handler"].append({"id": "q", "event": "callback_query"})
+    with pytest.raises(ValueError, match="message-handler"):
+        attribution.passed(topology, "first")
+    assert attribution.fit([(1, 3.0), (2, 5.0), (3, 7.0)]) == {
+        "intercept_us": 1.0,
+        "slope_ns": 2000.0,
+    }
 
 
 class Holder:
@@ -47,6 +69,7 @@ def test_replay_reads_only_data_attributes_holders_first():
             "Message.kind": 2,  # a property
             "Message.method": 1,  # a method
             "Message.__class__": 26,  # the ABC shim's reads
+            "Update._bot": 1,  # a private attribute (3.x `bot` reads it)
             "Message.chat": 1,
             "Chat.id": 2,
             "Update.message": 2,
