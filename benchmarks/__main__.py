@@ -66,6 +66,15 @@ def duration(value: str) -> float:
     return seconds
 
 
+def jobs(value: str) -> int:
+    """``--rss-jobs``: 0 (all at once) or a positive count."""
+    count = int(value) if value.isdigit() else -1
+    if count < 0:
+        msg = f"expected 0 or a positive count, got {value!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return count
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m benchmarks", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -85,7 +94,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     common.add_argument(
         "--rss-jobs",
-        type=int,
+        type=jobs,
         default=0,
         help="parallel RSS cases: sample pairs at once (default 0: all; RAM-bound hosts)",
     )

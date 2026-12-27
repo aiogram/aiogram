@@ -3,6 +3,7 @@
 import copy
 import json
 import re
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 
@@ -370,6 +371,15 @@ def test_remount_needs_a_checked_document():
     assert item.status == "pass" and item.source == docs["compare"][1]["_file"]
 
 
+def test_remount_row_without_gate_fields_is_invalid_not_a_crash():
+    docs = complete_docs()
+    head = _set(docs["compare"][0], "remount.flat[input=update.text.small]", "head")
+    head.pop("gate")
+    items, _ = items_of(docs)
+    item = items[("remount.flat", "native-flat")]
+    assert "a native row is absent or its gate fields differ" in item.attempts[0][1]
+
+
 def test_frozen_files_merge_and_reject_duplicates():
     key = ("macos-arm64", "cp313")
     main = frozen(key, only={"parse.update.realistic"})
@@ -476,6 +486,14 @@ def test_cli_judge_writes_the_block(tmp_path, capsys):
     informational["env"]["head"]["python"]["version"] = "3.11.14"
     informational["_file"] = "b-gate-info-cp311.json"
     docs["compare"].append(informational)
+    # the CLI resolves each measured commit with git: point the documents at a commit it knows
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    for doc in docs["compare"]:
+        doc["env"]["head"]["git"]["commit"] = head
+    for doc in docs["semantic"]:
+        doc["env"]["git"]["commit"] = head
     paths = []
     for kind_docs in docs.values():
         for doc in kind_docs:
@@ -502,6 +520,10 @@ def test_cli_judge_writes_the_block(tmp_path, capsys):
     fresh.parent.mkdir()
     judge.write_result(fresh, f"{judge.BEGIN}\nblock\n{judge.END}\n")
     assert fresh.read_text() == f"{judge.BEGIN}\nblock\n{judge.END}\n"
+    # text right after the end marker is kept whole
+    fresh.write_text(f"{judge.BEGIN}\nold\n{judge.END}## Notes\n")
+    judge.write_result(fresh, f"{judge.BEGIN}\nnew\n{judge.END}\n")
+    assert fresh.read_text() == f"{judge.BEGIN}\nnew\n{judge.END}\n## Notes\n"
 
 
 def _set(doc, label, side, **fields):
@@ -607,12 +629,17 @@ def test_cost_helper_edit_toggles_a_real_body_edit(tmp_path):
     deps = tmp_path / "release" / "deps"
     deps.mkdir(parents=True)
     for name, size in [
-        ("aiogram_core-1.a.rcgu.o", 3),
-        ("aiogram_core-1.b.rcgu.o", 7),
+        ("_core-1.a.rcgu.o", 3),
+        ("_core-1.b.rcgu.o", 7),
+        ("aiogram_core-1.c.rcgu.o", 5),  # not the library target's name
         ("pyo3-x.rcgu.o", 9),
     ]:
         (deps / name).write_bytes(b"x" * size)
     assert cost.unit_sizes(tmp_path) == [7, 3]
+    for unit in deps.glob("_core-*"):
+        unit.unlink()
+    with pytest.raises(SystemExit, match="no _core codegen-unit objects"):
+        cost.unit_sizes(tmp_path)  # none found: a failed measurement, never zero bytes
 
 
 def test_attempt_cap_and_problems_found_before_a_row_is_final():
@@ -662,16 +689,21 @@ def test_frozen_rows_pair_by_machine_session():
         on_b["env"][side]["boot"] = "vm-c"  # neither VM's baseline: no pairing
     items, _ = items_of(docs, key)
     why = items[("parse.update.realistic", "speedup")].attempts[0][1]
-    assert "several frozen rows, none of this machine session" in why
-    # one session holding a label twice, or a second file without a session, is an error
+    assert "no frozen row of this machine session" in why
+    docs["frozen"].remove(first_vm)  # one baseline left, of another VM: still not this machine's
+    items, _ = items_of(docs, key)
+    why = items[("parse.update.realistic", "speedup")].attempts[0][1]
+    assert "no frozen row of this machine session" in why
+    # one session holding a label twice, or a file without a session beside others, is an error
     twin = copy.deepcopy(second_vm)
     twin["_file"] = "twin.json"
     with pytest.raises(ValueError, match="in two frozen files"):
         judge.frozen_index([second_vm, twin], SPEC)
     plain = copy.deepcopy(second_vm)
     plain["env"].pop("boot")
-    with pytest.raises(ValueError, match="in two frozen files"):
-        judge.frozen_index([second_vm, plain], SPEC)
+    for order in ([second_vm, plain], [plain, second_vm]):
+        with pytest.raises(ValueError, match="in two frozen files"):
+            judge.frozen_index(order, SPEC)
 
 
 @pytest.mark.parametrize(
@@ -706,6 +738,20 @@ def test_every_gated_document_measures_the_same_code():
     assert judge.verdict(judge.judge(SPEC, docs, trees.__getitem__)) == "GO"
     sources = judge.git_sources(ROOT)
     assert sources("HEAD") and sources("0" * 40) == ""
+
+
+def test_a_commit_git_cannot_resolve_is_not_the_same_code():
+    """A shallow checkout resolves no recorded commit: two unknown trees are not equal."""
+    docs = complete_docs()
+    docs["compare"][1]["env"]["head"]["git"]["commit"] = "e" * 40
+    unknown = judge.judge(SPEC, docs, lambda commit: "")
+    assert {i.status for i in unknown if i.rule == "semantic"} == {"invalid"}
+    assert "source history unavailable for ffffffffff" in unknown[0].attempts[0][1]
+    assert judge.verdict(unknown) == "INCOMPLETE"
+    trees = {"f" * 40: "tree-1", "e" * 40: ""}
+    partial = judge.judge(SPEC, docs, trees.__getitem__)
+    other = [i for i in partial if (i.platform, i.interpreter) == ("macos-arm64", "cp314")]
+    assert "source history unavailable for eeeeeeeeee" in other[0].attempts[0][1]
 
 
 def test_semantic_attempt_that_did_not_run_is_invalid():

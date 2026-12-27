@@ -60,8 +60,9 @@ BEGIN, END = "<!-- judge:begin -->", "<!-- judge:end -->"
 MAX_ATTEMPTS = 3
 PROTOCOL = ("repeats", "warmup", "min_sample_s", "round_trips")  # Settings defaults = gate run
 NATIVE_ONLY = {"native-flat"}
-# what a gated document measures: every one must measure the same trees as the first
+# what a gated document measures: every one must measure the same trees as the first gated compare
 SOURCES = (
+    ".cargo/config.toml",
     "aiogram",
     "crates/aiogram-core",
     "Cargo.toml",
@@ -171,7 +172,10 @@ def frozen_index(
             twin = next(
                 (d for _, d in same if d["env"].get("boot") == doc["env"].get("boot")), None
             )
-            if twin is not None or (same and doc["env"].get("boot") is None):
+            unknown = doc["env"].get("boot") is None or any(
+                d["env"].get("boot") is None for _, d in same
+            )
+            if twin is not None or (same and unknown):
                 msg = f"{row['label']}: in two frozen files ({(twin or same[0][1])['_file']}, "
                 raise ValueError(msg + f"{doc['_file']})")
             same.append((row, doc))
@@ -181,10 +185,15 @@ def frozen_index(
 def pick_frozen(
     candidates: list[tuple[dict[str, Any], dict[str, Any]]], env: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
-    """The frozen row of the run's machine session, else the only one there is."""
+    """The frozen row of the run's machine session, else the only one there is.
+
+    A row of another known session is never used: it is another machine (another runner VM).
+    """
     same = [c for c in candidates if env.get("boot") and c[1]["env"].get("boot") == env["boot"]]
     if same:
         return same[0]
+    if env.get("boot") and any(c[1]["env"].get("boot") for c in candidates):
+        return None
     return candidates[0] if len(candidates) == 1 else None
 
 
@@ -268,9 +277,7 @@ def row_problems(  # noqa: C901, PLR0912, PLR0913
         problems.append("3.x sustained duration")
     frozen = pick_frozen(candidates, doc["env"]["base"])
     if frozen is None:
-        problems.append(
-            "several frozen rows, none of this machine session" if candidates else "no frozen row"
-        )
+        problems.append("no frozen row of this machine session" if candidates else "no frozen row")
     else:
         want, frozen_doc = frozen
         deviation = base["median"] / want["median"] - 1
@@ -359,7 +366,13 @@ def judge(
     reference = sources(commits[0]) if sources and commits else None
 
     def other_code(commit: str) -> list[str]:
-        if sources is None or sources(commit) == reference:
+        if sources is None:
+            return []
+        # "" is a commit git cannot resolve (a shallow checkout): unknown, never equal
+        for known in (commits[0], commit):
+            if not sources(known):
+                return [f"source history unavailable for {known[:10]}"]
+        if sources(commit) == reference:
             return []
         return [f"measures other code than {commits[0][:10]}"]
 
@@ -499,7 +512,10 @@ def _native_flat(
         if not problems and doc["_file"] not in checked:
             problems.append("no valid drift-checked row in its document")
         heads = [_rows(doc, label)[1] for label in labels]
-        if any(h is None or h["gate"]["threshold"] != workload["threshold"] for h in heads):
+        if any(
+            h is None or (h.get("gate") or {}).get("threshold") != workload["threshold"]
+            for h in heads
+        ):
             return [*problems, "a native row is absent or its gate fields differ"]
         for head in heads:
             assert head is not None
@@ -767,7 +783,8 @@ def write_result(path: Path, block: str) -> None:
     if start < 0 or end < start:
         msg = f"{path}: no {BEGIN} ... {END} block"
         raise ValueError(msg)
-    path.write_text(text[:start] + block + text[end + len(END) + 1 :], encoding="utf-8")
+    rest = end + len(END) + (text.startswith("\n", end + len(END)))
+    path.write_text(text[:start] + block + text[rest:], encoding="utf-8")
 
 
 def git_sources(repo: Path) -> Callable[[str], str]:

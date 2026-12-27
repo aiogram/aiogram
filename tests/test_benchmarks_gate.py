@@ -1,6 +1,7 @@
 """The B gate side of the benchmark harness (B-02): gate.toml workloads, the 4.0 adapter, the
 warm-up, the memory estimator and the run record."""
 
+import argparse
 import gc
 import importlib.util
 import io
@@ -676,6 +677,14 @@ def test_gate_ratio():
     assert gate_ratio(base, _gate_row("a", 60.0, ratio="slowdown")) == "slowdown 2.00x"
     assert gate_ratio(base, {"median": 1.0}) == ""
     assert gate_ratio({"median": 0.0}, head) == ""
+
+
+def test_cli_rss_jobs_is_zero_or_a_positive_count():
+    assert cli.jobs("0") == 0
+    assert cli.jobs("2") == 2
+    for bad in ("-1", "two", ""):
+        with pytest.raises(argparse.ArgumentTypeError, match="0 or a positive count"):
+            cli.jobs(bad)
 
 
 def test_cli_report_with_baseline(tmp_path, capsys):

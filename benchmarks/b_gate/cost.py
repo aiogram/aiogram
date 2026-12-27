@@ -91,9 +91,17 @@ def import_cost(so: Path) -> tuple[float, float]:
 
 
 def unit_sizes(target: Path) -> list[int]:
-    """Object size per codegen unit of aiogram-core (``-C save-temps``), largest first."""
-    objects = target.glob("release/deps/aiogram_core-*.rcgu.o")
-    return sorted((p.stat().st_size for p in objects), reverse=True)
+    """Object size per codegen unit of aiogram-core (``-C save-temps``), largest first.
+
+    The library target is ``_core`` (``crates/aiogram-core/Cargo.toml``), so its units are
+    ``_core-<hash>.<unit>.rcgu.o``; none found is a failed measurement, not zero bytes.
+    """
+    objects = target.glob("release/deps/_core-*.rcgu.o")
+    sizes = sorted((p.stat().st_size for p in objects), reverse=True)
+    if not sizes:
+        msg = f"no _core codegen-unit objects under {target}/release/deps (-C save-temps)"
+        raise SystemExit(msg)
+    return sizes
 
 
 def measure(tree: Path, work: Path) -> list[dict[str, Any]]:
@@ -125,8 +133,8 @@ def measure(tree: Path, work: Path) -> list[dict[str, Any]]:
     sizes = unit_sizes(target)
     item("codegen units, release (-C save-temps)", len(sizes), "")
     item("unit object size, total", sum(sizes), "B")
-    item("unit object size, largest", sizes[0] if sizes else 0, "B")
-    item("unit object size, median", statistics.median(sizes) if sizes else 0, "B")
+    item("unit object size, largest", sizes[0], "B")
+    item("unit object size, median", statistics.median(sizes), "B")
     return items
 
 
