@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | `todo` |
+| Status | `done` |
 | Story | B — Model spike |
 | Target branch | `dev-4.x` |
 | Depends on | [B-00](B-00-freeze-gate-spec.md), [B-01](B-01-crate-maturin-skeleton.md), [B-02](B-02-bench-adapter-memory-estimator.md), [B-03](B-03-decode-runtime.md), [B-04](B-04-spike-type-set.md), [B-05](B-05-views-cache-gc-routing-keys.md), [B-06](B-06-value-semantics-native-api.md), [B-07](B-07-bound-views.md), [B-08](B-08-subclassing-register.md), [B-09](B-09-sendmessage-encoder-response.md), [B-10](B-10-ext-helpers-stub-workflow.md), [B-11](B-11-cache-gc-teardown-ft-tests.md), [B-12](B-12-dispatch-harness.md), [A-06](../A-contracts/A-06-record-3x-baselines.md), [A-08](../A-contracts/A-08-model-oracle.md), [B-14](B-14-unions-envelope-batch-decode.md) |
