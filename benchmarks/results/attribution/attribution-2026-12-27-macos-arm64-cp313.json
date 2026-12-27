@@ -1,0 +1,576 @@
+{
+ "schema": 1,
+ "kind": "attribution",
+ "created": "2026-12-27T16:19:11+00:00",
+ "argv": [
+  "/Users/illemius/orca/workspaces/aiogram4/B-13-gate-run-go-no/benchmarks/b_gate/attribution.py",
+  "--out",
+  "benchmarks/results/attribution/attribution-2026-12-27-macos-arm64-cp313.json"
+ ],
+ "env": {
+  "python": {
+   "version": "3.13.7",
+   "implementation": "CPython",
+   "build": [
+    "main",
+    "Sep 18 2025 22:52:34"
+   ],
+   "compiler": "Clang 20.1.4 ",
+   "executable": "/Users/illemius/orca/workspaces/aiogram4/B-13-gate-run-go-no/.benchmarks/b13/venv-cp313/bin/python",
+   "free_threaded": false,
+   "gil_enabled": true
+  },
+  "os": {
+   "system": "Darwin",
+   "release": "27.0.0",
+   "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+   "machine": "arm64"
+  },
+  "cpu": {
+   "model": "Apple M2 Pro",
+   "logical_cores": 10,
+   "physical_cores": 10,
+   "governor": null
+  },
+  "boot": "7470d7cebe40caed",
+  "loop": {
+   "name": "uvloop",
+   "uvloop": "0.23.0"
+  },
+  "packages": {
+   "aiogram": "3.34.0",
+   "pydantic": "2.14.2",
+   "aiohttp": "3.14.5"
+  },
+  "corpus": {
+   "manifest_sha256": "5d419751548ee5d96b73971e896f143386a4187c11da4bdfb1b6d8d8c3ab877a"
+  },
+  "extra": {
+   "core": {
+    "version": "3.34.0",
+    "pyo3_version": "0.30.1",
+    "profile": "release",
+    "lto": "thin",
+    "target": "aarch64-apple-darwin"
+   },
+   "alloc_stats": true,
+   "flags_at_run": {}
+  },
+  "git": {
+   "commit": "bc8ac73f66289353b405e3be1e6594e1db0f9004",
+   "dirty": false
+  },
+  "uv_lock_sha256": "04dae75e6b0a6c364c8837e727fc16dbba4b3db84d77e5808a25f9a1cf203104",
+  "cargo_lock_sha256": "f1202677ea7db991f66d921e7621c99e42bd4e54c8b11ae0b04d6b725215ab69",
+  "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+  "maturin_at_run": "maturin 1.17.1"
+ },
+ "workload": "dispatch.routing.52-handlers",
+ "pool": 200,
+ "rounds": 21,
+ "handlers": {
+  "first": 1,
+  "mid": 28,
+  "last": 52,
+  "unhandled": 52
+ },
+ "cells": {
+  "position=first,fsm=on": {
+   "3.x": 26.071,
+   "native": 26.217,
+   "ratio": 1.0074,
+   "gap_us": 0.146
+  },
+  "position=mid,fsm=on": {
+   "3.x": 105.174,
+   "native": 109.068,
+   "ratio": 1.0385,
+   "gap_us": 3.894
+  },
+  "position=last,fsm=on": {
+   "3.x": 171.28,
+   "native": 180.133,
+   "ratio": 1.0501,
+   "gap_us": 8.853
+  },
+  "position=unhandled,fsm=on": {
+   "3.x": 164.951,
+   "native": 173.111,
+   "ratio": 1.0496,
+   "gap_us": 8.16
+  },
+  "position=first,fsm=off": {
+   "3.x": 20.516,
+   "native": 20.43,
+   "ratio": 0.9889,
+   "gap_us": -0.086
+  },
+  "position=mid,fsm=off": {
+   "3.x": 91.715,
+   "native": 96.051,
+   "ratio": 1.0494,
+   "gap_us": 4.336
+  },
+  "position=last,fsm=off": {
+   "3.x": 149.271,
+   "native": 158.44,
+   "ratio": 1.0609,
+   "gap_us": 9.169
+  },
+  "position=unhandled,fsm=off": {
+   "3.x": 144.8,
+   "native": 155.6,
+   "ratio": 1.0725,
+   "gap_us": 10.8
+  }
+ },
+ "fit": {
+  "3.x,fsm=on": {
+   "intercept_us": 23.92,
+   "slope_ns": 2848.95
+  },
+  "3.x,fsm=off": {
+   "intercept_us": 18.94,
+   "slope_ns": 2526.94
+  },
+  "native,fsm=on": {
+   "intercept_us": 23.626,
+   "slope_ns": 3019.01
+  },
+  "native,fsm=off": {
+   "intercept_us": 18.523,
+   "slope_ns": 2708.04
+  }
+ },
+ "tables": {
+  "memo-shim": {
+   "position=first,fsm=on": {
+    "3.x": 26.367,
+    "native": 26.083,
+    "ratio": 0.9857,
+    "gap_us": -0.284
+   },
+   "position=mid,fsm=on": {
+    "3.x": 105.383,
+    "native": 105.696,
+    "ratio": 1.002,
+    "gap_us": 0.313
+   },
+   "position=last,fsm=on": {
+    "3.x": 171.103,
+    "native": 173.053,
+    "ratio": 1.0105,
+    "gap_us": 1.95
+   },
+   "position=unhandled,fsm=on": {
+    "3.x": 166.159,
+    "native": 167.681,
+    "ratio": 1.0106,
+    "gap_us": 1.522
+   },
+   "position=first,fsm=off": {
+    "3.x": 20.547,
+    "native": 20.191,
+    "ratio": 0.9836,
+    "gap_us": -0.356
+   },
+   "position=mid,fsm=off": {
+    "3.x": 91.408,
+    "native": 92.301,
+    "ratio": 1.0092,
+    "gap_us": 0.893
+   },
+   "position=last,fsm=off": {
+    "3.x": 150.817,
+    "native": 154.651,
+    "ratio": 1.0229,
+    "gap_us": 3.834
+   },
+   "position=unhandled,fsm=off": {
+    "3.x": 144.821,
+    "native": 148.202,
+    "ratio": 1.0246,
+    "gap_us": 3.381
+   }
+  },
+  "own-class": {
+   "position=first,fsm=on": {
+    "3.x": 26.455,
+    "native": 25.771,
+    "ratio": 0.9747,
+    "gap_us": -0.684
+   },
+   "position=mid,fsm=on": {
+    "3.x": 108.376,
+    "native": 107.327,
+    "ratio": 0.9873,
+    "gap_us": -1.049
+   },
+   "position=last,fsm=on": {
+    "3.x": 172.404,
+    "native": 170.746,
+    "ratio": 0.9896,
+    "gap_us": -1.658
+   },
+   "position=unhandled,fsm=on": {
+    "3.x": 169.684,
+    "native": 167.093,
+    "ratio": 0.985,
+    "gap_us": -2.591
+   },
+   "position=first,fsm=off": {
+    "3.x": 20.899,
+    "native": 20.248,
+    "ratio": 0.9687,
+    "gap_us": -0.651
+   },
+   "position=mid,fsm=off": {
+    "3.x": 91.645,
+    "native": 90.832,
+    "ratio": 0.9919,
+    "gap_us": -0.813
+   },
+   "position=last,fsm=off": {
+    "3.x": 152.877,
+    "native": 152.509,
+    "ratio": 1.0006,
+    "gap_us": -0.368
+   },
+   "position=unhandled,fsm=off": {
+    "3.x": 148.701,
+    "native": 148.441,
+    "ratio": 0.9967,
+    "gap_us": -0.26
+   }
+  }
+ },
+ "median_ratio": {
+  "as-is": 1.0495,
+  "memo-shim": 1.0099,
+  "own-class": 0.9885
+ },
+ "variants": {
+  "as-is": {
+   "3.x": 171.28,
+   "native": 180.133,
+   "ratio": 1.0501,
+   "gap_us": 8.853
+  },
+  "memo-shim": {
+   "3.x": 171.103,
+   "native": 173.053,
+   "ratio": 1.0105,
+   "gap_us": 1.95
+  },
+  "own-class": {
+   "3.x": 172.404,
+   "native": 170.746,
+   "ratio": 0.9896,
+   "gap_us": -1.658
+  },
+  "no-reads": {
+   "3.x": 173.334,
+   "native": 181.257,
+   "ratio": 1.0443,
+   "gap_us": 7.923
+  },
+  "own-class+no-reads": {
+   "3.x": 174.922,
+   "native": 172.907,
+   "ratio": 0.99,
+   "gap_us": -2.015
+  }
+ },
+ "reads": {
+  "first": {
+   "3.x": {
+    "Chat.id": 2,
+    "Message.chat": 2,
+    "Message.entities": 1,
+    "Message.from_user": 2,
+    "Message.is_topic_message": 1,
+    "Message.sender_chat": 1,
+    "Message.text": 2,
+    "Update.__pydantic_private__": 1,
+    "Update._bot": 1,
+    "Update.bot": 1,
+    "Update.event": 1,
+    "Update.event_type": 2,
+    "Update.message": 8,
+    "Update.update_id": 1,
+    "User.id": 2
+   },
+   "native": {
+    "Chat.id": 2,
+    "Message.__class__": 1,
+    "Message.chat": 2,
+    "Message.entities": 1,
+    "Message.from_user": 2,
+    "Message.is_topic_message": 1,
+    "Message.sender_chat": 1,
+    "Message.text": 2,
+    "Update.__class__": 1,
+    "Update.bot": 1,
+    "Update.event": 1,
+    "Update.event_type": 2,
+    "Update.message": 8,
+    "Update.update_id": 1,
+    "User.id": 2,
+    "__instancecheck__": 2
+   }
+  },
+  "mid": {
+   "3.x": {
+    "Chat.id": 2,
+    "Message.chat": 2,
+    "Message.entities": 1,
+    "Message.from_user": 2,
+    "Message.is_topic_message": 1,
+    "Message.sender_chat": 1,
+    "Message.text": 29,
+    "Update.__pydantic_private__": 1,
+    "Update._bot": 1,
+    "Update.bot": 1,
+    "Update.event": 1,
+    "Update.event_type": 2,
+    "Update.message": 8,
+    "Update.update_id": 1,
+    "User.id": 2
+   },
+   "native": {
+    "Chat.id": 2,
+    "Message.__class__": 14,
+    "Message.chat": 2,
+    "Message.entities": 1,
+    "Message.from_user": 2,
+    "Message.is_topic_message": 1,
+    "Message.sender_chat": 1,
+    "Message.text": 29,
+    "Update.__class__": 1,
+    "Update.bot": 1,
+    "Update.event": 1,
+    "Update.event_type": 2,
+    "Update.message": 8,
+    "Update.update_id": 1,
+    "User.id": 2,
+    "__instancecheck__": 15
+   }
+  },
+  "last": {
+   "3.x": {
+    "Chat.id": 2,
+    "Message.chat": 2,
+    "Message.entities": 1,
+    "Message.from_user": 2,
+    "Message.is_topic_message": 1,
+    "Message.sender_chat": 1,
+    "Message.text": 53,
+    "Update.__pydantic_private__": 1,
+    "Update._bot": 1,
+    "Update.bot": 1,
+    "Update.event": 1,
+    "Update.event_type": 2,
+    "Update.message": 8,
+    "Update.update_id": 1,
+    "User.id": 2
+   },
+   "native": {
+    "Chat.id": 2,
+    "Message.__class__": 26,
+    "Message.chat": 2,
+    "Message.entities": 1,
+    "Message.from_user": 2,
+    "Message.is_topic_message": 1,
+    "Message.sender_chat": 1,
+    "Message.text": 53,
+    "Update.__class__": 1,
+    "Update.bot": 1,
+    "Update.event": 1,
+    "Update.event_type": 2,
+    "Update.message": 8,
+    "Update.update_id": 1,
+    "User.id": 2,
+    "__instancecheck__": 27
+   }
+  },
+  "unhandled": {
+   "3.x": {
+    "Chat.id": 1,
+    "Message.chat": 1,
+    "Message.from_user": 1,
+    "Message.is_topic_message": 1,
+    "Message.sender_chat": 1,
+    "Message.text": 52,
+    "Update.__pydantic_private__": 1,
+    "Update._bot": 1,
+    "Update.bot": 1,
+    "Update.event": 1,
+    "Update.event_type": 2,
+    "Update.message": 8,
+    "Update.update_id": 1,
+    "User.id": 1
+   },
+   "native": {
+    "Chat.id": 1,
+    "Message.__class__": 26,
+    "Message.chat": 1,
+    "Message.from_user": 1,
+    "Message.is_topic_message": 1,
+    "Message.sender_chat": 1,
+    "Message.text": 52,
+    "Update.__class__": 1,
+    "Update.bot": 1,
+    "Update.event": 1,
+    "Update.event_type": 2,
+    "Update.message": 8,
+    "Update.update_id": 1,
+    "User.id": 1,
+    "__instancecheck__": 27
+   }
+  }
+ },
+ "replay": {
+  "3.x": 4.122,
+  "native": 2.95,
+  "ratio": 0.7159,
+  "gap_us": -1.172,
+  "plan": {
+   "3.x": [
+    [
+     "Update",
+     "_bot",
+     1
+    ],
+    [
+     "Update",
+     "message",
+     8
+    ],
+    [
+     "Update",
+     "update_id",
+     1
+    ],
+    [
+     "Message",
+     "chat",
+     2
+    ],
+    [
+     "Message",
+     "entities",
+     1
+    ],
+    [
+     "Message",
+     "from_user",
+     2
+    ],
+    [
+     "Message",
+     "is_topic_message",
+     1
+    ],
+    [
+     "Message",
+     "sender_chat",
+     1
+    ],
+    [
+     "Message",
+     "text",
+     53
+    ],
+    [
+     "Chat",
+     "id",
+     2
+    ],
+    [
+     "User",
+     "id",
+     2
+    ]
+   ],
+   "native": [
+    [
+     "Update",
+     "bot",
+     1
+    ],
+    [
+     "Update",
+     "message",
+     8
+    ],
+    [
+     "Update",
+     "update_id",
+     1
+    ],
+    [
+     "Message",
+     "chat",
+     2
+    ],
+    [
+     "Message",
+     "entities",
+     1
+    ],
+    [
+     "Message",
+     "from_user",
+     2
+    ],
+    [
+     "Message",
+     "is_topic_message",
+     1
+    ],
+    [
+     "Message",
+     "sender_chat",
+     1
+    ],
+    [
+     "Message",
+     "text",
+     53
+    ],
+    [
+     "Chat",
+     "id",
+     2
+    ],
+    [
+     "User",
+     "id",
+     2
+    ]
+   ]
+  }
+ },
+ "ops": [
+  {
+   "op": "isinstance(msg, tag Message) [Command filter]",
+   "3.x_ns": 21.7,
+   "native_ns": 313.8
+  },
+  {
+   "op": "isinstance(msg, its own class) [what 4.x runs]",
+   "3.x_ns": 24.1,
+   "native_ns": 24.2
+  },
+  {
+   "op": "msg.text (warm)",
+   "3.x_ns": 17.5,
+   "native_ns": 29.4
+  },
+  {
+   "op": "(F.text == 't51').resolve(msg)",
+   "3.x_ns": 507.7,
+   "native_ns": 503.5
+  }
+ ]
+}
