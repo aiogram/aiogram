@@ -1371,6 +1371,228 @@ class TestUnions:
             json_codec(Annotated[Cat | Renamed, Discriminator("kind")]).load({"kind": "cat"})
 
 
+class Place(ModelBase):
+    lat: float
+    lon: float
+
+
+class Venue(ModelBase):
+    lat: float
+    lon: float
+    title: str
+
+
+class Shop(ModelBase):
+    lat: float
+    lon: float
+    title: str
+    hours: str
+
+
+class PlaceStop(ModelBase):
+    at: Place
+
+
+class VenueStop(ModelBase):
+    at: Venue
+
+
+class EitherStop(ModelBase):
+    at: Place | Venue
+
+
+@dataclasses.dataclass
+class PlaceDC:
+    lat: float
+    lon: float
+
+
+@dataclasses.dataclass
+class VenueDC:
+    lat: float
+    lon: float
+    title: str
+
+
+class PlaceTuple(NamedTuple):
+    lat: float
+    lon: float
+
+
+class VenueTuple(NamedTuple):
+    lat: float
+    lon: float
+    title: str
+
+
+class PlaceDict(TypedDict):
+    lat: float
+
+
+class VenueDict(TypedDict):
+    lat: float
+    title: str
+
+
+PLACE = {"lat": 1.0, "lon": 2.0}
+VENUE = {**PLACE, "title": "t"}
+SHOP = {**VENUE, "hours": "9-18"}
+
+
+class TestUnionsOfModels:
+    """A model that would ignore keys is not an exact match; the others come first."""
+
+    @staticmethod
+    def load(tp: Any, value: Any) -> Any:
+        """The value both loaders give."""
+        codec = json_codec(tp)
+        loaded = codec.load(value)
+        from_bytes = codec.load_json(jdump(value))
+        assert from_bytes == loaded
+        assert type(from_bytes) is type(loaded)
+        return loaded
+
+    @pytest.mark.parametrize(
+        ("tp", "value"),
+        [
+            (Place | Venue, Venue(**VENUE)),
+            (Place | Venue, Place(**PLACE)),
+            (Venue | Place, Venue(**VENUE)),
+            (Venue | Place, Place(**PLACE)),
+            (Place | Venue | Shop, Venue(**VENUE)),
+            (Place | Venue | Shop, Shop(**SHOP)),
+            (int | Place | Venue, Venue(**VENUE)),
+            (Place | Venue | None, Venue(**VENUE)),
+            (Place | Venue | None, None),
+            (list[Place | Venue], [Place(**PLACE), Venue(**VENUE)]),
+            (tuple[Place | Venue, int], (Venue(**VENUE), 1)),
+            (dict[str, Place | Venue], {"a": Venue(**VENUE), "b": Place(**PLACE)}),
+            (list[Place] | list[Venue], [Venue(**VENUE)]),
+            (list[Place] | list[Venue], [Place(**PLACE)]),
+            (dict[str, Place] | dict[str, Venue], {"a": Venue(**VENUE)}),
+            (PlaceStop | VenueStop, VenueStop(at=Venue(**VENUE))),
+            (PlaceStop | EitherStop, EitherStop(at=Venue(**VENUE))),
+            (Place | list[Place | Venue], [Venue(**VENUE)]),
+            (PlaceDC | VenueDC, VenueDC(**VENUE)),
+            (PlaceTuple | VenueTuple, VenueTuple(**VENUE)),
+        ],
+    )
+    def test_round_trip(self, tp, value):
+        codec = json_codec(tp)
+        loaded = codec.load(codec.dump(value))
+        assert loaded == value
+        assert type(loaded) is type(value)
+        assert codec.load_json(codec.dump_json(value)) == value
+
+    def test_nested_union(self):
+        inner = Annotated[Venue | Shop, "inner"]  # kept as one member
+        assert self.load(Place | inner, SHOP) == Shop(**SHOP)
+        assert self.load(Place | inner, VENUE) == Venue(**VENUE)
+
+    def test_typed_dict(self):
+        value = {"lat": 1.0, "title": "t"}
+        assert self.load(PlaceDict | VenueDict, value) == value
+
+    def test_mapping_input(self):
+        codec = json_codec(Place | Venue)
+        assert codec.load(MappingProxyType(VENUE)) == Venue(**VENUE)
+        # a key that is not a str is an undeclared one
+        assert codec.load({**PLACE, 1: 2}) == Place(**PLACE)
+
+    def test_load_keys_are_declared(self):
+        class Renamed(ModelBase):
+            lat: float
+            name: Annotated[str, Key("title", load=("old_title",))]
+
+        value = {"lat": 1.0, "old_title": "t"}
+        assert self.load(PlaceDict | Renamed, value) == Renamed(lat=1.0, name="t")
+
+    @pytest.mark.parametrize(
+        ("tp", "value", "expected"),
+        [
+            # no member declares every key: the first one that loads, the unknown key ignored
+            (Place | Venue, {**PLACE, "old": 1}, Place(**PLACE)),
+            (Place | Venue, {**VENUE, "old": 1}, Place(**PLACE)),
+            (Venue | Place, {**VENUE, "old": 1}, Venue(**VENUE)),
+            (Venue | Place, {**PLACE, "old": 1}, Place(**PLACE)),
+            (Place | Venue, {**VENUE, "title": 5}, Place(**PLACE)),
+            (list[Place] | list[Venue], [{**VENUE, "old": 1}], [Place(**PLACE)]),
+            (PlaceStop | VenueStop, {"at": {**VENUE, "old": 1}}, PlaceStop(at=Place(**PLACE))),
+            (EitherStop | int, {"at": VENUE, "old": 1}, EitherStop(at=Venue(**VENUE))),
+            (EitherStop | VenueStop, {"at": VENUE, "old": 1}, EitherStop(at=Venue(**VENUE))),
+        ],
+    )
+    def test_undeclared_keys_fall_back(self, tp, value, expected):
+        assert self.load(tp, value) == expected
+
+    def test_other_members_unchanged(self):
+        assert self.load(dict[str, float] | Place, PLACE) == PLACE
+        assert self.load(Place | dict[str, float], PLACE) == Place(**PLACE)
+        # nothing to choose from: one member takes an object
+        assert self.load(Place | int, {**PLACE, "old": 1}) == Place(**PLACE)
+
+    def test_a_superset_with_defaults_is_ambiguous(self):
+        class Named(Place):
+            title: str = "?"
+
+        # `Named` declares every key of a stored `Place`: the first member wins
+        assert self.load(Named | Place, PLACE) == Named(**PLACE)
+        assert self.load(Place | Named, PLACE) == Place(**PLACE)
+        assert self.load(Place | Named, VENUE) == Named(**VENUE)
+
+    def test_repeated_key(self):
+        codec = json_codec(Place | Venue)
+        data = b'{"lat":"x","lat":1.0,"lon":2.0,"title":"t"}'
+        assert codec.load_json(data) == Venue(**VENUE)
+
+    def test_miss_notes_come_from_the_plain_trials(self):
+        codec = json_codec(Place | Venue)
+        value = {"lat": "x", "old": 1}
+        for call, data in ((codec.load, value), (codec.load_json, jdump(value))):
+            with pytest.raises(ConversionError) as exc_info:
+                call(data)
+            assert [tuple(e) for e in exc_info.value.errors] == [
+                ((), "expected Place | Venue", value)
+            ]
+            assert exc_info.value.__notes__ == [
+                "as Place: lat: expected float, got 'x'",
+                "as Venue: lat: expected float, got 'x'",
+            ]
+
+    def test_a_refused_member_loads_no_values(self):
+        loaded = []
+
+        class Recording(Converter):
+            def to_json(self, value: Any) -> Any:
+                return value
+
+            def from_json(self, value: Any) -> Any:
+                loaded.append(value)
+                return value
+
+        class Short(ModelBase):
+            a: Annotated[int, Recording()]
+
+        class Long(ModelBase):
+            a: Annotated[int, Recording()]
+            b: int
+
+        codec = json_codec(Short | Long)
+        for call, data in ((codec.load, {"a": 1, "b": 2}), (codec.load_json, b'{"a":1,"b":2}')):
+            assert call(data) == Long(a=1, b=2)
+            assert loaded == [1]
+            loaded.clear()
+
+    def test_fatal_error_propagates(self):
+        class Broken(ModelBase):
+            t: Annotated[Temp, Celsius()]
+
+        codec = json_codec(Broken | Place)
+        for call, data in ((codec.load, {"t": "type"}), (codec.load_json, b'{"t":"type"}')):
+            with pytest.raises(TypeError, match="fatal"):
+                call(data)
+
+
 class TestUserConverters:
     def test_value_error_gets_the_path(self):
         class Weather(ModelBase):

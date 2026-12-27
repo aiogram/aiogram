@@ -9,6 +9,7 @@ use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple, PyT
 
 use super::errors::{self, Ctx, Line, MAX_ERRORS, VResult, ValError};
 use super::ir::{Kind, json_type, std_type};
+use super::model::Fields;
 
 /// The errors of one container in collecting mode.
 pub(crate) struct Errors(Option<ValError>);
@@ -99,6 +100,24 @@ impl<'py> Getter<'py> {
             }
         }
     }
+
+    /// Whether every key is one of `fields`' stored or `load` keys.
+    pub(crate) fn declared(&self, fields: &Fields) -> PyResult<bool> {
+        let keys = match self {
+            Self::Dict(dict) => dict.keys().into_any(),
+            Self::Mapping(mapping, _) => mapping.clone(),
+        };
+        for key in keys.try_iter()? {
+            let known = match key?.cast::<PyString>() {
+                Ok(key) => fields.index.contains_key(&*key.to_string_lossy()),
+                Err(_) => false,
+            };
+            if !known {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
 }
 
 /// The [`json_type`] bit of a JSON-shaped value (0 for anything else).
@@ -126,6 +145,48 @@ pub(crate) fn json_type_of(value: &Bound<'_, PyAny>) -> PyResult<u8> {
 /// `(type(value), value)`: the key of the enum, literal and tag tables.
 pub(crate) fn type_and_value<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     PyTuple::new(value.py(), [value.get_type().into_any(), value.clone()])
+}
+
+/// The first pass of a union load, before [`smart`]: a JSON type match that ignores keys of the
+/// input is not an exact one. Of the members that take the JSON type of an object or array, the
+/// first in declaration order whose models declare every key wins; `trial` gives `None` for a miss.
+///
+/// `Ok(None)`: no such member, or nothing to choose from (a scalar, or a single member of that
+/// type), so [`smart`] decides. Inside another union's exact trial it is a miss instead: that
+/// union has other members to try before one that ignores keys.
+pub(crate) fn exact<'py, E: From<PyErr> + From<ValError>>(
+    py: Python<'py>,
+    members: &[Py<Kind>],
+    json_type: u8,
+    ctx: Ctx,
+    mut trial: impl FnMut(&Kind, Ctx) -> Result<Option<Bound<'py, PyAny>>, E>,
+) -> Result<Option<Bound<'py, PyAny>>, E> {
+    if json_type & json_type::NESTED == 0 {
+        return Ok(None);
+    }
+    let takes =
+        |member: &Kind| -> PyResult<bool> { Ok(member.resolved(py)?.json_types & json_type != 0) };
+    if !ctx.exact {
+        let mut candidates = 0;
+        for member in members {
+            candidates += usize::from(takes(member.get())?);
+        }
+        if candidates < 2 {
+            return Ok(None);
+        }
+    }
+    for member in members {
+        let member = member.get();
+        if takes(member)?
+            && let Some(result) = trial(member, ctx.exact())?
+        {
+            return Ok(Some(result));
+        }
+    }
+    if ctx.exact {
+        return Err(errors::inexact().into());
+    }
+    Ok(None)
 }
 
 /// A smart union: the members `first` picks, then the rest, each in declaration order and in fast

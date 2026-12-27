@@ -141,6 +141,8 @@ pub(crate) mod json_type {
     pub(crate) const ARRAY: u8 = 1 << 5;
     pub(crate) const OBJECT: u8 = 1 << 6;
     pub(crate) const NUMBER: u8 = INT | FLOAT;
+    /// The values that may hold a model, so also keys that it does not declare
+    pub(crate) const NESTED: u8 = ARRAY | OBJECT;
 }
 
 /// `isoformat(timespec=...)`.
