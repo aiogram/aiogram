@@ -1,0 +1,3 @@
+Typed FSM data: a field with a union of models (:code:`place: Place | Venue`) no longer loads as
+the first model that accepts the stored object when that drops keys another member declares.
+Data with keys that no member declares loads as before.
