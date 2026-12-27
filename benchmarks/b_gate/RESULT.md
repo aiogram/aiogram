@@ -37,7 +37,7 @@ A per-call microbenchmark on macOS cp313 (not part of the gate) points at the na
 (through the benchmark's ABC shim, `benchmarks/b_gate/dispatch/scratch.py`) against 20 ns for a pydantic object,
 while a check against the object's own class costs the same on both sides (23.5 ns). With 25 `Command` filters
 before `last`, that is about two thirds of the measured gap. A plain `str` getter read costs +9 ns, and
-`F.text == …` costs the same on both sides.
+`F.text == …` costs the same on both sides. *Where the dispatch gap comes from* below measures the gap directly.
 
 ### Invalid rows
 
@@ -58,6 +58,50 @@ judge rejects all of its rows as "measures other code".
 The first-access rows take 0.4–1.6 µs per call and use a fresh object each time; on the shared runners their 3.x
 side moved by up to ±40% between a VM's baseline and its compare minutes later, while every other row stayed within
 the limit. On macOS the same rows are valid (0.69 and 1.03 against 2.0).
+
+## Where the dispatch gap comes from
+
+`benchmarks/b_gate/attribution.py` (informational, never judged) runs both sides of `dispatch.routing.52-handlers` in
+one process through the same tag dispatcher, with the native side set up as the gate's (the tag as `aiogram_tag`, the
+ABC shims). It times every cell as the gate's `fresh` kind, with the sides interleaved, and then again with one change
+made in memory on both sides. It also counts the attribute reads and `__instancecheck__` calls of one dispatch and
+replays those reads on fresh updates. macOS ran on the quiet host; Linux x86_64 ran in GitHub run 52173790120 (one VM
+per interpreter: EPYC 9V74 for cp313, Xeon 8370C for cp314). The in-process gap matches the judged one on macOS
+(median 1.049 / 1.051 against 1.050 / 1.056). On Linux it lands within ±0.03 of it (1.052 / 1.064 against
+1.081 / 1.031), the spread between runner VMs seen before.
+
+| platform | interp. | median of cell ratios: as is / memo shim / own class | `last, fsm=on` gap, µs: as is / memo shim / own class / own class, no handler reads | `__instancecheck__` calls at `last` (native) | reads replayed, µs: 3.x / native | document |
+|---|---|---|---|---|---|---|
+| linux-x86_64 | cp313 | 1.0520 / 1.0129 / 0.9934 | +13.6 / +5.5 / -0.9 / -2.8 | 27 | 5.34 / 4.40 | `attribution-2026-12-27-linux-x86_64-cp313-52173790120-1.json` |
+| linux-x86_64 | cp314 | 1.0635 / 1.0147 / 1.0015 | +23.6 / +5.3 / +1.5 / -1.7 | 27 | 6.45 / 5.26 | `attribution-2026-12-27-linux-x86_64-cp314-52173790120-1.json` |
+| macos-arm64 | cp313 | 1.0490 / 1.0095 / 0.9855 | +8.5 / +1.5 / -3.6 / -1.9 | 27 | 3.68 / 2.96 | `attribution-2026-12-27-macos-arm64-cp313.json` |
+| macos-arm64 | cp314 | 1.0510 / 1.0110 / 0.9898 | +9.6 / +3.0 / -1.4 / -3.4 | 27 | 3.72 / 2.96 | `attribution-2026-12-27-macos-arm64-cp314.json` |
+
+Per call (3.x → native) and per handler passed:
+
+| platform | interp. | `isinstance(msg, tag Message)` | `isinstance(msg, own class)` | `msg.text` (warm) | `(F.text == …).resolve(msg)` | per-handler slope, ns, fsm on / off: 3.x | native |
+|---|---|---|---|---|---|---|---|
+| linux-x86_64 | cp313 | 33 → 386 ns | 37 → 38 ns | 29 → 39 ns | 729 → 727 ns | 4443 / 3972 | 4709 / 4285 |
+| linux-x86_64 | cp314 | 36 → 602 ns | 38 → 38 ns | 53 → 45 ns | 902 → 898 ns | 5689 / 5173 | 6137 / 5644 |
+| macos-arm64 | cp313 | 21 → 314 ns | 24 → 24 ns | 17 → 30 ns | 502 → 501 ns | 2843 / 2541 | 3016 / 2743 |
+| macos-arm64 | cp314 | 23 → 361 ns | 25 → 25 ns | 34 → 27 ns | 582 → 580 ns | 3088 / 2854 | 3281 / 3032 |
+
+- **The type check is the gap.** Both sides read the same attributes the same number of times (79 reads at `last`).
+  The native side adds 27 `__instancecheck__` calls through the shim: 26 from the tag's `Command` filter
+  (`filters/command.py:111`) and one from `UserContextMiddleware` (`dispatcher/middlewares/user_context.py:47`, once
+  per update), plus the 26 `__class__` reads they make. Each one costs 310–600 ns, against 21–36 ns for a pydantic
+  object's exact-type check. Checking the native class first ("own class", what a 4.x filter runs) removes the whole
+  `last, fsm=on` gap on macOS and Linux cp313, and all but 1.5 µs on Linux cp314. The median of the cell ratios drops
+  to 0.986–0.993, and to 1.0015 on Linux cp314.
+- **A faster shim is not enough.** Memoising the ABC answer per type still costs a Python call per check: the median
+  stays at 1.010–1.015.
+- **The getters are not the cost.** Replaying every read of a `last` dispatch on fresh updates, first access included,
+  is faster on the native side (2.96 against 3.68 µs on macOS cp313, 4.40 against 5.34 µs on Linux cp313). Dropping
+  the matched handler's own reads (`text`, `from_user.id`, `chat.id`, the first entity) moves the gap by 0.6–3 µs:
+  within the run-to-run spread on macOS, and up to 3 µs on Linux cp314, where it is the first access of the nested
+  objects.
+- **What is left on Linux cp314** after the own-class check (+1.5 µs at `last`): the `UserContextMiddleware` check and
+  the first access of the handler's nested objects.
 
 ## How it was run
 
