@@ -96,6 +96,47 @@ class TestKeyboardBuilder:
                 ]
             )
 
+    def test_add_too_many_buttons(self):
+        builder = InlineKeyboardBuilder()
+        buttons = [
+            InlineKeyboardButton(text=f"{index}", callback_data=f"{index}")
+            for index in range(builder.max_buttons)
+        ]
+        builder.add(*buttons)
+        with pytest.raises(ValueError, match="Too much buttons"):
+            builder.add(InlineKeyboardButton(text="extra", callback_data="extra"))
+        # The failed add must not change the builder
+        assert sum(len(row) for row in builder.export()) == builder.max_buttons
+
+    def test_row_too_many_buttons(self):
+        builder = InlineKeyboardBuilder()
+        buttons = [
+            InlineKeyboardButton(text=f"{index}", callback_data=f"{index}")
+            for index in range(builder.max_buttons + 1)
+        ]
+        with pytest.raises(ValueError, match="Too much buttons"):
+            builder.row(*buttons)
+        assert builder.export() == []
+
+    def test_attach_too_many_buttons(self):
+        builder = InlineKeyboardBuilder()
+        builder.add(
+            *[
+                InlineKeyboardButton(text=f"{index}", callback_data=f"{index}")
+                for index in range(60)
+            ]
+        )
+        other = InlineKeyboardBuilder()
+        other.add(
+            *[
+                InlineKeyboardButton(text=f"{index}", callback_data=f"{index}")
+                for index in range(41)
+            ]
+        )
+        with pytest.raises(ValueError, match="Too much buttons"):
+            builder.attach(other)
+        assert sum(len(row) for row in builder.export()) == 60
+
     def test_validate_size(self):
         builder = ReplyKeyboardBuilder()
         with pytest.raises(ValueError):
