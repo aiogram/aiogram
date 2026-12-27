@@ -629,14 +629,16 @@ def test_cost_helper_edit_toggles_a_real_body_edit(tmp_path):
     deps = tmp_path / "release" / "deps"
     deps.mkdir(parents=True)
     for name, size in [
-        ("_core-1.a.rcgu.o", 3),
-        ("_core-1.b.rcgu.o", 7),
-        ("aiogram_core-1.c.rcgu.o", 5),  # not the library target's name
-        ("pyo3-x.rcgu.o", 9),
+        ("_core._core.h-cgu.00.rcgu.o", 3),
+        ("_core._core.h-cgu.01.rcgu.o", 7),
+        ("_core.pyo3-x.pyo3.y-cgu.0.rcgu.o.rcgu.o", 11),  # a thin-LTO import, not a unit
+        ("_core.daubu45ram.rcgu.o", 2),  # the allocator shim
+        ("aiogram_core-1.c-cgu.0.rcgu.o", 5),  # not the library target's name
+        ("pyo3-x.pyo3.y-cgu.0.rcgu.o", 9),
     ]:
         (deps / name).write_bytes(b"x" * size)
     assert cost.unit_sizes(tmp_path) == [7, 3]
-    for unit in deps.glob("_core-*"):
+    for unit in deps.glob("_core._core.*"):
         unit.unlink()
     with pytest.raises(SystemExit, match="no _core codegen-unit objects"):
         cost.unit_sizes(tmp_path)  # none found: a failed measurement, never zero bytes

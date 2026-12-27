@@ -93,10 +93,12 @@ def import_cost(so: Path) -> tuple[float, float]:
 def unit_sizes(target: Path) -> list[int]:
     """Object size per codegen unit of aiogram-core (``-C save-temps``), largest first.
 
-    The library target is ``_core`` (``crates/aiogram-core/Cargo.toml``), so its units are
-    ``_core-<hash>.<unit>.rcgu.o``; none found is a failed measurement, not zero bytes.
+    The library target is ``_core`` (``crates/aiogram-core/Cargo.toml``), a cdylib with no hash
+    in its file name, so its units are ``_core._core.<hash>-cgu.<n>.rcgu.o``; the other
+    ``_core.*`` objects are thin-LTO imports of dependencies and the allocator shim. None found
+    is a failed measurement, not zero bytes.
     """
-    objects = target.glob("release/deps/_core-*.rcgu.o")
+    objects = target.glob("release/deps/_core._core.*-cgu.*.rcgu.o")
     sizes = sorted((p.stat().st_size for p in objects), reverse=True)
     if not sizes:
         msg = f"no _core codegen-unit objects under {target}/release/deps (-C save-temps)"
