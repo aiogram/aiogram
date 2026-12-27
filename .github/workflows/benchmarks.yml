@@ -10,6 +10,8 @@ name: Benchmarks
 #                  then the compare; the semantic test ids on cp311 and cp314t; the informational
 #                  build / import cost (benchmarks/b_gate/cost.py)
 #   informational  the compare on the informational interpreters (no baseline)
+#   attribution    where the native side of the dispatch workload loses time, on the gated
+#                  interpreters (benchmarks/b_gate/attribution.py)
 # Results are artifacts; they are committed under benchmarks/results/ by hand.
 on:
   workflow_dispatch:
@@ -17,7 +19,7 @@ on:
       gate:
         description: "B gate mode (B-13); none: the weekly run"
         type: choice
-        options: [none, probe, gated, informational]
+        options: [none, probe, gated, informational, attribution]
         default: none
   schedule:
     - cron: "17 4 * * 1"  # weekly, Monday 04:17 UTC
@@ -99,6 +101,8 @@ jobs:
           gate = os.environ["GATE"]
           if gate == "probe":
               legs = [{"kind": "probe", "python": "3.13", "name": f"vm{n}"} for n in (1, 2, 3)]
+          elif gate == "attribution":
+              legs = [{"kind": gate, "python": p, "name": gate} for p in ("3.13", "3.14")]
           else:
               pythons = ("3.13", "3.14") if gate == "gated" else ("3.11", "3.14t", "3.15")
               legs = [
@@ -222,6 +226,12 @@ jobs:
           if [ "$CP" = cp314t ]; then export PYTHON_GIL=0; fi
           uv run --no-sync python -m benchmarks semantic \
             --out "out/b-gate-$DAY-linux-x86_64-$CP-semantic-$RUN.json"
+
+      - name: Dispatch attribution
+        if: matrix.kind == 'attribution'
+        run: |
+          uv run --no-sync python -m benchmarks.b_gate.attribution --loop uvloop \
+            --out "out/attribution-$DAY-linux-x86_64-$CP-$RUN.json" 2>&1 | tee "out/attribution-$CP.log"
 
       - name: Build and import cost (informational)
         if: matrix.kind == 'cost'
