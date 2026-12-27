@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "kind": "attribution",
- "created": "2026-12-27T16:23:08+00:00",
+ "created": "2026-12-27T16:35:46+00:00",
  "argv": [
   "/Users/illemius/orca/workspaces/aiogram4/B-13-gate-run-go-no/benchmarks/b_gate/attribution.py",
   "--out",
@@ -57,8 +57,8 @@
    "flags_at_run": {}
   },
   "git": {
-   "commit": "bc8ac73f66289353b405e3be1e6594e1db0f9004",
-   "dirty": false
+   "commit": "c22878937c646c1b3083db42a75a8f61683d9387",
+   "dirty": true
   },
   "uv_lock_sha256": "04dae75e6b0a6c364c8837e727fc16dbba4b3db84d77e5808a25f9a1cf203104",
   "cargo_lock_sha256": "f1202677ea7db991f66d921e7621c99e42bd4e54c8b11ae0b04d6b725215ab69",
@@ -76,209 +76,209 @@
  },
  "cells": {
   "position=first,fsm=on": {
-   "3.x": 28.843,
-   "native": 28.833,
-   "ratio": 0.9977,
-   "gap_us": -0.01
+   "3.x": 29.052,
+   "native": 28.83,
+   "ratio": 0.9914,
+   "gap_us": -0.222
   },
   "position=mid,fsm=on": {
-   "3.x": 114.392,
-   "native": 118.51,
-   "ratio": 1.0367,
-   "gap_us": 4.118
+   "3.x": 115.536,
+   "native": 120.465,
+   "ratio": 1.0423,
+   "gap_us": 4.929
   },
   "position=last,fsm=on": {
-   "3.x": 184.703,
-   "native": 193.928,
-   "ratio": 1.049,
-   "gap_us": 9.225
+   "3.x": 186.415,
+   "native": 196.041,
+   "ratio": 1.0505,
+   "gap_us": 9.626
   },
   "position=unhandled,fsm=on": {
-   "3.x": 181.626,
-   "native": 191.859,
-   "ratio": 1.0522,
-   "gap_us": 10.233
+   "3.x": 182.144,
+   "native": 191.848,
+   "ratio": 1.0515,
+   "gap_us": 9.704
   },
   "position=first,fsm=off": {
-   "3.x": 22.631,
-   "native": 22.497,
-   "ratio": 0.9941,
-   "gap_us": -0.134
+   "3.x": 22.897,
+   "native": 22.802,
+   "ratio": 0.9979,
+   "gap_us": -0.095
   },
   "position=mid,fsm=off": {
-   "3.x": 100.104,
-   "native": 104.785,
-   "ratio": 1.0468,
-   "gap_us": 4.681
+   "3.x": 100.678,
+   "native": 105.93,
+   "ratio": 1.0523,
+   "gap_us": 5.252
   },
   "position=last,fsm=off": {
-   "3.x": 164.447,
-   "native": 172.584,
-   "ratio": 1.0524,
-   "gap_us": 8.137
+   "3.x": 168.428,
+   "native": 177.367,
+   "ratio": 1.0531,
+   "gap_us": 8.939
   },
   "position=unhandled,fsm=off": {
-   "3.x": 158.212,
-   "native": 167.954,
-   "ratio": 1.0615,
-   "gap_us": 9.742
+   "3.x": 161.452,
+   "native": 171.535,
+   "ratio": 1.062,
+   "gap_us": 10.083
   }
  },
  "fit": {
   "3.x,fsm=on": {
-   "intercept_us": 26.736,
-   "slope_ns": 3058.41
+   "intercept_us": 26.959,
+   "slope_ns": 3087.99
   },
   "3.x,fsm=off": {
-   "intercept_us": 20.599,
-   "slope_ns": 2782.54
+   "intercept_us": 20.273,
+   "slope_ns": 2854.11
   },
   "native,fsm=on": {
-   "intercept_us": 26.307,
-   "slope_ns": 3238.9
+   "intercept_us": 26.524,
+   "slope_ns": 3281.04
   },
   "native,fsm=off": {
-   "intercept_us": 20.439,
-   "slope_ns": 2945.06
+   "intercept_us": 20.178,
+   "slope_ns": 3031.68
   }
  },
  "tables": {
   "memo-shim": {
    "position=first,fsm=on": {
-    "3.x": 29.271,
-    "native": 28.825,
-    "ratio": 0.9739,
-    "gap_us": -0.446
+    "3.x": 29.734,
+    "native": 29.049,
+    "ratio": 0.9727,
+    "gap_us": -0.685
    },
    "position=mid,fsm=on": {
-    "3.x": 114.158,
-    "native": 114.848,
-    "ratio": 1.0063,
-    "gap_us": 0.69
+    "3.x": 116.617,
+    "native": 117.766,
+    "ratio": 1.0091,
+    "gap_us": 1.149
    },
    "position=last,fsm=on": {
-    "3.x": 187.475,
-    "native": 190.095,
-    "ratio": 1.0118,
-    "gap_us": 2.62
+    "3.x": 189.821,
+    "native": 192.824,
+    "ratio": 1.016,
+    "gap_us": 3.003
    },
    "position=unhandled,fsm=on": {
-    "3.x": 182.359,
-    "native": 185.414,
-    "ratio": 1.0158,
-    "gap_us": 3.055
+    "3.x": 184.874,
+    "native": 187.692,
+    "ratio": 1.0149,
+    "gap_us": 2.818
    },
    "position=first,fsm=off": {
-    "3.x": 22.808,
-    "native": 22.175,
-    "ratio": 0.9726,
-    "gap_us": -0.633
+    "3.x": 22.949,
+    "native": 22.283,
+    "ratio": 0.9708,
+    "gap_us": -0.666
    },
    "position=mid,fsm=off": {
-    "3.x": 100.538,
-    "native": 101.288,
-    "ratio": 1.0102,
-    "gap_us": 0.75
+    "3.x": 102.508,
+    "native": 104.1,
+    "ratio": 1.0105,
+    "gap_us": 1.592
    },
    "position=last,fsm=off": {
-    "3.x": 165.941,
-    "native": 168.046,
-    "ratio": 1.0148,
-    "gap_us": 2.105
+    "3.x": 168.641,
+    "native": 170.459,
+    "ratio": 1.0115,
+    "gap_us": 1.818
    },
    "position=unhandled,fsm=off": {
-    "3.x": 160.497,
-    "native": 164.225,
-    "ratio": 1.0189,
-    "gap_us": 3.728
+    "3.x": 162.768,
+    "native": 166.412,
+    "ratio": 1.0208,
+    "gap_us": 3.644
    }
   },
   "own-class": {
    "position=first,fsm=on": {
-    "3.x": 28.94,
-    "native": 28.308,
-    "ratio": 0.9769,
-    "gap_us": -0.632
+    "3.x": 29.262,
+    "native": 28.642,
+    "ratio": 0.9783,
+    "gap_us": -0.62
    },
    "position=mid,fsm=on": {
-    "3.x": 117.022,
-    "native": 115.59,
+    "3.x": 118.139,
+    "native": 116.582,
     "ratio": 0.9872,
-    "gap_us": -1.432
+    "gap_us": -1.557
    },
    "position=last,fsm=on": {
-    "3.x": 189.76,
-    "native": 188.097,
-    "ratio": 0.9912,
-    "gap_us": -1.663
+    "3.x": 192.642,
+    "native": 191.285,
+    "ratio": 0.9929,
+    "gap_us": -1.357
    },
    "position=unhandled,fsm=on": {
-    "3.x": 184.684,
-    "native": 183.721,
-    "ratio": 0.9956,
-    "gap_us": -0.963
+    "3.x": 186.161,
+    "native": 185.421,
+    "ratio": 0.996,
+    "gap_us": -0.74
    },
    "position=first,fsm=off": {
-    "3.x": 22.763,
-    "native": 22.164,
-    "ratio": 0.9744,
-    "gap_us": -0.599
+    "3.x": 23.348,
+    "native": 22.764,
+    "ratio": 0.9626,
+    "gap_us": -0.584
    },
    "position=mid,fsm=off": {
-    "3.x": 101.456,
-    "native": 100.227,
-    "ratio": 0.987,
-    "gap_us": -1.229
+    "3.x": 103.418,
+    "native": 102.509,
+    "ratio": 0.9917,
+    "gap_us": -0.909
    },
    "position=last,fsm=off": {
-    "3.x": 168.231,
-    "native": 165.902,
-    "ratio": 0.9905,
-    "gap_us": -2.329
+    "3.x": 170.105,
+    "native": 168.293,
+    "ratio": 0.9879,
+    "gap_us": -1.812
    },
    "position=unhandled,fsm=off": {
-    "3.x": 161.756,
-    "native": 161.27,
-    "ratio": 0.9968,
-    "gap_us": -0.486
+    "3.x": 165.392,
+    "native": 164.332,
+    "ratio": 0.9936,
+    "gap_us": -1.06
    }
   }
  },
  "median_ratio": {
-  "as-is": 1.0479,
+  "as-is": 1.051,
   "memo-shim": 1.011,
-  "own-class": 0.9889
+  "own-class": 0.9898
  },
  "variants": {
   "as-is": {
-   "3.x": 184.703,
-   "native": 193.928,
-   "ratio": 1.049,
-   "gap_us": 9.225
+   "3.x": 186.415,
+   "native": 196.041,
+   "ratio": 1.0505,
+   "gap_us": 9.626
   },
   "memo-shim": {
-   "3.x": 187.475,
-   "native": 190.095,
-   "ratio": 1.0118,
-   "gap_us": 2.62
+   "3.x": 189.821,
+   "native": 192.824,
+   "ratio": 1.016,
+   "gap_us": 3.003
   },
   "own-class": {
-   "3.x": 189.76,
-   "native": 188.097,
-   "ratio": 0.9912,
-   "gap_us": -1.663
+   "3.x": 192.642,
+   "native": 191.285,
+   "ratio": 0.9929,
+   "gap_us": -1.357
   },
   "no-reads": {
-   "3.x": 189.269,
-   "native": 198.681,
-   "ratio": 1.0481,
-   "gap_us": 9.412
+   "3.x": 191.281,
+   "native": 200.283,
+   "ratio": 1.0462,
+   "gap_us": 9.002
   },
   "own-class+no-reads": {
-   "3.x": 190.266,
-   "native": 188.971,
-   "ratio": 0.9945,
-   "gap_us": -1.295
+   "3.x": 195.952,
+   "native": 192.575,
+   "ratio": 0.9938,
+   "gap_us": -3.377
   }
  },
  "reads": {
@@ -430,17 +430,12 @@
   }
  },
  "replay": {
-  "3.x": 5.006,
-  "native": 3.095,
-  "ratio": 0.6181,
-  "gap_us": -1.911,
+  "3.x": 3.72,
+  "native": 2.961,
+  "ratio": 0.7958,
+  "gap_us": -0.759,
   "plan": {
    "3.x": [
-    [
-     "Update",
-     "_bot",
-     1
-    ],
     [
      "Update",
      "message",
@@ -493,11 +488,6 @@
     ]
    ],
    "native": [
-    [
-     "Update",
-     "bot",
-     1
-    ],
     [
      "Update",
      "message",
@@ -554,23 +544,23 @@
  "ops": [
   {
    "op": "isinstance(msg, tag Message) [Command filter]",
-   "3.x_ns": 23.1,
-   "native_ns": 364.8
+   "3.x_ns": 22.8,
+   "native_ns": 360.8
   },
   {
    "op": "isinstance(msg, its own class) [what 4.x runs]",
-   "3.x_ns": 25.4,
-   "native_ns": 25.5
+   "3.x_ns": 25.2,
+   "native_ns": 25.1
   },
   {
    "op": "msg.text (warm)",
-   "3.x_ns": 33.5,
-   "native_ns": 27.1
+   "3.x_ns": 33.6,
+   "native_ns": 27.0
   },
   {
    "op": "(F.text == 't51').resolve(msg)",
-   "3.x_ns": 586.9,
-   "native_ns": 583.3
+   "3.x_ns": 582.4,
+   "native_ns": 580.2
   }
  ]
 }
