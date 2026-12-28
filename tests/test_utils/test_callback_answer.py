@@ -152,6 +152,13 @@ class TestCallbackAnswerMiddleware:
         for key, value in expected.items():
             assert getattr(callback_answer, key) == value
 
+    def test_construct_answer_with_false_flag_disables_auto_answer(self):
+        middleware = CallbackAnswerMiddleware(pre=True, text="test")
+        callback_answer = middleware.construct_callback_answer(properties=False)
+        assert callback_answer.disabled is True
+        assert callback_answer.answered is True
+        assert callback_answer.text == "test"
+
     def test_answer(self):
         middleware = CallbackAnswerMiddleware()
         event = CallbackQuery(

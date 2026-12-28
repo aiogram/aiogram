@@ -191,7 +191,11 @@ class CallbackAnswerMiddleware(BaseMiddleware):
             self.url,
             self.cache_time,
         )
-        if isinstance(properties, dict):
+        if properties is False:
+            # `@flags.callback_answer(False)` disables the automatic answer
+            # for this handler, mirroring `disabled=True`.
+            disabled = True
+        elif isinstance(properties, dict):
             pre = properties.get("pre", pre)
             disabled = properties.get("disabled", disabled)
             text = properties.get("text", text)
