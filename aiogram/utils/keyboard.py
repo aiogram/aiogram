@@ -132,6 +132,14 @@ class KeyboardBuilder(ABC, Generic[ButtonType]):
             raise ValueError(msg)
         return True
 
+    def _validate_total_buttons(self, additional: int) -> None:
+        if not self.max_buttons:
+            return
+        count = sum(len(row) for row in self._markup) + additional
+        if count > self.max_buttons:
+            msg = f"Too much buttons detected Max allowed count - {self.max_buttons}"
+            raise ValueError(msg)
+
     def _validate_size(self, size: Any) -> int:
         """
         Validate that passed size is legit
@@ -171,6 +179,7 @@ class KeyboardBuilder(ABC, Generic[ButtonType]):
         :return:
         """
         self._validate_buttons(*buttons)
+        self._validate_total_buttons(len(buttons))
         markup = self._markup
 
         # Try to add new buttons to the end of last row if it possible
@@ -205,6 +214,7 @@ class KeyboardBuilder(ABC, Generic[ButtonType]):
 
         self._validate_size(width)
         self._validate_buttons(*buttons)
+        self._validate_total_buttons(len(buttons))
         self._markup.extend(
             list(buttons[pos : pos + width]) for pos in range(0, len(buttons), width)
         )
@@ -277,6 +287,7 @@ class KeyboardBuilder(ABC, Generic[ButtonType]):
                 f"not {self._button_type.__name__} and {builder._button_type.__name__}"
             )
             raise ValueError(msg)
+        self._validate_total_buttons(sum(len(row) for row in builder._markup))
         self._markup.extend(builder.export())
         return self
 
