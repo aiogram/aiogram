@@ -65,6 +65,81 @@ In round 1 the same rows had 5 to 7 cells above 1.05 each and medians of 1.03–
 - **The median rule has no allowance for run-to-run spread.** With the sides at parity, a row's median falls on
   either side of 1.00 from one run to the next, and the rule needs all four rows below it.
 
+## Options for the noise question
+
+Decision (2026-12-28): how the "no slower" rule treats measurement noise is decided separately, and until then the
+thresholds in `gate.toml` stay as frozen. This section lays out four options and picks none. Each has a draft entry
+under *Proposed decision entries* (D125, A–D).
+
+### How the figures were computed, and why they are not a verdict
+
+The figures re-judge the committed documents offline, without new runs:
+- Ratios and per-cell CI upper bounds are the ones the judge reads: head median / base median, and 1 + `ci95[1]`.
+- Each attempt's validity comes from the judge run on that document alone.
+- Option B's bootstrap resamples the same way as the harness's `bootstrap_ci` (10,000 resamples, seed 0).
+- The two encode workloads under the same rule (one cell each, ratios 0.03–0.06) pass under every option.
+
+These figures are not a verdict:
+- Options A–C change `gate.toml`, which is one of the judge's measured trees.
+- Every row records its workload's threshold, so after a threshold change the judge rejects every committed row of
+  that workload: "gate fields differ from gate.toml".
+- `benchmarks/AGENTS.md` asks for such a decision before a re-run. A verdict under A–C therefore comes from a round 3
+  measured after the decision, with every gated row re-measured from the new commit: about 4 h on GitHub and 3.5 h on
+  the quiet Mac, as in round 2.
+
+### The options
+
+| option | rule for a no-slower workload | change | cost besides round 3 | reversible |
+|---|---|---|---|---|
+| **A**: allowance on the median | median of the cell ratios ≤ 1.02; every cell's CI upper bound ≤ 1.05, as now | one `gate.toml` value (`median_max`) | none | yes, by a decision before a later re-run |
+| **B**: one pooled bound | the 95% bootstrap CI upper bound of the geometric mean of the cell ratios ≤ 1.02, and no cell's CI upper bound above 1.10 (so the mean cannot hide one slow cell) | a new rule in the judge (with tests) and in `gate.toml` | the judge change | yes, as A |
+| **C**: three attempts, combined | three valid attempts per platform × interpreter instead of the first; the median of the three row medians ≤ 1.00, and per cell the median of the three CI upper bounds ≤ 1.05 | the judge's attempt rule for these workloads; the attempt count in `gate.toml` | the judge change, and two more dispatch-only compares per row and round (each a few minutes on the Mac, one short job on a fresh runner VM on Linux) | yes, as A |
+| **D**: as is | median ≤ 1.00, every cell's CI upper bound ≤ 1.05 | none | none | — |
+
+### What each option does to the committed rows
+
+Judged attempts, the first valid one per row:
+
+| option | round 1 | round 2 | Linux A/A probe (3 VMs) |
+|---|---|---|---|
+| D (current rule) | fails 4 of 4 | fails 3 of 4: medians 1.0007 and 1.0062, the macOS cp313 cell at 1.0654 | passes 3 of 3 (medians 0.970–1.000) |
+| A | fails 4 of 4 (medians 1.031–1.081) | fails 1 of 4: the macOS cp313 cell at 1.0654 | passes 3 of 3 |
+| B | fails 4 of 4 (pooled upper bounds 1.029–1.079) | passes 4 of 4 (pooled upper bounds 0.998–1.005; largest cell CI upper 1.065) | passes 3 of 3 (0.977–1.005) |
+| C | fails on Linux: cp313's three valid attempts read 1.061, 1.081 and 1.101; cp314's two read 1.031 and 1.045, so a third cannot bring the median to 1.00. macOS: open, one valid attempt per row (1.050, 1.056) | open: 1–2 valid attempts per row are committed | not applicable |
+
+- **A.** Adding a cell allowance as well (CI upper bound ≤ 1.07) would also pass the macOS cp313 cell. Round 1 would
+  still fail on its medians.
+- **B.** The round-2 pooled upper bounds per row are 1.0009 (Linux cp313), 1.0045 (Linux cp314), 1.0031 (macOS cp313)
+  and 0.9976 (macOS cp314). A bound of 1.03 would let round 1's Linux cp314 row through (1.029); 1.02 fails every
+  round-1 row.
+- **C.** Round 2's valid attempts are listed below. For Linux cp314 and macOS cp313, a third attempt at or below 1.00
+  decides the row; Linux cp313 and macOS cp314 need two more.
+
+  | row | valid attempts (median of the cell ratios) |
+  |---|---|
+  | Linux cp313 | 1.0007 |
+  | Linux cp314 | 1.0062, 0.9677 |
+  | macOS cp313 | 0.9928, 1.0088 |
+  | macOS cp314 | 0.9911 (its other attempt is invalid) |
+- **D.** Round 2's seven medians have a mean of 0.994 and a standard deviation of 0.014. At that spread, a row's median
+  lands at or below 1.00 about two times in three, and all four rows do in about one round in five, before the cell
+  rule. This is a rough figure: it treats the rows as independent.
+- **Every option.** Even with the dispatch row passing (B), round 2's verdict would be INCOMPLETE, not GO: macOS cp313
+  `access.warm.update.realistic` and `remount.flat` are invalid by drift, with one attempt left.
+
+### No allowance is fair if
+
+- **The repeats lean above 1.00.** At `c2eccb5b`, three of seven medians are above 1.00 and their mean is 0.994. If
+  most repeats of a commit read above 1.00, the rule is catching a real slowdown that an allowance would hide.
+- **The noise can be cut below the margin.** With a true ratio near 0.994, a median at or below 1.00 becomes reliable
+  when the spread of a row's median falls to about 0.002. If the spread shrinks with the square root of the sample
+  count, that takes about 45 times the samples per cell: some 300 per side, against 7. It also needs the runner VM
+  effect gone: the Linux A/A probe of identical code alone spans 0.970–1.000.
+- **The row is a product promise rather than a measurement.** The promise would be that a 3.x bot running on views is
+  never slower, by any margin, on any runner. If so, the rule says exactly that, and the native side has to become
+  measurably faster in this row. Its model-dependent share is about 2% of a dispatch (*Why round 2 sits at the
+  threshold*).
+
 ## Invalid rows
 
 | platform | interpreter | item | attempts |
@@ -758,7 +833,12 @@ affected.
 ## Proposed decision entries
 
 For `v4/research/README.md`, table `| # | Decision | Choice |`, after D122. D124 was recorded here before the round-2
-re-run, as `benchmarks/AGENTS.md` asks for a change to what a frozen workload measures.
+re-run, as `benchmarks/AGENTS.md` asks for a change to what a frozen workload measures. D125 is the open noise decision
+(*Options for the noise question*): four alternative drafts, A–D, of which one is copied.
 
 | D123 | Spike gate | **Model-layer spike gate: not passed on 2026-12-28 (round 2).** The B gate (`benchmarks/b_gate/gate.toml`) judged NO-GO in two rounds. In round 1, `dispatch.routing.52-handlers` failed "no slower" on every gated platform and interpreter (median of cell ratios 1.03–1.08 against 1.00). In round 2, after D124, the row runs at parity and still fails on three of the four gated rows: the median is 1.0007 and 1.0062 on Linux x86_64 against 1.00, and one macOS cp313 cell's CI upper bound is 1.065 against 1.05. Repeats of the same commit land on both sides of 1.00 (0.968–1.009). Every other gated item measured validly passes (parse 5.7–9.4× against 3×, memory 4.4–5.5× against 4×, access, encode, sustained GC, semantic ids). Results, raw samples and run records: [`benchmarks/b_gate/RESULT.md`](../../benchmarks/b_gate/RESULT.md). There is no rollback: the spike stays, the thresholds stay frozen, and the next step is open. D104's conditional set (D4, D11, D14, D53 mechanism, D83–D87, D91–D95, D102, D103), the dependent decisions and the Gate-conditional plans stay open (plans `todo`, not `blocked`); D1, D6 and D17 are not affected. Void list: RESULT.md ([19](19-review-resolutions.md) D104, [13](13-aiogram-rust-review.md)) |
 | D124 | Spike gate | **Dispatch workloads: the native side's type checks take the native class first.** The B-12 dispatch workloads reach the tag's `Command` filter and `UserContextMiddleware`. On the native side these now check `isinstance(x, (native class, tag class))` (`benchmarks/b_gate/dispatch/scratch.py`, `_OWN_CLASS`), because 4.x code checks against its own class. Before, a native view passed them only through the ABC shim, at 310–600 ns per check against 21–36 ns for the 3.x side's exact-type path; 27 checks at `last` made the whole round-1 gap (RESULT.md, *Where the dispatch gap comes from*). The 3.x side, the thresholds and every other workload are unchanged. Round 1 stays recorded in `benchmarks/results/round-1/`; round 2 re-measures every gated row from the commit that made the change. |
+| D125 (draft A) | Spike gate | **"No slower": an allowance of 0.02 on the median.** For the no-slower workloads, `gate.toml` `median_max` becomes 1.02; the per-cell rule (95% bootstrap CI upper bound ≤ 1.05) stays. Reason: at parity, the median of the cell ratios falls on either side of 1.00 from run to run (seven medians of one commit: 0.968–1.009; the Linux A/A probe of identical code: 0.970–1.000), so a bound of 1.00 decides on noise. 1.02 still fails every round-1 row (lowest median 1.031). Recorded before a re-run; the verdict comes from round 3. RESULT.md, *Options for the noise question*. |
+| D125 (draft B) | Spike gate | **"No slower": one pooled non-inferiority bound.** The two no-slower checks become one: the upper bound of the 95% bootstrap CI of the geometric mean of the cell ratios is ≤ 1.02 (each resample redraws every cell's samples), and no cell's CI upper bound is above 1.10. Reason: the per-cell bound on 7 + 7 samples fails on one noisy cell (macOS cp313 `first, fsm=off`: ratio 1.0035, CI upper 1.0654), and the median bound decides on noise at parity. The pooled bound fails every round-1 row (1.029–1.079) and passes every round-2 row (0.998–1.005) and the Linux A/A probe. It needs a judge rule with tests. Recorded before a re-run; the verdict comes from round 3. RESULT.md, *Options for the noise question*. |
+| D125 (draft C) | Spike gate | **"No slower": three attempts, combined.** A no-slower workload is judged on three valid attempts per platform × interpreter instead of the first: the median of the three row medians must be ≤ 1.00 and, per cell, the median of the three CI upper bounds ≤ 1.05. The thresholds are unchanged. Reason: one attempt reads the runner VM and the moment as much as the code (Linux cp314 at one commit: 1.0062 on a Xeon 6975P-C runner, 0.9677 on an EPYC 9V74 one). It costs two dispatch-only compares per row and round, and needs a judge change. Recorded before a re-run; the verdict comes from round 3. RESULT.md, *Options for the noise question*. |
+| D125 (draft D) | Spike gate | **"No slower" stays as frozen.** The median bound stays at 1.00 and the per-cell bound at 1.05, with no allowance; the dispatch row passes in a round where every median lands at or below 1.00. Reason: the rule states the promise that a 3.x bot is not slower on views, without a margin. Consequence: at round 2's spread (mean 0.994, standard deviation 0.014), a round passes about one time in five before the cell rule. The gate stays NO-GO until one does, or until the native side becomes measurably faster in this row. RESULT.md, *Options for the noise question*. |
