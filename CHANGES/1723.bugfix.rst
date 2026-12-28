@@ -1,0 +1,1 @@
+Fixed client session middleware type hints so that awaiting ``make_request`` returns the Telegram method result type instead of ``Response``.

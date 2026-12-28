@@ -1,14 +1,28 @@
+from typing import get_type_hints
+
+import pytest
+
 from aiogram import Bot
 from aiogram.client.session.middlewares.base import (
     BaseRequestMiddleware,
     NextRequestMiddlewareType,
+    RequestMiddlewareType,
 )
 from aiogram.client.session.middlewares.manager import RequestMiddlewareManager
-from aiogram.methods import Response, TelegramMethod
-from aiogram.types import TelegramObject
+from aiogram.client.session.middlewares.request_logging import RequestLogging
+from aiogram.methods import TelegramMethod
+from aiogram.methods.base import TelegramType
 
 
 class TestMiddlewareManager:
+    @pytest.mark.parametrize(
+        "middleware",
+        [NextRequestMiddlewareType, RequestMiddlewareType, BaseRequestMiddleware, RequestLogging],
+    )
+    def test_return_type(self, middleware):
+        hints = get_type_hints(middleware.__call__, localns=globals())
+        assert hints["return"] is TelegramType
+
     async def test_register(self):
         manager = RequestMiddlewareManager()
 
@@ -26,10 +40,10 @@ class TestMiddlewareManager:
         class MyMiddleware(BaseRequestMiddleware):
             async def __call__(
                 self,
-                make_request: NextRequestMiddlewareType,
+                make_request: NextRequestMiddlewareType[TelegramType],
                 bot: Bot,
-                method: TelegramMethod[TelegramObject],
-            ) -> Response[TelegramObject]:
+                method: TelegramMethod[TelegramType],
+            ) -> TelegramType:
                 return await make_request(bot, method)
 
         manager.register(MyMiddleware())
