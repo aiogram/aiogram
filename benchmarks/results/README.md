@@ -20,7 +20,9 @@ moves, bytes unchanged, to `superseded/`, which the judge does not read.
 - Harness: the B-02 files (cp314t, linux-arm64) were recorded at commit `09669074` and predate the `env.harness`
   field; later files record it.
 - `superseded/`: the B-02 macOS cp313 file, and B-13's macOS cp314 and cp313 dispatch files. They were recorded
-  fully or partly on battery, and B-13 found it out when its AC compares drifted about −30% from them.
+  fully or partly on battery, and B-13 found it out when its AC compares drifted about −30% from them. Also B-13's
+  first round-2 macOS cost record (`b-gate-2026-12-28-macos-arm64-cp313-cost.json`), taken on a dirty tree and
+  recorded again as `…-cost-2.json`.
 - `round-1/`: every document of the first B-13 gate round (compares, the Linux per-run baselines, semantic ids,
   cost) and its `RESULT.md`, bytes unchanged. D124 changed what the dispatch workload's native side measures, so
   round 2 re-measures every gated row from a new commit; the judge reads only this directory's top level.

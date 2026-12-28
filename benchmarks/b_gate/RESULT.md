@@ -4,9 +4,10 @@ The binding go/no-go of the model spike (D104, D121), judged by [`gate.toml`](ga
 block between the `judge` markers is written by `python -m benchmarks judge` from the committed documents in
 [`benchmarks/results/`](../results/); everything outside it is hand-written.
 
-**Round 2 verdict: NO-GO: the gate is not passed.** Round 2 re-measured every gated row from `c2eccb5b`, the commit
-of D124 (*Proposed decision entries*), which removed the round-1 dispatch gap. `dispatch.routing.52-handlers` now runs
-at parity with 3.x and still fails the "no slower" rule on three of the four gated rows. On Linux x86_64 (uvloop)
+**Round 2 verdict: NO-GO: the gate is not passed.** Round 2 re-measured every gated row from `c2eccb5b`, which
+carries D124 (`5239dbff`, *Proposed decision entries*) and its review fixes. D124 removed the round-1 dispatch gap.
+`dispatch.routing.52-handlers` now runs at parity with 3.x and still fails the "no slower" rule on three of the four
+gated rows. On Linux x86_64 (uvloop)
 cp313 and cp314 the median of the cell ratios is 1.0007 and 1.0062 against 1.00. On macOS arm64 cp313 one cell's CI
 upper bound is 1.0654 against 1.05. macOS arm64 cp314 passes. Every other gated item that was measured validly passes.
 Two macOS cp313 rows stay invalid by drift (*Invalid rows*); they do not change the verdict.
@@ -22,12 +23,12 @@ is open. Round 1 is summarised under *Round 1*; its full record and documents ar
 "No slower" (B-00): per position × FSM cell, the upper bound of the 95% bootstrap CI of native / 3.x is ≤ 1.05, and
 the median of the eight cell ratios is ≤ 1.00.
 
-| platform | interpreter | runner CPU | cells with CI upper > 1.05 | median of cell ratios | worst cell (ratio, CI upper) | rule |
+| platform | interpreter | runner CPU | cells with CI upper > 1.05 | median of cell ratios | cell with the highest CI upper (ratio, CI upper) | rule |
 |---|---|---|---|---|---|---|
 | linux-x86_64 | cp313 | AMD EPYC 9V74 | 0 of 8 | 1.0007 | `last, fsm=on`: 1.0093 (1.0278) | fails (median) |
 | linux-x86_64 | cp314 | Intel Xeon 6975P-C | 0 of 8 | 1.0062 | `last, fsm=on`: 1.0170 (1.0253) | fails (median) |
 | macos-arm64 | cp313 | Apple M2 Pro | 1 of 8 | 0.9928 | `first, fsm=off`: 1.0035 (1.0654) | fails (cell) |
-| macos-arm64 | cp314 | Apple M2 Pro | 0 of 8 | 0.9911 | `last, fsm=off`: 1.0106 (1.0364) | passes |
+| macos-arm64 | cp314 | Apple M2 Pro | 0 of 8 | 0.9911 | `last, fsm=on`: 1.0071 (1.0368) | passes |
 
 In round 1 the same rows had 5 to 7 cells above 1.05 each and medians of 1.03–1.08.
 
@@ -41,11 +42,12 @@ In round 1 the same rows had 5 to 7 cells above 1.05 each and medians of 1.03–
   - macOS cp313, re-run on the same host three hours after its judged attempt, gives 1.0088 against 0.9928. The cell
     that failed reads 0.9580 (1.0089).
 
-  The six medians of this commit range from 0.968 to 1.009, three on each side of 1.00. The in-process measurement
-  behind D124 ("own class" in *Where the dispatch gap comes from*) gave 0.986–1.0015.
+  The seven dispatch medians measured at this commit range from 0.968 to 1.009: four below 1.00, three above. One of
+  them, 0.9926, is the macOS cp314 attempt the judge rejects for the dirty tree. The in-process measurement behind
+  D124 ("own class" in *Where the dispatch gap comes from*) gave 0.986–1.0015.
 - **The native side has little left to win in this row.** Both sides run the tag's 3.x Dispatcher and filters
-  (B-12); only the update objects differ. At `last` the model-dependent work is small, out of 26–260 µs per dispatch
-  on Linux:
+  (B-12); only the update objects differ. At `last` the model-dependent work is small, out of about 225–260 µs per
+  dispatch on Linux:
   - the attribute reads, 3.0–5.3 µs when replayed, already faster on the native side;
   - since D124, about 1 µs of type checks on either side.
 
@@ -111,7 +113,7 @@ ABC shims). It does three things:
 macOS ran on the quiet host. Linux x86_64 ran in GitHub run 52173790120, one VM per interpreter: EPYC 9V74 for cp313,
 Xeon 8370C for cp314. The in-process gap matches the judged one on macOS (median 1.049 / 1.051 against
 1.050 / 1.056). On Linux it lands within ±0.03 of it (1.052 / 1.064 against 1.081 / 1.031), the spread between runner
-VMs seen before.
+VMs seen before. The documents are in `benchmarks/results/attribution/`.
 
 | platform | interp. | median of cell ratios: as is / memo shim / own class | `last, fsm=on` gap, µs: as is / memo shim / own class / own class, no handler reads | `__instancecheck__` calls at `last` (native) | reads replayed, µs: 3.x / native | document |
 |---|---|---|---|---|---|---|
@@ -191,8 +193,9 @@ Per call (3.x → native) and per handler passed:
   unchanged, and the judge does not read them.
 - **Pauses** (round 2). The macOS host switched to battery once, during the first cp313 compare. The run was stopped
   without a document and run again from the start on AC power.
-- **macOS cost, recorded twice.** The first macOS cost record (`…-cost.json`) was taken while `RESULT.md` was
-  modified, as with the cp314 compare. It was recorded again on a clean tree (`…-cost-2.json`).
+- **macOS cost, recorded twice.** The first macOS cost record was taken while `RESULT.md` was modified, as with the
+  cp314 compare. It was recorded again on a clean tree (`…-cost-2.json`). The first record is in
+  `benchmarks/results/superseded/`, bytes unchanged: the judge lists cost records without checking the tree.
 
 ### A/A probe (Linux x86_64)
 
@@ -466,7 +469,6 @@ extension alone.
 | b-gate-2026-12-28-macos-arm64-cp311-semantic.json | semantic | macos-arm64 | cp311 | 2026-12-28T00:11:09+00:00 | Apple M2 Pro |  /  |
 | b-gate-2026-12-28-macos-arm64-cp314t-semantic.json | semantic | macos-arm64 | cp314t | 2026-12-28T00:11:17+00:00 | Apple M2 Pro |  /  |
 | b-gate-2026-12-27-linux-x86_64-cp313-cost-52184469331-1.json | cost | linux-x86_64 | cp313 | 2026-12-27T22:59:49+00:00 | Intel(R) Xeon(R) 6975P-C |  /  |
-| b-gate-2026-12-28-macos-arm64-cp313-cost.json | cost | macos-arm64 | cp313 | 2026-12-28T04:46:08+00:00 | Apple M2 Pro |  /  |
 | b-gate-2026-12-28-macos-arm64-cp313-cost-2.json | cost | macos-arm64 | cp313 | 2026-12-28T09:15:25+00:00 | Apple M2 Pro |  /  |
 
 ### Informational
@@ -647,23 +649,6 @@ Cost, `b-gate-2026-12-27-linux-x86_64-cp313-cost-52184469331-1.json`:
 | unit object size, total | 4749128 | B |
 | unit object size, largest | 436232 | B |
 | unit object size, median | 283752.0 | B |
-
-Cost, `b-gate-2026-12-28-macos-arm64-cp313-cost.json`:
-
-| item | value | unit |
-|---|---|---|
-| cold build, dev | 12.358 | s |
-| helper-edit rebuild, dev (median of 3) | 1.357 | s |
-| .so size, dev | 10882608 | B |
-| cold build, release | 14.904 | s |
-| helper-edit rebuild, release (median of 3) | 6.717 | s |
-| .so size, release | 2004608 | B |
-| _core import, release (median of 7 processes) | 0.969 | ms |
-| _core import footprint, release (median of 7) | 145277072 | B |
-| codegen units, release (-C save-temps) | 16 |  |
-| unit object size, total | 3276384 | B |
-| unit object size, largest | 320312 | B |
-| unit object size, median | 198844.0 | B |
 
 Cost, `b-gate-2026-12-28-macos-arm64-cp313-cost-2.json`:
 
