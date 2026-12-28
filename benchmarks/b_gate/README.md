@@ -93,10 +93,12 @@ Each one closes a point the B row leaves open.
    informational: per-update copies plus a shared tree make ≥4× unlikely for tiny children.
 8. **"No slower"** means two things:
    - in every cell (4 positions × FSM on/off), the upper bound of the 95% bootstrap CI of native / baseline is ≤1.05;
-   - the median of the cell ratios is ≤1.00, on each gated platform × interpreter.
+   - the median of the cell ratios is ≤1.02, on each gated platform × interpreter.
 
-   A true tie therefore does not fail on noise; A-06's HEAD-vs-HEAD calibration shows ±1-2%. A systematic slowdown
-   still fails.
+   A systematic slowdown still fails. The median bound was 1.00 until D125, which set 1.02 before round 3 of B-13:
+   at parity a row's median fell on either side of 1.00 from run to run (round 2: 0.968–1.009 for one commit; the
+   Linux A/A probe of identical code: 0.970–1.000), so 1.00 decided on noise (`RESULT.md`, *Options for the noise
+   question*).
 9. **Dispatch workload.** The router is `routing.52-handlers`: 03 §2, dp→r1→r2→r3, 26 `Command` + 26 `F.text ==`, 2
    outer + 2 inner middlewares, first / mid / last / unhandled, FSM on and off. A-10 pins no other "realistic
    router". Both sides run the tag's dispatcher and only the model layer differs: `dev-4.x` already has a different

@@ -4,6 +4,11 @@ The binding go/no-go of the model spike (D104, D121), judged by [`gate.toml`](ga
 block between the `judge` markers is written by `python -m benchmarks judge` from the committed documents in
 [`benchmarks/results/`](../results/); everything outside it is hand-written.
 
+> **Round 3 is being measured.** D125 (*Proposed decision entries*) set the "no slower" median bound to 1.02 in
+> `gate.toml`, so every gated row is re-measured from that commit. Until its documents are in, this file shows round
+> 2, judged under the bound of 1.00; its documents and its `RESULT.md` now sit in
+> [`benchmarks/results/round-2/`](../results/round-2/).
+
 **Round 2 verdict: NO-GO: the gate is not passed.** Round 2 re-measured every gated row from `c2eccb5b`, which
 carries D124 (`5239dbff`, *Proposed decision entries*) and its review fixes. D124 removed the round-1 dispatch gap.
 `dispatch.routing.52-handlers` now runs at parity with 3.x and still fails the "no slower" rule on three of the four
@@ -67,9 +72,14 @@ In round 1 the same rows had 5 to 7 cells above 1.05 each and medians of 1.03–
 
 ## Options for the noise question
 
-Decision (2026-12-28): how the "no slower" rule treats measurement noise is decided separately, and until then the
-thresholds in `gate.toml` stay as frozen. This section lays out four options and picks none. Each has a draft entry
-under *Proposed decision entries* (D125, A–D).
+Decision (2026-12-28): option A, an allowance of 0.02 on the median (D125, *Proposed decision entries*), recorded
+before round 3. Not chosen:
+- B, one pooled bound: it needs a new judge rule;
+- C, three attempts, combined: it needs a judge change and two more compares per row and round;
+- D, the rule as frozen: at round 2's spread, a round passes about one time in five.
+
+The figures below are the ones the options were compared on; round 2's documents now sit in
+[`benchmarks/results/round-2/`](../results/round-2/).
 
 ### How the figures were computed, and why they are not a verdict
 
@@ -834,12 +844,9 @@ affected.
 ## Proposed decision entries
 
 For `v4/research/README.md`, table `| # | Decision | Choice |`, after D122. D124 was recorded here before the round-2
-re-run, as `benchmarks/AGENTS.md` asks for a change to what a frozen workload measures. D125 is the open noise decision
-(*Options for the noise question*): four alternative drafts, A–D, of which one is copied.
+re-run, as `benchmarks/AGENTS.md` asks for a change to what a frozen workload measures. D125 (option A of *Options for
+the noise question*) was recorded here before the round-3 re-run, as it asks for a threshold change.
 
 | D123 | Spike gate | **Model-layer spike gate: not passed on 2026-12-28 (round 2).** The B gate (`benchmarks/b_gate/gate.toml`) judged NO-GO in two rounds. In round 1, `dispatch.routing.52-handlers` failed "no slower" on every gated platform and interpreter (median of cell ratios 1.03–1.08 against 1.00). In round 2, after D124, the row runs at parity and still fails on three of the four gated rows: the median is 1.0007 and 1.0062 on Linux x86_64 against 1.00, and one macOS cp313 cell's CI upper bound is 1.065 against 1.05. Repeats of the same commit land on both sides of 1.00 (0.968–1.009). Every other gated item measured validly passes (parse 5.7–9.4× against 3×, memory 4.4–5.5× against 4×, access, encode, sustained GC, semantic ids). Results, raw samples and run records: [`benchmarks/b_gate/RESULT.md`](../../benchmarks/b_gate/RESULT.md). There is no rollback: the spike stays, the thresholds stay frozen, and the next step is open. D104's conditional set (D4, D11, D14, D53 mechanism, D83–D87, D91–D95, D102, D103), the dependent decisions and the Gate-conditional plans stay open (plans `todo`, not `blocked`); D1, D6 and D17 are not affected. Void list: RESULT.md ([19](19-review-resolutions.md) D104, [13](13-aiogram-rust-review.md)) |
 | D124 | Spike gate | **Dispatch workloads: the native side's type checks take the native class first.** The B-12 dispatch workloads reach the tag's `Command` filter and `UserContextMiddleware`. On the native side these now check `isinstance(x, (native class, tag class))` (`benchmarks/b_gate/dispatch/scratch.py`, `_OWN_CLASS`), because 4.x code checks against its own class. Before, a native view passed them only through the ABC shim, at 310–600 ns per check against 21–36 ns for the 3.x side's exact-type path; 27 checks at `last` made the whole round-1 gap (RESULT.md, *Where the dispatch gap comes from*). The 3.x side, the thresholds and every other workload are unchanged. Round 1 stays recorded in `benchmarks/results/round-1/`; round 2 re-measures every gated row from the commit that made the change. |
-| D125 (draft A) | Spike gate | **"No slower": an allowance of 0.02 on the median.** For the no-slower workloads, `gate.toml` `median_max` becomes 1.02; the per-cell rule (95% bootstrap CI upper bound ≤ 1.05) stays. Reason: at parity, the median of the cell ratios falls on either side of 1.00 from run to run (seven medians of one commit: 0.968–1.009; the Linux A/A probe of identical code: 0.970–1.000), so a bound of 1.00 decides on noise. 1.02 still fails every round-1 row (lowest median 1.031). Recorded before a re-run; the verdict comes from round 3. RESULT.md, *Options for the noise question*. |
-| D125 (draft B) | Spike gate | **"No slower": one pooled non-inferiority bound.** The two no-slower checks become one: the upper bound of the 95% bootstrap CI of the geometric mean of the cell ratios is ≤ 1.02 (each resample redraws every cell's samples), and no cell's CI upper bound is above 1.10. Reason: the per-cell bound on 7 + 7 samples fails on one noisy cell (macOS cp313 `first, fsm=off`: ratio 1.0035, CI upper 1.0654), and the median bound decides on noise at parity. The pooled bound fails every round-1 row (1.029–1.079) and passes every round-2 row (0.998–1.005) and the Linux A/A probe. It needs a judge rule with tests. Recorded before a re-run; the verdict comes from round 3. RESULT.md, *Options for the noise question*. |
-| D125 (draft C) | Spike gate | **"No slower": three attempts, combined, for the dispatch workload.** `dispatch.routing.52-handlers` is judged on three valid attempts per platform × interpreter instead of the first (the encode workloads keep the first valid attempt): the median of the three row medians must be ≤ 1.00 and, per cell, the median of the three CI upper bounds ≤ 1.05. The thresholds are unchanged. Reason: one attempt reads the runner VM and the moment as much as the code (Linux cp314 at one commit: 1.0062 on a Xeon 6975P-C runner, 0.9677 on an EPYC 9V74 one). It costs two dispatch-only compares per row and round, and needs a judge change. Recorded before a re-run; the verdict comes from round 3. RESULT.md, *Options for the noise question*. |
-| D125 (draft D) | Spike gate | **"No slower" stays as frozen.** The median bound stays at 1.00 and the per-cell bound at 1.05, with no allowance; the dispatch row passes in a round where every median lands at or below 1.00. Reason: the rule states the promise that a 3.x bot is not slower on views, without a margin. Consequence: at round 2's spread (mean 0.994, standard deviation 0.014), a round passes about one time in five before the cell rule. The gate stays NO-GO until one does, or until the native side becomes measurably faster in this row. RESULT.md, *Options for the noise question*. |
+| D125 | Spike gate | **"No slower": an allowance of 0.02 on the median.** For the three no-slower workloads (`dispatch.routing.52-handlers`, `encode.request.sendMessage.plain`, `encode.request.sendMessage.defaults`), `gate.toml` `median_max` is 1.02 instead of 1.00. The per-cell rule (95% bootstrap CI upper bound ≤ 1.05) and every other threshold stay. Reason: at parity, the median of the cell ratios falls on either side of 1.00 from run to run (seven medians of one commit: 0.968–1.009; the Linux A/A probe of identical code: 0.970–1.000), so a bound of 1.00 decides on noise. 1.02 still fails every round-1 row (lowest median 1.031). The change is to `gate.toml`, so it invalidates every committed row of these workloads: round 3 re-measures every gated row from the commit that made it, and its verdict is the gate's. Round 2 stays recorded in `benchmarks/results/round-2/`. RESULT.md, *Options for the noise question*. |

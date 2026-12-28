@@ -180,7 +180,7 @@ def test_ratio_rules_and_thresholds():
             "access.warm.update.realistic": 1.61,  # slowdown > 1.6
             "access.first.update.realistic": 2.0,  # slowdown == 2.0 passes
             "memory.retained.child": 0.25,  # speedup 4.0 passes
-            "encode.request.sendMessage.plain": 1.0004,  # median > 1.00, printed with 4 digits
+            "encode.request.sendMessage.plain": 1.0204,  # median > 1.02, printed with 4 digits
             "remount.flat[input=update.realistic]": 1.26,  # 12.6 / 10 > 1.25
         },
     )
@@ -194,7 +194,7 @@ def test_ratio_rules_and_thresholds():
     assert items[("remount.flat", "native-flat")].status == "fail"
     assert judge.verdict(all_items) == "NO-GO"
     text = judge.render(SPEC, all_items, docs, "abc1234")
-    assert "1.0004" in text and "**Verdict: NO-GO**" in text
+    assert "1.0204" in text and "**Verdict: NO-GO**" in text
 
 
 def test_no_slower_cells_and_median():
@@ -207,7 +207,11 @@ def test_no_slower_cells_and_median():
     assert items[(cell, "no-slower cell")].value == pytest.approx(1.055)
     assert items[(cell, "no-slower cell")].status == "fail"  # CI upper 1.055 > 1.05
     assert items[(wid, "no-slower median")].status == "pass"  # median of 1.0 x7, 1.045
-    doc = compare(key, ratios={wid: 1.002})
+    # the median bound is 1.02 (D125): 1.015 passes, 1.025 fails
+    doc = compare(key, ratios={wid: 1.015})
+    items, _ = items_of({**docs, "compare": [doc]})
+    assert items[(wid, "no-slower median")].status == "pass"
+    doc = compare(key, ratios={wid: 1.025})
     items, _ = items_of({**docs, "compare": [doc]})
     assert items[(cell, "no-slower cell")].status == "pass"
     assert items[(wid, "no-slower median")].status == "fail"
