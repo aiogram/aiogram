@@ -14,6 +14,8 @@ Some useful cases that is:
 So, you can do it using client session middlewares.
 A client session middleware is a function (or callable class) that receives the request and the next middleware to call.
 The middleware can modify the request and then call the next middleware to continue the request processing.
+Awaiting ``make_request(bot, method)`` returns the method result directly. For example,
+``SendMessage`` returns a ``Message``.
 
 How to register client session middleware?
 ==========================================
@@ -35,7 +37,7 @@ Register using decorator
         make_request: NextRequestMiddlewareType[TelegramType],
         bot: "Bot",
         method: TelegramMethod[TelegramType],
-    ) -> Response[TelegramType]:
+    ) -> TelegramType:
         # do something with request
         return await make_request(bot, method)
 
@@ -62,14 +64,14 @@ Function based session middleware
 
 .. code-block:: python
 
-    async def __call__(
-        self,
+    async def my_middleware(
         make_request: NextRequestMiddlewareType[TelegramType],
         bot: "Bot",
         method: TelegramMethod[TelegramType],
-    ) -> Response[TelegramType]:
+    ) -> TelegramType:
         try:
             # do something with request
             return await make_request(bot, method)
         finally:
             # do something after request
+            pass
