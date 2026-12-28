@@ -1,0 +1,1 @@
+Fixed ``@flags.callback_answer(False)`` being ignored: the automatic callback answer is now disabled for such handlers.
