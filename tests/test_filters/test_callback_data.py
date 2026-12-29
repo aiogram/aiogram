@@ -250,6 +250,22 @@ class TestCallbackData:
         assert MyCallback.unpack("test:") == MyCallback(foo=None)
         assert MyCallback.unpack(MyCallback().pack()) == MyCallback()
 
+    @pytest.mark.parametrize(     
+            "hint,default",     
+        [     
+                    [int, 1],     
+                [str, "experiment"],     
+            ],     
+        )     
+        def test_unpack_empty_part_not_optional_with_default_factory(self, hint, default):     
+            """An empty part uses the default_factory, like a plain default, not None."""     
+
+            class MyCallback(CallbackData, prefix="test"):     
+                    foo: hint = Field(default_factory=lambda: default)     
+
+            assert MyCallback.unpack("test:") == MyCallback()     
+            assert MyCallback.unpack(MyCallback().pack()) == MyCallback()     
+
     def test_build_filter(self):
         filter_object = MyCallback.filter(F.foo == "test")
         assert isinstance(filter_object.rule, MagicFilter)
