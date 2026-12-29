@@ -142,9 +142,14 @@ class CallbackData(BaseModel):
             ):
                 # pack() writes None as an empty part, so an empty part means None
                 # when the field accepts it, even if its default is something else.
-                if _annotation_allows_none(field) or field.default is PydanticUndefined:
+                if _annotation_allows_none(field):
                     parsed_value = None
-                else:
+                elif field.default is PydanticUndefined:
+                    # No plain default: the field is only optional through a
+                    # default_factory, so omit it and let the factory run
+                    # instead of feeding None to a non-optional field.
+                        continue
+                    else:
                     parsed_value = field.default
             payload[k] = parsed_value
         return cls(**payload)
