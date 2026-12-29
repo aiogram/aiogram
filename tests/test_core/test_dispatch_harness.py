@@ -186,6 +186,41 @@ def test_shims_are_undone():
     assert not isinstance(decode.decode_update(b'{"update_id": 1}'), tag.types.Update)
 
 
+def test_the_tags_type_checks_take_the_native_class_first():
+    # D124: a native view passes `Command` and `UserContextMiddleware` without the ABC shim
+    tag = scratch.load()
+    command = importlib.import_module(f"{scratch.NAME}.filters.command")
+    context = importlib.import_module(f"{scratch.NAME}.dispatcher.middlewares.user_context")
+    original = command.Message, context.Update
+    assert original == (tag.types.Message, tag.types.Update)
+    meta = type(tag.types.TelegramObject)
+    command.Message = (views.Message, original[0])  # already patched (attribution's variants)
+    scratch.install_shims(tag, views)
+    scratch.install_shims(tag, views)  # a second install does not nest
+    registry.register(views.Update, scratch.update_class(tag, views))
+    try:
+        assert command.Message == (views.Message, original[0])
+        assert context.Update == (views.Update, original[1])
+        # `last` passes all 52 handlers, 26 of them `Command` filters
+        cell = b12.prepare(
+            tag, TOPOLOGY, UPDATES, fsm=True, position="last", decode=decode.decode_update
+        )
+        check, calls = vars(meta)["__instancecheck__"], []
+        meta.__instancecheck__ = lambda cls, obj: calls.append(cls) or check(cls, obj)
+        try:
+            outcomes = asyncio.run(cell.outcomes())
+        finally:
+            meta.__instancecheck__ = check
+        assert outcomes == ["h51"]
+        assert calls == []  # a whole dispatch, and no check went through the shim
+        update = cell.make()[0]
+        assert isinstance(update.message, original[0])  # other checks still use the shim
+    finally:
+        registry.register(views.Update, views.Update)
+        scratch.remove_shims(tag)
+    assert (command.Message, context.Update) == original
+
+
 def test_the_copy_lives_at_the_git_top_level(monkeypatch):
     # a ref's side imports aiogram from an exported tree inside the checkout (`.benchmarks/trees`)
     exported = ROOT / "benchmarks" / "b_gate" / "dispatch" / "__init__.py"  # a subdirectory

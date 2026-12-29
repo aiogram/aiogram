@@ -287,6 +287,7 @@ def run(
     ``--ref`` is how the frozen optimised-3.x baseline is recorded: the tag's installed aiogram,
     this checkout's harness and corpus, as one side of ``compare`` would run it.
     """
+    load = host_load()
     with tempfile.TemporaryDirectory(prefix="aiogram-bench-") as tmp:
         tree = {"ref": WORKTREE, **tree_env(REPO)}
         if side is None and ref is not None:
@@ -300,14 +301,22 @@ def run(
             doc = new_document("run", settings, env)
             cases = select(side.call("cases"), spec, set(Corpus().entries))
             doc["results"], _ = measure({"run": side}, cases, settings, log)
+            doc["host_load"] = {"start": load, "end": host_load()}
         finally:
             side.close()
     return redact_paths(doc, REPO)
 
 
+def host_load() -> list[float] | None:
+    """1 / 5 / 15-minute load averages around a run (B-13's idle check); None without them."""
+    getloadavg = getattr(os, "getloadavg", None)
+    return [round(value, 2) for value in getloadavg()] if getloadavg else None
+
+
 def compare(
     base: str, head: str, spec: str, settings: Settings, log: TextIO | None = None
 ) -> dict[str, Any]:
+    load = host_load()
     with tempfile.TemporaryDirectory(prefix="aiogram-bench-") as tmp:
         harness = copy_harness(Path(tmp))
         sides: dict[str, Side] = {}
@@ -327,6 +336,7 @@ def compare(
             cases = select(available, spec, set(Corpus().entries))
             doc = new_document("compare", settings, envs)
             doc["results"], doc["comparison"] = measure(sides, cases, settings, log)
+            doc["host_load"] = {"start": load, "end": host_load()}
         finally:
             for side in sides.values():
                 try:

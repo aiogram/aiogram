@@ -98,6 +98,7 @@ class Worker:
         self.round_trips = 0
         self.last_rss: dict[str, Any] | None = None
         self.rss_queue: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        self.rss_started = 0  # sample pairs started for this case
 
     # -- protocol operations -------------------------------------------------------------------
 
@@ -280,11 +281,14 @@ class Worker:
     def _rss_sample(self) -> float:
         """(RSS with n retained objects - RSS with none) / n, each from a fresh subprocess.
 
-        A ``parallel`` case starts every sample's pair at once on its first sample.
+        A ``parallel`` case starts every sample's pair at once on its first sample, or
+        ``Settings.rss_jobs`` pairs at a time when set (a host without RAM for all of them).
         """
         assert self.case is not None and self.ctx is not None
         if not self.rss_queue:
-            pairs = self.settings.repeats if self.case.parallel else 1
+            left = max(1, self.settings.repeats - self.rss_started)
+            pairs = min(self.settings.rss_jobs or left, left) if self.case.parallel else 1
+            self.rss_started += pairs
             procs = [self._rss_child(n) for _ in range(pairs) for n in (0, self.case.n)]
             try:
                 readings = [self._rss_reading(p) for p in procs]

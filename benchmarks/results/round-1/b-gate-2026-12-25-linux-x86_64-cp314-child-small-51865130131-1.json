@@ -1,0 +1,496 @@
+{
+ "schema": 1,
+ "kind": "compare",
+ "created": "2026-12-26T00:59:58+00:00",
+ "argv": [
+  "benchmarks/__main__.py",
+  "compare",
+  "--base",
+  "v4-baseline/3.x-optimised",
+  "--head",
+  "WORKTREE",
+  "--cases",
+  "memory.retained.child.chat,memory.retained.child.user",
+  "--loop",
+  "uvloop",
+  "--rss-jobs",
+  "4",
+  "--out",
+  "out/b-gate-2026-12-25-linux-x86_64-cp314-child-small-51865130131-1.json"
+ ],
+ "settings": {
+  "repeats": 7,
+  "warmup": 20,
+  "min_sample_s": 0.2,
+  "gc": false,
+  "duration_s": 30.0,
+  "interval_s": 1.0,
+  "loop": "uvloop",
+  "round_trips": 20,
+  "adapter": "auto",
+  "rss_jobs": 4
+ },
+ "env": {
+  "base": {
+   "ref": "v4-baseline/3.x-optimised",
+   "git": {
+    "commit": "e3795187c0cfcc505a2935ba8df53f54a39daa85",
+    "dirty": false
+   },
+   "uv_lock_sha256": "8f61c59f17c5313e04ea008800aa45c2407e182b671ee28ac6b4c88271cc0a6d",
+   "python": {
+    "version": "3.14.4",
+    "implementation": "CPython",
+    "build": [
+     "main",
+     "Aug 20 2026 10:41:58"
+    ],
+    "compiler": "GCC 15.2.0",
+    "executable": ".benchmarks/venvs/e3795187c0cfcc505a2935ba8df53f54a39daa85-cpython3.14.4/bin/python",
+    "free_threaded": false,
+    "gil_enabled": true
+   },
+   "os": {
+    "system": "Linux",
+    "release": "7.0.0-1024-azure",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "machine": "x86_64"
+   },
+   "cpu": {
+    "model": "AMD EPYC 9V74 80-Core Processor",
+    "logical_cores": 4,
+    "physical_cores": 2,
+    "governor": null
+   },
+   "boot": "efb3e102a8f8b9d9",
+   "loop": {
+    "name": "uvloop",
+    "uvloop": "0.23.0"
+   },
+   "packages": {
+    "aiogram": "3.34.0",
+    "pydantic": "2.14.2",
+    "aiohttp": "3.14.5"
+   },
+   "corpus": {
+    "manifest_sha256": "5d419751548ee5d96b73971e896f143386a4187c11da4bdfb1b6d8d8c3ab877a"
+   },
+   "extra": {
+    "core": null
+   },
+   "adapter": "aiogram3"
+  },
+  "head": {
+   "ref": "WORKTREE",
+   "git": {
+    "commit": "217ee3af57c71e42b1d4318d67f78526c59b5501",
+    "dirty": false
+   },
+   "uv_lock_sha256": "04dae75e6b0a6c364c8837e727fc16dbba4b3db84d77e5808a25f9a1cf203104",
+   "cargo_lock_sha256": "f1202677ea7db991f66d921e7621c99e42bd4e54c8b11ae0b04d6b725215ab69",
+   "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+   "maturin_at_run": "maturin 1.17.1",
+   "python": {
+    "version": "3.14.4",
+    "implementation": "CPython",
+    "build": [
+     "main",
+     "Aug 20 2026 10:41:58"
+    ],
+    "compiler": "GCC 15.2.0",
+    "executable": ".venv/bin/python",
+    "free_threaded": false,
+    "gil_enabled": true
+   },
+   "os": {
+    "system": "Linux",
+    "release": "7.0.0-1024-azure",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "machine": "x86_64"
+   },
+   "cpu": {
+    "model": "AMD EPYC 9V74 80-Core Processor",
+    "logical_cores": 4,
+    "physical_cores": 2,
+    "governor": null
+   },
+   "boot": "efb3e102a8f8b9d9",
+   "loop": {
+    "name": "uvloop",
+    "uvloop": "0.23.0"
+   },
+   "packages": {
+    "aiogram": "3.34.0",
+    "pydantic": "2.14.2",
+    "aiohttp": "3.14.5"
+   },
+   "corpus": {
+    "manifest_sha256": "5d419751548ee5d96b73971e896f143386a4187c11da4bdfb1b6d8d8c3ab877a"
+   },
+   "extra": {
+    "core": {
+     "version": "3.34.0",
+     "pyo3_version": "0.30.1",
+     "profile": "release",
+     "lto": "thin",
+     "target": "x86_64-unknown-linux-gnu"
+    },
+    "alloc_stats": true,
+    "flags_at_run": {}
+   },
+   "adapter": "aiogram4"
+  }
+ },
+ "results": [
+  {
+   "case": "memory.retained.child.chat",
+   "variant": {},
+   "label": "memory.retained.child.chat",
+   "side": "base",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": false,
+    "ratio": null,
+    "threshold": null,
+    "inputs": [
+     {
+      "id": "response.getUpdates.100.spike",
+      "sha256": "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "response.getUpdates.100.spike",
+     "sha256": "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    3072.0,
+    2877.93152,
+    3039.06816,
+    3013.55008,
+    2847.90784,
+    2933.3504,
+    3063.84896
+   ],
+   "median": 3013.55008,
+   "iqr": 145.8176000000003,
+   "p5": 2856.914944,
+   "p95": 3069.554688,
+   "min": 2847.90784,
+   "max": 3072.0,
+   "memory": {
+    "tracemalloc": {
+     "peak": 2835998,
+     "retained": 70906
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 93913088,
+      "shared": 23453696,
+      "peak": 101036032,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 400297984,
+      "shared": 23592960,
+      "peak": 400093184,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.retained.child.chat",
+   "variant": {},
+   "label": "memory.retained.child.chat",
+   "side": "head",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": false,
+    "ratio": null,
+    "threshold": null,
+    "inputs": [
+     {
+      "id": "response.getUpdates.100.spike",
+      "sha256": "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "response.getUpdates.100.spike",
+     "sha256": "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    1873.18272,
+    1878.99904,
+    1873.7152,
+    1874.86208,
+    1877.89312,
+    1875.23072,
+    1878.016
+   ],
+   "median": 1875.23072,
+   "iqr": 3.6659199999999146,
+   "p5": 1873.3424639999998,
+   "p95": 1878.7041279999999,
+   "min": 1873.18272,
+   "max": 1878.99904,
+   "memory": {
+    "tracemalloc": {
+     "peak": 164083,
+     "retained": 352
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 186155008,
+      "shared": 25108480,
+      "peak": 192843776,
+      "source": "statm",
+      "alloc_stats": [
+       22888,
+       438328
+      ]
+     },
+     "full": {
+      "current": 373956608,
+      "shared": 25354240,
+      "peak": 373768192,
+      "source": "statm",
+      "alloc_stats": [
+       102322888,
+       102737305
+      ]
+     },
+     "alloc_stats_per_object": 1023.0
+    }
+   }
+  },
+  {
+   "case": "memory.retained.child.user",
+   "variant": {},
+   "label": "memory.retained.child.user",
+   "side": "base",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": false,
+    "ratio": null,
+    "threshold": null,
+    "inputs": [
+     {
+      "id": "response.getUpdates.100.spike",
+      "sha256": "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "response.getUpdates.100.spike",
+     "sha256": "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    1624.30976,
+    1628.3648,
+    1628.85632,
+    1632.50176,
+    1626.03008,
+    1631.19104,
+    1626.56256
+   ],
+   "median": 1628.3648,
+   "iqr": 3.7273600000000897,
+   "p5": 1624.825856,
+   "p95": 1632.1085440000002,
+   "min": 1624.30976,
+   "max": 1632.50176,
+   "memory": {
+    "tracemalloc": {
+     "peak": 2835978,
+     "retained": 69766
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 94097408,
+      "shared": 23646208,
+      "peak": 101822464,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 256753664,
+      "shared": 23515136,
+      "peak": 256327680,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.retained.child.user",
+   "variant": {},
+   "label": "memory.retained.child.user",
+   "side": "head",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": false,
+    "ratio": null,
+    "threshold": null,
+    "inputs": [
+     {
+      "id": "response.getUpdates.100.spike",
+      "sha256": "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "response.getUpdates.100.spike",
+     "sha256": "c94f31b7751abcb63de4df11ac1c6cd5b03d816fd8a3a566406d677262235283"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    1879.36768,
+    1876.7872,
+    1877.68832,
+    1873.42848,
+    1877.23776,
+    1877.1968,
+    1874.00192
+   ],
+   "median": 1877.1968,
+   "iqr": 2.068480000000136,
+   "p5": 1873.6005120000002,
+   "p95": 1878.8638720000004,
+   "min": 1873.42848,
+   "max": 1879.36768,
+   "memory": {
+    "tracemalloc": {
+     "peak": 164083,
+     "retained": 352
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 186544128,
+      "shared": 25542656,
+      "peak": 192974848,
+      "source": "statm",
+      "alloc_stats": [
+       22888,
+       438328
+      ]
+     },
+     "full": {
+      "current": 373944320,
+      "shared": 25419776,
+      "peak": 373420032,
+      "source": "statm",
+      "alloc_stats": [
+       102322888,
+       102737305
+      ]
+     },
+     "alloc_stats_per_object": 1023.0
+    }
+   }
+  }
+ ],
+ "comparison": [
+  {
+   "case": "memory.retained.child.chat",
+   "variant": {},
+   "label": "memory.retained.child.chat",
+   "delta_median": -0.3777336794748073,
+   "ci95": [
+    -0.3880696782128581,
+    -0.34748512709572743
+   ],
+   "delta_abs": -1138.31936,
+   "mwu_p": 0.0005827505827505828
+  },
+  {
+   "case": "memory.retained.child.user",
+   "variant": {},
+   "label": "memory.retained.child.user",
+   "delta_median": 0.15281096717394038,
+   "ci95": [
+    0.15050167224080258,
+    0.15449141014660683
+   ],
+   "delta_abs": 248.83199999999988,
+   "mwu_p": 0.0005827505827505828
+  }
+ ],
+ "host_load": {
+  "start": [
+   1.57,
+   2.44,
+   3.36
+  ],
+  "end": [
+   2.82,
+   2.74,
+   3.39
+  ]
+ }
+}

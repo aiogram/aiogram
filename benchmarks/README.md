@@ -9,6 +9,9 @@ uv run python -m benchmarks run     --cases <id,...|all|gate> [--ref <git-ref>] 
 uv run python -m benchmarks compare --base <git-ref> --head <git-ref|WORKTREE> --cases <id,...> [--out …]
 uv run python -m benchmarks report  <a.json> [<b.json>] [--baseline <frozen.json> ...]
 uv run python -m benchmarks selfcheck       # the memory estimators on 100 MB (B-02)
+uv run python -m benchmarks semantic --out <file>   # the gate's [[semantic]] test ids (B-13)
+uv run python -m benchmarks judge [<file> ...] [--result <md>]   # the B gate verdict (B-13)
+uv run python -m benchmarks.b_gate.cost --out <file>  # build / import cost, informational (B-13)
 make bench                                  # run --cases all; extra flags: make bench args="--out …"
 ```
 
@@ -163,6 +166,22 @@ Each calls only the adapter's `GATE` hooks; the hook per metric is listed in `ca
   on the others, without a comparison row.
 - **Ratios.** `report` adds the ratio in the gate's direction (`speedup` = base / head, `slowdown`
   = head / base); it judges nothing (B-13 does).
+- **`--rss-jobs N`.** RSS cases start their fresh-subprocess samples in batches of `N` (default: all
+  repeats at once). On a small host a 3.x sample of `memory.retained.child` holds about 4 GB, so the
+  gate workflow runs it with 2.
+- **Judge (B-13).** `judge` reads `results/b-gate-*.json` (or the files given) and writes the verdict
+  and the gated rows between the `judge:begin` / `judge:end` markers of `b_gate/RESULT.md`. It
+  applies `gate.toml` as written: `compare` documents give the ratios (base = the tag, head = the
+  checkout with `_core`), each 3.x median is checked against the frozen baseline of the same
+  machine session (`env.boot`), `semantic` documents give the test outcomes. Per platform ×
+  interpreter × workload the first valid attempt by creation time is final; an invalid attempt
+  (wrong protocol, dirty tree, drift, other measured code than the first gated document) is listed
+  with its reason, and after three the cell stays `invalid`. Any valid failing item gives NO-GO;
+  otherwise any missing or invalid item gives INCOMPLETE; GO needs every item to pass.
+- **Gate workflow.** The *Benchmarks* workflow's `gate` input runs the probe (a tag-vs-tag A/A
+  compare per runner), the gated Linux x86_64 runs (per case group one VM: its own frozen baseline,
+  then the compare), the semantic ids on cp311 / cp314t, the cost script, or the informational
+  interpreters. Each job uploads its documents as an artifact.
 
 ## Layout
 

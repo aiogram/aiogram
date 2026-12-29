@@ -1,6 +1,7 @@
 """The B gate side of the benchmark harness (B-02): gate.toml workloads, the 4.0 adapter, the
 warm-up, the memory estimator and the run record."""
 
+import argparse
 import gc
 import importlib.util
 import io
@@ -359,6 +360,17 @@ def test_parallel_rss_samples_start_at_once(monkeypatch):
         assert side.call("sample") == 10
         assert len(launched) == 2 * FAST.repeats
         assert worker.last_rss["alloc_stats_per_object"] == 4
+        # --rss-jobs 2: pairs start two at a time, never more than `repeats` in all
+        worker.settings.rss_jobs = 2
+        side.call("finish")
+        launched.clear()
+        side.call("prepare", case="memory.retained.child", variant={})
+        worker.case.n = 10
+        side.call("sample")
+        assert launched == [0, 10] * 2
+        for _ in range(FAST.repeats - 1):
+            side.call("sample")
+        assert launched == [0, 10] * FAST.repeats
     finally:
         worker.rss_queue = []
         side.close()
@@ -667,6 +679,14 @@ def test_gate_ratio():
     assert gate_ratio({"median": 0.0}, head) == ""
 
 
+def test_cli_rss_jobs_is_zero_or_a_positive_count():
+    assert cli.jobs("0") == 0
+    assert cli.jobs("2") == 2
+    for bad in ("-1", "two", ""):
+        with pytest.raises(argparse.ArgumentTypeError, match="0 or a positive count"):
+            cli.jobs(bad)
+
+
 def test_cli_report_with_baseline(tmp_path, capsys):
     frozen = {"schema": 1, "kind": "run", "env": _env(), "results": [_gate_row("parse.x", 100.0)]}
     doc = {
@@ -697,6 +717,8 @@ def test_cli_run_out_auto_and_ref(tmp_path, monkeypatch):
     doc = json.loads(written.read_text())
     assert doc["env"]["ref"] == "v4-baseline/x"
     assert len(doc["env"]["harness"]["git"]["commit"]) == 40
+    if hasattr(os, "getloadavg"):
+        assert len(doc["host_load"]["start"]) == len(doc["host_load"]["end"]) == 3
     assert doc["settings"]["adapter"] == "auto"
 
 

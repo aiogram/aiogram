@@ -36,6 +36,11 @@ REWRITE = 2  # bump when the rewrite rules change: it names the cached copy
 _STRING = re.compile(r"""(["'])aiogram\.""")
 _CHECKS = ("__instancecheck__", "__subclasscheck__")
 _ORIGINAL: dict[type, dict[str, Any]] = {}  # metaclass -> its own checks before install_shims
+# The tag's type checks a dispatch reaches (`Command.__call__`, `UserContextMiddleware.__call__`):
+# their module global becomes ``(native class, tag class)``, so a native view passes on CPython's
+# exact-type path, as a 4.x check against its own class does, instead of the ABC shim (D124).
+_OWN_CLASS = (("filters.command", "Message"), ("dispatcher.middlewares.user_context", "Update"))
+_GLOBALS: dict[tuple[str, str], Any] = {}  # (module, name) -> the tag's class before install_shims
 
 
 def _rename(source: str, old: str, new: str) -> str:
@@ -149,8 +154,9 @@ def install_shims(tag: types.ModuleType, views: types.ModuleType) -> list[str]:
     process (the native side only; the 3.x side of ``compare`` runs the tag unpatched). An exact
     type match never reaches ``__instancecheck__`` in CPython, so 3.x objects on this side pay it
     only on subclass checks (``InaccessibleMessage`` against a ``Message``). Then every native view
-    class is registered on the tag's pydantic class of the same name. :func:`remove_shims` puts
-    pydantic's checks back (the registrations stay, and are ignored again).
+    class is registered on the tag's pydantic class of the same name, and the checks in
+    ``_OWN_CLASS`` take the native class first (D124). :func:`remove_shims` puts pydantic's checks
+    and the tag's globals back (the registrations stay, and are ignored again).
     """
     meta = type(tag.types.TelegramObject)
     _ORIGINAL.setdefault(meta, {k: vars(meta).get(k) for k in _CHECKS})
@@ -164,6 +170,11 @@ def install_shims(tag: types.ModuleType, views: types.ModuleType) -> list[str]:
                 warnings.simplefilter("ignore", UserWarning)
                 twin.register(native)
             shimmed.append(name)
+    for module_name, name in _OWN_CLASS:
+        module = importlib.import_module(f"{tag.__name__}.{module_name}")
+        tag_class = getattr(tag.types, name)  # what the module imported, whatever patched it since
+        _GLOBALS[module_name, name] = tag_class
+        setattr(module, name, (getattr(views, name), tag_class))
     return shimmed
 
 
@@ -174,3 +185,6 @@ def remove_shims(tag: types.ModuleType) -> None:
             delattr(meta, name)
         else:
             setattr(meta, name, original)
+    for (module_name, name), original in _GLOBALS.items():
+        setattr(importlib.import_module(f"{tag.__name__}.{module_name}"), name, original)
+    _GLOBALS.clear()

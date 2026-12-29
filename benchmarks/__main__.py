@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks import memory
-from benchmarks.harness import Settings, load_document
+from benchmarks.harness import PACKAGE, Settings, load_document
 from benchmarks.runner import (
     WORKTREE,
     compare,
@@ -66,6 +66,15 @@ def duration(value: str) -> float:
     return seconds
 
 
+def jobs(value: str) -> int:
+    """``--rss-jobs``: 0 (all at once) or a positive count."""
+    count = int(value) if value.isdigit() else -1
+    if count < 0:
+        msg = f"expected 0 or a positive count, got {value!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return count
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m benchmarks", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -82,6 +91,12 @@ def main(argv: list[str] | None = None) -> None:
     common.add_argument("--interval", type=duration, default=1.0, help="sustained: sample every")
     common.add_argument(
         "--loop", choices=["auto", "asyncio", "uvloop"], default="auto", help="auto: uvloop if any"
+    )
+    common.add_argument(
+        "--rss-jobs",
+        type=jobs,
+        default=0,
+        help="parallel RSS cases: sample pairs at once (default 0: all; RAM-bound hosts)",
     )
     common.add_argument(
         "--adapter",
@@ -107,8 +122,31 @@ def main(argv: list[str] | None = None) -> None:
         help="frozen baseline file(s): also print the gate.toml drift check of the 3.x side",
     )
     sub.add_parser("selfcheck", help="100 MB through the RSS estimator and _alloc_stats")
+    jdg = sub.add_parser("judge", help="the B gate verdict (B-13); writes the RESULT.md block")
+    jdg.add_argument(
+        "files", nargs="*", type=Path, help="result documents (default: results/b-gate-*.json)"
+    )
+    jdg.add_argument("--result", type=Path, default=PACKAGE / "b_gate" / "RESULT.md")
+    sem = sub.add_parser("semantic", help="run gate.toml's semantic test ids, record outcomes")
+    sem.add_argument("--out", type=Path, required=True)
 
     args = parser.parse_args(argv)
+    if args.command == "judge":
+        from benchmarks import judge  # noqa: PLC0415  imports every gate case
+
+        files = args.files or sorted((PACKAGE / "results").glob("b-gate-*.json"))
+        sys.stdout.write(f"verdict: {judge.main(files, args.result, PACKAGE.parent)}\n")
+        return
+    if args.command == "semantic":
+        from benchmarks import judge  # noqa: PLC0415
+
+        doc = judge.run_semantic(PACKAGE.parent)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+        sys.stdout.writelines(f"{t['outcome']:8} {t['test']}\n" for t in doc["tests"])
+        if any(t["outcome"] != "passed" for t in doc["tests"]):
+            raise SystemExit(1)
+        return
     if args.command == "selfcheck":
         if not selfcheck(sys.stdout):
             raise SystemExit(1)
@@ -128,6 +166,7 @@ def main(argv: list[str] | None = None) -> None:
         interval_s=args.interval,
         loop=args.loop,
         adapter=args.adapter,
+        rss_jobs=args.rss_jobs,
     )
     if args.command == "run":
         doc = run(args.cases, settings, log=sys.stderr, ref=args.ref)

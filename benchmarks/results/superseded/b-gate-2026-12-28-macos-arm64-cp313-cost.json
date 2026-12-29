@@ -1,0 +1,130 @@
+{
+ "schema": 1,
+ "kind": "cost",
+ "created": "2026-12-28T04:46:08+00:00",
+ "argv": [
+  "/Users/illemius/orca/workspaces/aiogram4/B-13-gate-run-go-no/benchmarks/b_gate/cost.py",
+  "--out",
+  "benchmarks/results/b-gate-2026-12-28-macos-arm64-cp313-cost.json"
+ ],
+ "env": {
+  "python": {
+   "version": "3.13.7",
+   "implementation": "CPython",
+   "build": [
+    "main",
+    "Sep 18 2025 22:52:34"
+   ],
+   "compiler": "Clang 20.1.4 ",
+   "executable": "/Users/illemius/orca/workspaces/aiogram4/B-13-gate-run-go-no/.benchmarks/b13/venv-cp313/bin/python",
+   "free_threaded": false,
+   "gil_enabled": true
+  },
+  "os": {
+   "system": "Darwin",
+   "release": "27.0.0",
+   "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+   "machine": "arm64"
+  },
+  "cpu": {
+   "model": "Apple M2 Pro",
+   "logical_cores": 10,
+   "physical_cores": 10,
+   "governor": null
+  },
+  "boot": "7470d7cebe40caed",
+  "loop": {
+   "name": "n/a",
+   "uvloop": null
+  },
+  "packages": {
+   "aiogram": "3.34.0",
+   "pydantic": "2.14.2",
+   "aiohttp": "3.14.5"
+  },
+  "corpus": {
+   "manifest_sha256": "5d419751548ee5d96b73971e896f143386a4187c11da4bdfb1b6d8d8c3ab877a"
+  },
+  "extra": {
+   "core": {
+    "version": "3.34.0",
+    "pyo3_version": "0.30.1",
+    "profile": "release",
+    "lto": "thin",
+    "target": "aarch64-apple-darwin"
+   },
+   "alloc_stats": true,
+   "flags_at_run": {}
+  },
+  "git": {
+   "commit": "c2eccb5bc7215c951b0a8167e3250814d0e157b3",
+   "dirty": true
+  },
+  "uv_lock_sha256": "04dae75e6b0a6c364c8837e727fc16dbba4b3db84d77e5808a25f9a1cf203104",
+  "cargo_lock_sha256": "f1202677ea7db991f66d921e7621c99e42bd4e54c8b11ae0b04d6b725215ab69",
+  "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+  "maturin_at_run": "maturin 1.17.1"
+ },
+ "items": [
+  {
+   "name": "cold build, dev",
+   "value": 12.358,
+   "unit": "s"
+  },
+  {
+   "name": "helper-edit rebuild, dev (median of 3)",
+   "value": 1.357,
+   "unit": "s"
+  },
+  {
+   "name": ".so size, dev",
+   "value": 10882608,
+   "unit": "B"
+  },
+  {
+   "name": "cold build, release",
+   "value": 14.904,
+   "unit": "s"
+  },
+  {
+   "name": "helper-edit rebuild, release (median of 3)",
+   "value": 6.717,
+   "unit": "s"
+  },
+  {
+   "name": ".so size, release",
+   "value": 2004608,
+   "unit": "B"
+  },
+  {
+   "name": "_core import, release (median of 7 processes)",
+   "value": 0.969,
+   "unit": "ms"
+  },
+  {
+   "name": "_core import footprint, release (median of 7)",
+   "value": 145277072,
+   "unit": "B"
+  },
+  {
+   "name": "codegen units, release (-C save-temps)",
+   "value": 16,
+   "unit": ""
+  },
+  {
+   "name": "unit object size, total",
+   "value": 3276384,
+   "unit": "B"
+  },
+  {
+   "name": "unit object size, largest",
+   "value": 320312,
+   "unit": "B"
+  },
+  {
+   "name": "unit object size, median",
+   "value": 198844.0,
+   "unit": "B"
+  }
+ ]
+}

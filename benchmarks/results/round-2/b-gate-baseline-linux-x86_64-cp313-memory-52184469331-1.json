@@ -1,0 +1,577 @@
+{
+ "schema": 1,
+ "kind": "run",
+ "created": "2026-12-27T22:57:47+00:00",
+ "argv": [
+  "benchmarks/__main__.py",
+  "run",
+  "--ref",
+  "v4-baseline/3.x-optimised",
+  "--cases",
+  "memory.retained.untouched,memory.retained.typical-access,memory.retained.materialised,memory.retained.raw,memory.sustained-gc",
+  "--loop",
+  "uvloop",
+  "--rss-jobs",
+  "0",
+  "--out",
+  "out/b-gate-baseline-linux-x86_64-cp313-memory-52184469331-1.json"
+ ],
+ "settings": {
+  "repeats": 7,
+  "warmup": 20,
+  "min_sample_s": 0.2,
+  "gc": false,
+  "duration_s": 30.0,
+  "interval_s": 1.0,
+  "loop": "uvloop",
+  "round_trips": 20,
+  "adapter": "auto",
+  "rss_jobs": 0
+ },
+ "env": {
+  "python": {
+   "version": "3.13.18",
+   "implementation": "CPython",
+   "build": [
+    "main",
+    "Dec 15 2026 20:42:28"
+   ],
+   "compiler": "Clang 23.1.3 ",
+   "executable": ".benchmarks/venvs/e3795187c0cfcc505a2935ba8df53f54a39daa85-cpython3.13.18/bin/python",
+   "free_threaded": false,
+   "gil_enabled": true
+  },
+  "os": {
+   "system": "Linux",
+   "release": "7.0.0-1024-azure",
+   "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+   "machine": "x86_64"
+  },
+  "cpu": {
+   "model": "AMD EPYC 9V74 80-Core Processor",
+   "logical_cores": 4,
+   "physical_cores": 2,
+   "governor": null
+  },
+  "boot": "6649bb21fd938bdf",
+  "loop": {
+   "name": "uvloop",
+   "uvloop": "0.23.0"
+  },
+  "packages": {
+   "aiogram": "3.34.0",
+   "pydantic": "2.14.2",
+   "aiohttp": "3.14.5"
+  },
+  "corpus": {
+   "manifest_sha256": "5d419751548ee5d96b73971e896f143386a4187c11da4bdfb1b6d8d8c3ab877a"
+  },
+  "extra": {
+   "core": null
+  },
+  "adapter": "aiogram3",
+  "ref": "v4-baseline/3.x-optimised",
+  "git": {
+   "commit": "e3795187c0cfcc505a2935ba8df53f54a39daa85",
+   "dirty": false
+  },
+  "uv_lock_sha256": "8f61c59f17c5313e04ea008800aa45c2407e182b671ee28ac6b4c88271cc0a6d",
+  "harness": {
+   "git": {
+    "commit": "c2eccb5bc7215c951b0a8167e3250814d0e157b3",
+    "dirty": false
+   },
+   "uv_lock_sha256": "04dae75e6b0a6c364c8837e727fc16dbba4b3db84d77e5808a25f9a1cf203104",
+   "cargo_lock_sha256": "f1202677ea7db991f66d921e7621c99e42bd4e54c8b11ae0b04d6b725215ab69",
+   "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+   "maturin_at_run": "maturin 1.17.1"
+  }
+ },
+ "results": [
+  {
+   "case": "memory.retained.untouched",
+   "variant": {},
+   "label": "memory.retained.untouched",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": true,
+    "ratio": "speedup",
+    "threshold": {
+     "ratio": "speedup",
+     "min": 4.0
+    },
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    41583.53408,
+    41583.73888,
+    41589.06368,
+    41583.0016,
+    41584.80384,
+    41588.65408,
+    41583.98464
+   ],
+   "median": 41583.98464,
+   "iqr": 3.092479999999341,
+   "p5": 41583.161344,
+   "p95": 41588.9408,
+   "min": 41583.0016,
+   "max": 41589.06368,
+   "memory": {
+    "tracemalloc": {
+     "peak": 40534,
+     "retained": 40270
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 83525632,
+      "shared": 26304512,
+      "peak": 95973376,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 4241924096,
+      "shared": 26341376,
+      "peak": 4241698816,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.retained.typical-access",
+   "variant": {},
+   "label": "memory.retained.typical-access",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": true,
+    "ratio": "speedup",
+    "threshold": {
+     "ratio": "speedup",
+     "min": 4.0
+    },
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    41583.04256,
+    41582.10048,
+    41584.18944,
+    41584.96768,
+    41581.3632,
+    41582.30528,
+    41584.35328
+   ],
+   "median": 41583.04256,
+   "iqr": 2.0684800000017276,
+   "p5": 41581.584384,
+   "p95": 41584.78336,
+   "min": 41581.3632,
+   "max": 41584.96768,
+   "memory": {
+    "tracemalloc": {
+     "peak": 40534,
+     "retained": 40270
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 83456000,
+      "shared": 26234880,
+      "peak": 95973376,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 4241891328,
+      "shared": 26296320,
+      "peak": 4241645568,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.retained.materialised",
+   "variant": {},
+   "label": "memory.retained.materialised",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": false,
+    "ratio": null,
+    "threshold": null,
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    41578.16832,
+    41583.90272,
+    41583.86176,
+    41584.2304,
+    41584.80384,
+    41582.71488,
+    41578.16832
+   ],
+   "median": 41583.86176,
+   "iqr": 3.6249600000010105,
+   "p5": 41578.16832,
+   "p95": 41584.631808,
+   "min": 41578.16832,
+   "max": 41584.80384,
+   "memory": {
+    "tracemalloc": {
+     "peak": 40534,
+     "retained": 40270
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 83632128,
+      "shared": 26406912,
+      "peak": 95973376,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 4241448960,
+      "shared": 25866240,
+      "peak": 4241330176,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.retained.raw",
+   "variant": {},
+   "label": "memory.retained.raw",
+   "status": "ok",
+   "gate": {
+    "metric": "memory",
+    "gated": false,
+    "ratio": null,
+    "threshold": null,
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "B",
+   "kind": "rss",
+   "loops": 100000,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    62020.15744,
+    62019.82976,
+    62016.18432,
+    62015.24224,
+    62017.69984,
+    62020.77184,
+    62017.90464
+   ],
+   "median": 62017.90464,
+   "iqr": 3.0515200000008917,
+   "p5": 62015.524864,
+   "p95": 62020.58752,
+   "min": 62015.24224,
+   "max": 62020.77184,
+   "memory": {
+    "tracemalloc": {
+     "peak": 60070,
+     "retained": 59670
+    },
+    "rss": {
+     "n": 100000,
+     "source": "statm",
+     "empty": {
+      "current": 83542016,
+      "shared": 26304512,
+      "peak": 95973376,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "full": {
+      "current": 6285332480,
+      "shared": 26214400,
+      "peak": 6285086720,
+      "source": "statm",
+      "alloc_stats": null
+     },
+     "alloc_stats_per_object": null
+    }
+   }
+  },
+  {
+   "case": "memory.sustained-gc",
+   "variant": {},
+   "label": "memory.sustained-gc",
+   "status": "ok",
+   "gate": {
+    "metric": "sustained",
+    "gated": true,
+    "ratio": null,
+    "threshold": {
+     "growth_max": 0.05,
+     "window_s": 300
+    },
+    "inputs": [
+     {
+      "id": "update.realistic",
+      "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+     }
+    ]
+   },
+   "fixtures": [
+    {
+     "id": "update.realistic",
+     "sha256": "2ffc2757fdfe7b680f2b44700b12f954960beba4bcf87f55f45e9a7b5edc18fe"
+    }
+   ],
+   "unit": "us",
+   "kind": "sustained",
+   "loops": 0,
+   "warmup": {
+    "round_trips": 20,
+    "methods": [
+     "sendMessage",
+     "getUpdates"
+    ]
+   },
+   "samples": [
+    98.2783361941857,
+    97.63736814425378,
+    98.39777877789093,
+    97.50438259348978,
+    97.57088896861143,
+    97.71332360451582,
+    98.75237652404336,
+    97.6714384522457,
+    97.62513125628597,
+    98.85045396282999,
+    98.59288382228448,
+    97.9452186633311,
+    97.39994619480225,
+    97.98560747909944,
+    98.88108351987024,
+    97.43428519490303,
+    97.48804664613895,
+    98.90807921280576,
+    98.0999107802393,
+    97.6711949101303,
+    98.06957175235928,
+    98.5425738628009,
+    97.5392037576033,
+    97.99665439808275,
+    97.48988618469524,
+    98.43533149543907,
+    97.6652842085815,
+    98.5434589653835,
+    99.02004988253076,
+    98.19159347872483,
+    98.82169705321837,
+    98.80107042777973,
+    97.33134000177256,
+    97.4247652489679,
+    97.39895270991155,
+    97.32133058771696,
+    97.06160975740362,
+    96.97668879044974,
+    97.04151338643283,
+    98.29914505914365,
+    98.65209496024899,
+    97.73768589005599,
+    97.98951542519292,
+    97.0054187630668,
+    97.15328489420148,
+    97.33436684627871,
+    97.37657307310124,
+    97.29712471581891,
+    97.4957270239902,
+    97.26596654966454,
+    98.41704958122138,
+    98.37204880661002,
+    98.32595239916917,
+    98.81722447766377,
+    97.40383732441816,
+    97.3523599119273,
+    98.71133135531042
+   ],
+   "median": 97.71332360451582,
+   "iqr": 1.0132122568032145,
+   "p5": 97.05759048320945,
+   "p95": 98.85657987423804,
+   "min": 96.97668879044974,
+   "max": 99.02004988253076,
+   "sustained": {
+    "duration_s": 600,
+    "interval_s": 10,
+    "rss": [
+     96268288,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960,
+     96296960
+    ],
+    "rss_source": "statm",
+    "rss_drift": 0.0002978343190231034,
+    "growth": 0.0,
+    "monotonic": true,
+    "readings": 31,
+    "growth_pass": true
+   }
+  }
+ ],
+ "host_load": {
+  "start": [
+   2.36,
+   0.67,
+   0.23
+  ],
+  "end": [
+   1.25,
+   1.16,
+   1.04
+  ]
+ }
+}

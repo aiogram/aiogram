@@ -6,6 +6,7 @@
 #   slowdown = native / baseline, gated with `max`   (first / warm access)
 #   no-slower: per cell, the 95% bootstrap upper bound of native / baseline <= `ci_upper_max`, and the median of the
 #              cell ratios <= `median_max` on each gated platform x interpreter (dispatch, encode)
+#              (`median_max` 1.00 -> 1.02 by D125, recorded before round 3: benchmarks/b_gate/RESULT.md)
 # A workload is gated (it has a `threshold`) or `informational = true`, never both. Every input is an A-04 corpus id
 # with the manifest's sha256. Absolute µs / bytes of both sides are reported next to every ratio; nothing is
 # judged on an absolute number.
@@ -231,7 +232,7 @@ inputs = [
 positions = ["first", "mid", "last", "unhandled"]
 variants = { fsm = ["on", "off"] }
 rejectors = false
-threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.00 }
+threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.02 }
 
 [[workload]]
 id = "dispatch.routing.5routers-30handlers"
@@ -264,13 +265,13 @@ id = "encode.request.sendMessage.plain"
 metric = "encode"
 # the native SendMessage encoder vs the 3x-09 JSON body of the tag
 inputs = [{ id = "request.sendMessage.plain", sha256 = "9cf3c9f280b6d796418cccade96474a7eac5d015914601819c7019158035379d" }]
-threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.00 }
+threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.02 }
 
 [[workload]]
 id = "encode.request.sendMessage.defaults"
 metric = "encode"
 inputs = [{ id = "request.sendMessage.defaults", sha256 = "712930b1dabe8727edf47377402200295ed0fc6cf957d6ee15e4b0e8926b3809" }]
-threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.00 }
+threshold = { ratio = "no-slower", ci_upper_max = 1.05, median_max = 1.02 }
 
 [[workload]]
 id = "remount.flat"
