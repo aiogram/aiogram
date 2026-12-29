@@ -1,0 +1,4 @@
+Fixed :meth:`aiogram.filters.callback_data.CallbackData.unpack` raising a
+validation error for an empty part of a non-optional field declared with
+:code:`Field(default_factory=...)`. The empty part now uses the factory,
+the same way it already used a plain default.
