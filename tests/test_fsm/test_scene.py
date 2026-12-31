@@ -4,7 +4,7 @@ from unittest.mock import ANY, AsyncMock, patch
 
 import pytest
 
-from aiogram import Dispatcher, F, Router
+from aiogram import Dispatcher, F, Router, flags
 from aiogram.dispatcher.event.bases import NextMiddlewareType
 from aiogram.enums import UpdateType
 from aiogram.exceptions import SceneException
@@ -676,6 +676,25 @@ class TestScene:
             StateFilter(MyScene.__scene_config__.state)
             not in router.observers["callback_query"].handlers[0].filters
         )
+
+    def test_scene_add_to_router_does_not_share_flags_between_handlers(self):
+        stop_filter = Command("stop")
+        cancel_filter = Command("cancel")
+
+        class MyScene(Scene):
+            @on.message(cancel_filter)
+            @on.message(stop_filter)
+            @flags.rate_limit(5)
+            def test_handler(self, *args, **kwargs):
+                pass
+
+        router = Router()
+        MyScene.add_to_router(router)
+
+        assert [handler.flags for handler in router.message.handlers] == [
+            {"rate_limit": 5, "commands": [stop_filter]},
+            {"rate_limit": 5, "commands": [cancel_filter]},
+        ]
 
     def test_scene_as_handler(self):
         class MyScene(Scene):
