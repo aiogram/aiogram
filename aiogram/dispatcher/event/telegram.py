@@ -76,8 +76,9 @@ class TelegramEventObserver:
             )
             raise UnsupportedKeywordArgument(msg)
 
-        if flags is None:
-            flags = {}
+        # Copy: filters and the handler's own flags are written into this dict below,
+        # so the same dict passed for several handlers must not mix up their flags
+        flags = {} if flags is None else dict(flags)
 
         for item in filters:
             if isinstance(item, Filter):

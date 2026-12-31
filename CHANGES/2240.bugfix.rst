@@ -1,0 +1,1 @@
+Handlers registered with the same :code:`flags` dict no longer get each other's flags: the dict is now copied on registration. The same is fixed for scene methods that have flags and several :code:`on.*` decorators.

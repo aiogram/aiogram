@@ -5,12 +5,13 @@ from typing import Any, NoReturn
 import pytest
 from pydantic import BaseModel
 
+from aiogram import flags
 from aiogram.dispatcher.event.bases import UNHANDLED, SkipHandler
 from aiogram.dispatcher.event.handler import HandlerObject
 from aiogram.dispatcher.event.telegram import TelegramEventObserver
 from aiogram.dispatcher.router import Router
 from aiogram.exceptions import UnsupportedKeywordArgument
-from aiogram.filters import Filter
+from aiogram.filters import Command, Filter
 from aiogram.types import Chat, Message, User
 
 # TODO: Test middlewares in routers tree
@@ -98,6 +99,30 @@ class TestTelegramEventObserver:
 
         assert len(observer.handlers) == 1
         assert observer.handlers[0].callback == my_handler
+
+    def test_register_does_not_share_flags_between_handlers(self):
+        router = Router()
+        observer = router.message
+        common_flags = {"rate_limit": 5}
+        first_filter = Command("first")
+        second_filter = Command("second")
+
+        @observer(first_filter, flags=common_flags)
+        @flags.chat_action("upload_photo")
+        async def first_handler(event: Any):
+            pass
+
+        @observer(second_filter, flags=common_flags)
+        async def second_handler(event: Any):
+            pass
+
+        assert observer.handlers[0].flags == {
+            "rate_limit": 5,
+            "chat_action": "upload_photo",
+            "commands": [first_filter],
+        }
+        assert observer.handlers[1].flags == {"rate_limit": 5, "commands": [second_filter]}
+        assert common_flags == {"rate_limit": 5}
 
     async def test_trigger(self):
         router = Router()
