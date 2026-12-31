@@ -34,7 +34,13 @@ from aiogram.client.session import aiohttp
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import TopicIconColor
 from aiogram.exceptions import ClientDecodeError, TelegramNetworkError
-from aiogram.methods import SendMediaGroup, SendMessage, SendPhoto, TelegramMethod
+from aiogram.methods import (
+    SendMediaGroup,
+    SendMessage,
+    SendPhoto,
+    SetChatAdministratorCustomTitle,
+    TelegramMethod,
+)
 from aiogram.types import (
     BufferedInputFile,
     InlineKeyboardButton,
@@ -302,8 +308,19 @@ class TestAiohttpSession:
             "parse_mode": "HTML",
             "reply_markup": {"inline_keyboard": [[{"text": "Так", "callback_data": "yes"}]]},
             "until_date": 1893456000,
+            "future_text": "",
             "icon_color": 7322096,
             "action": "typing",
+        }
+
+    async def test_empty_string_field_is_kept(self, aresponses: ResponsesMockServer):
+        method = SetChatAdministratorCustomTitle(chat_id=42, user_id=43, custom_title="")
+        content_type, body = await self.sent(aresponses, method)
+        assert content_type == "application/json"
+        assert json.loads(body) == {
+            "chat_id": 42,
+            "user_id": 43,
+            "custom_title": "",
         }
 
     async def test_make_request_multipart_with_file(self, aresponses: ResponsesMockServer):

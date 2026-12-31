@@ -1,0 +1,1 @@
+Fixed empty string parameters being dropped from request bodies; they are now sent to the Telegram Bot API as provided.

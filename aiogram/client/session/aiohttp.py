@@ -202,7 +202,7 @@ class AiohttpSession(BaseSession):
         files: dict[str, InputFile] = {}
         for key, value in method.model_dump(warnings=False).items():
             value = self.prepare_value(value, bot=bot, files=files)
-            if not value:
+            if value is None:
                 continue
             form.add_field(key, value)
         for key, value in files.items():
