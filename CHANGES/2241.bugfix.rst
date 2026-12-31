@@ -1,0 +1,1 @@
+:class:`~aiogram.client.session.aiohttp.AiohttpSession` no longer drops parameters set to an empty string, so a request such as :class:`~aiogram.methods.set_chat_administrator_custom_title.SetChatAdministratorCustomTitle` with :code:`custom_title=""` sends the required field.
