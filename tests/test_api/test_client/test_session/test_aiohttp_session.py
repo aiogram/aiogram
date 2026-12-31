@@ -34,7 +34,13 @@ from aiogram.client.session import aiohttp
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import TopicIconColor
 from aiogram.exceptions import ClientDecodeError, TelegramNetworkError
-from aiogram.methods import SendMediaGroup, SendMessage, SendPhoto, TelegramMethod
+from aiogram.methods import (
+    SendMediaGroup,
+    SendMessage,
+    SendPhoto,
+    SetChatAdministratorCustomTitle,
+    TelegramMethod,
+)
 from aiogram.types import (
     BufferedInputFile,
     InlineKeyboardButton,
@@ -186,6 +192,14 @@ class TestAiohttpSession:
         assert all(isinstance(field[2], str) for field in fields)
         assert "null_" not in [item[0]["name"] for item in fields]
 
+    def test_build_form_data_keeps_empty_string(self, bot: MockedBot):
+        session = AiohttpSession()
+        form = session.build_form_data(
+            bot, SetChatAdministratorCustomTitle(chat_id=42, user_id=1, custom_title="")
+        )
+        fields = {field[0]["name"]: field[2] for field in form._fields}
+        assert fields == {"chat_id": "42", "user_id": "1", "custom_title": ""}
+
     def test_build_form_data_with_files(self, bot: Bot):
         class TestMethod(TelegramMethod[bool]):
             __api_method__ = "test"
@@ -302,9 +316,16 @@ class TestAiohttpSession:
             "parse_mode": "HTML",
             "reply_markup": {"inline_keyboard": [[{"text": "Так", "callback_data": "yes"}]]},
             "until_date": 1893456000,
+            "future_text": "",
             "icon_color": 7322096,
             "action": "typing",
         }
+
+    async def test_make_request_json_keeps_empty_string(self, aresponses: ResponsesMockServer):
+        method = SetChatAdministratorCustomTitle(chat_id=42, user_id=1, custom_title="")
+        content_type, body = await self.sent(aresponses, method)
+        assert content_type == "application/json"
+        assert json.loads(body) == {"chat_id": 42, "user_id": 1, "custom_title": ""}
 
     async def test_make_request_multipart_with_file(self, aresponses: ResponsesMockServer):
         method = SendPhoto(chat_id=42, photo=BufferedInputFile(b"red", "red.png"))

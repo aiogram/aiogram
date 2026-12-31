@@ -280,7 +280,7 @@ class BaseSession(abc.ABC):
             if isinstance(value, Enum):
                 value = value.value
             prepared = self.prepare_value(value, bot=bot, files=files)
-            if not prepared:
+            if prepared is None:
                 continue
             if isinstance(value, str):  # the only form values that are not JSON already
                 prepared = json.dumps(prepared)
