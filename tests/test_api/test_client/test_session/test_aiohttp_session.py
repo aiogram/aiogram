@@ -186,6 +186,29 @@ class TestAiohttpSession:
         assert all(isinstance(field[2], str) for field in fields)
         assert "null_" not in [item[0]["name"] for item in fields]
 
+    def test_build_form_data_keeps_empty_string(self, bot: MockedBot):
+        class TestMethod(TelegramMethod[bool]):
+            __api_method__ = "test"
+            __returning__ = bool
+
+            empty_: str
+            null_: None
+            value_: str
+
+        session = AiohttpSession()
+        form = session.build_form_data(
+            bot,
+            TestMethod(empty_="", null_=None, value_="value"),
+        )
+        fields = {field[0]["name"]: field[2] for field in form._fields}
+        assert fields == {"empty_": "", "value_": "value"}
+
+        body = session._build_json_body(
+            bot=bot,
+            method=TestMethod(empty_="", null_=None, value_="value"),
+        )
+        assert body == '{"empty_":"","value_":"value"}'
+
     def test_build_form_data_with_files(self, bot: Bot):
         class TestMethod(TelegramMethod[bool]):
             __api_method__ = "test"
